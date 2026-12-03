@@ -16,7 +16,8 @@ public class RetrievalService(
     IEmbeddingClient embedder,
     IRerankClient reranker,
     IRuntimeConfig config,
-    ICurrentUser me) : IRetrievalService
+    ICurrentUser me,
+    Microsoft.Extensions.Logging.ILogger<RetrievalService> logger) : IRetrievalService
 {
     public async Task<RetrievalResult> RetrieveAsync(RetrievalRequest req, CancellationToken ct = default)
     {
@@ -73,7 +74,8 @@ public class RetrievalService(
         var ordered = fused.Where(f => byId.ContainsKey(f.ChunkId)).ToList();
 
         // 重排（FR-4.6）：全部召回送打分，取最高若干条。
-        // 重排服务不可用不返回 500（10.3：明确提示，请求未被丢弃）
+        // 重排服务不可用时不报错：按向量 + 关键词融合的顺序给结果，明确提示「结果没经过精排」（10.3），
+        // 也不做阈值拦截（没有精排分可比）。和向量服务不可用时降级为关键词是同一个思路
         var passages = ordered.Select(f => byId[f.ChunkId].Text).ToList();
         IReadOnlyList<double> scores;
         try
@@ -82,8 +84,14 @@ public class RetrievalService(
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            throw new DomainRuleException("RERANK_UNAVAILABLE",
-                "重排序服务暂时不可用，请稍后重发这个问题——你的请求没有被丢弃，重发即可。");
+            Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger, ex, "重排服务不可用，按融合顺序返回");
+            notice = (notice is null ? "" : notice + " ") + "重排服务暂不可用，结果按检索顺序排列，可能不够准。";
+            var unranked = ordered.Take(rerankN).Select(f =>
+            {
+                var r = byId[f.ChunkId];
+                return new RetrievedChunk(r.Id, r.DocId, r.DocTitle, r.SectionPath, r.PageNo, r.Text, f.Score, f.Score, r.Classification, r.ProjectNo);
+            }).ToList();
+            return new RetrievalResult(true, unranked, [], unranked.Count > 0 ? unranked[0].RerankScore : 0, req.Query, notice);
         }
 
         var reranked = ordered.Select((f, i) => (Fused: f, Score: scores[i]))

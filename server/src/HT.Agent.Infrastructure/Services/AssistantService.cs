@@ -49,8 +49,13 @@ public sealed class AssistantService(
     IPriceService prices,
     PptTemplateService pptTemplates,
     IEmbeddingClient embeddings,
-    ModelContextProbe contextProbe) : IAssistantService
+    ModelContextProbe contextProbe,
+    Microsoft.Extensions.Logging.ILogger<AssistantService> logger) : IAssistantService
 {
+    /// <summary>工具出错：界面上只写「出错了」、原因交给模型，这里把完整原因记进日志，排查时能查到（docker compose logs 里搜「工具出错」）。</summary>
+    private void ToolFailed(ToolCall call, Exception ex)
+        => Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger, ex, "工具出错 {Tool} 参数 {Args}", call.Name, Clip(call.ArgumentsJson, 300));
+
     /// <summary>同时在跑的模型请求上限（vLLM 开了 8 路并发；留余量给别的功能）。</summary>
     private static readonly SemaphoreSlim Slots = new(6, 6);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -461,6 +466,7 @@ public sealed class AssistantService(
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     var ok = false;
                     try { var o = await ExecuteAsync(call, run, req, files, topK, enabled, emit, c); ok = true; return o; }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { ToolFailed(call, ex); throw; }
                     finally
                     {
                         await audit.WriteAsync(new AuditEntry("qa.tool", ok ? AuditResult.Success : AuditResult.Failed,
@@ -2462,6 +2468,7 @@ public sealed class AssistantService(
                         var tsw = System.Diagnostics.Stopwatch.StartNew();
                         var ok = false;
                         try { var o = await ExecuteAsync(call, run, req, attachments, topK, subEnabled, SubEmit, c, t.N); ok = true; return o; }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { ToolFailed(call, ex); throw; }
                         finally
                         {
                             try
