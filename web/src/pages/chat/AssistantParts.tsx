@@ -16,7 +16,8 @@ export function StepsCard({ steps, streaming, seconds }: { steps: AssistantStep[
   const [thought, setThought] = useState(false);
   const expanded = open ?? !!streaming;
   if (steps.length === 0) return null;
-  const running = steps.some((s) => s.status === 'running');
+  // 只有这一段还在出字时才算「正在查」：断了、自动接着做了（下面另起一段）、或者打开历史时，没收到结束信号的步骤不再转圈
+  const running = !!streaming && steps.some((s) => s.status === 'running');
   // 「思考」那一行（用了哪一档、想了多久）不算查了几步
   const used = steps.filter((s) => s.tool !== 'think').length;
   return (
@@ -36,7 +37,7 @@ export function StepsCard({ steps, streaming, seconds }: { steps: AssistantStep[
             <span className="as-step-k">{s.label}</span>
             <span className="as-step-v">{s.detail || '—'}</span>
             <span className="as-step-r">
-              {s.status === 'running' ? '…' : s.more
+              {s.status === 'running' ? (streaming ? '…' : '没做完') : s.more
                 ? <button type="button" className="as-more" aria-expanded={thought} onClick={() => setThought(!thought)}>{thought ? '收起思路' : '看思路'}</button>
                 : s.result ?? ''}
             </span>
