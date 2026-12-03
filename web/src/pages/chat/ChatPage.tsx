@@ -252,6 +252,7 @@ export default function ChatPage() {
     void qc.invalidateQueries({ queryKey: ['home-today'] });
   }, [mem.data, qc]);
   const sessions = useQuery({ queryKey: ['qa-sessions'], queryFn: () => get<QaSessionRow[]>('/api/qa-sessions') });
+  const docsToday = useQuery({ queryKey: ['home-docs-today'], staleTime: 600_000, retry: false, queryFn: () => get<{ count: number }>('/api/home/docs-today') });
   // 侧栏的对话按今天 / 昨天 / 更早分组，每组能收起（记在这台电脑上）
   const [sideOpen, setSideOpen] = useState<'search' | 'skills' | 'projects' | null>(null);
   const [sideQuery, setSideQuery] = useState('');
@@ -737,6 +738,9 @@ export default function ChatPage() {
 
         <div className="chat-page">
           {msgs.length === 0 && !projectId && <div className="chat-tag">HTLAB 智能助手 · 内网</div>}
+          {msgs.length === 0 && !projectId && (docsToday.data?.count ?? 0) > 0 && (
+            <div className="chat-pill"><i />资料库今天新增 {docsToday.data!.count} 份</div>
+          )}
           {project && msgs.length > 0 && (
             <div className="chat-crumb">
               <Icon name="box" size={13} />
@@ -770,8 +774,8 @@ export default function ChatPage() {
                 ) : (
                   <Welcome has={has} name={profile?.displayName ?? ''}
                     composer={(
-                      <Composer big attach={attachProps} plus={plus} chips={chips}
-                        placeholder={attachProps ? '问点什么，或把客户文件拖进来' : '问点什么'}>{thinkPicker}</Composer>
+                      <Composer attach={attachProps} plus={plus} chips={chips}
+                        placeholder={attachProps ? '问点什么，或把文件拖进来' : '问点什么'}>{thinkPicker}</Composer>
                     )}
                     skills={skills.data ?? []} onSkill={(s) => plus.skills?.onChange(s)}
                     onPick={(q) => void send(q)} onOpenDoc={(id) => nav(`/generate?session=${id}`)} />
@@ -894,6 +898,19 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
       <div className="composer-bar">
         <PlusMenu {...plus} onUpload={attach ? () => pick.current?.click() : undefined} />
         {attach && (
+          <button type="button" className="composer-tool" title="添加文件（也可以拖进来、粘贴）" onClick={() => pick.current?.click()}>
+            <Icon name="clip" size={15} />
+          </button>
+        )}
+        {plus?.skills && plus.skills.list.length > 0 && <QuickSkills skills={plus.skills} />}
+        {plus?.plugins?.list.some((p) => p.code === 'web') && (
+          <button type="button" className={'composer-tool' + (plus.plugins.off.includes('web') ? '' : ' on')}
+            title={plus.plugins.off.includes('web') ? '联网搜索已关，点一下打开' : '联网搜索开着：资料里没有时会上网查，点一下关掉'}
+            onClick={() => plus.plugins!.onToggle('web')}>
+            <Icon name="globe" size={15} />联网
+          </button>
+        )}
+        {attach && (
           <input ref={pick} type="file" multiple accept={ATTACH_ACCEPT} hidden
             onChange={(e) => { if (e.target.files?.length) attach.onAdd(e.target.files); e.target.value = ''; }} />
         )}
@@ -912,6 +929,35 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
       {drag && <div className="composer-drop">松开即可添加文件</div>}
       <InputPet busy={busy} size={big ? 40 : 32} />
     </ComposerPrimitive.Root>
+  );
+}
+
+/** 输入框下排的「技能」：点开列出技能，点一个就用上（和「＋ → 技能」一样）。 */
+function QuickSkills({ skills }: { skills: NonNullable<PlusProps['skills']> }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, [open]);
+  return (
+    <span className="composer-qs" ref={box}>
+      <button type="button" className={'composer-tool' + (open || skills.value ? ' on' : '')} onClick={() => setOpen(!open)}>
+        <Icon name="sliders" size={15} />技能
+      </button>
+      {open && (
+        <span className="composer-qs-pop" role="menu">
+          {skills.list.map((s) => (
+            <button key={s.code} type="button" role="menuitem" className={s.code === skills.value?.code ? 'on' : ''} title={s.description}
+              onClick={() => { skills.onChange(s.code === skills.value?.code ? null : s); setOpen(false); }}>
+              <b>{s.name}</b><span>{s.description}</span>
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 

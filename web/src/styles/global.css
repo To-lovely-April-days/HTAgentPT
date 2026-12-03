@@ -1938,3 +1938,22 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .side-link:hover, .side-link.on { background: #f4f4f5; }
 .chat-page { position: relative; }
 .chat-tag { position: absolute; top: 16px; left: 20px; z-index: 2; font-size: 12px; color: #a1a1aa; pointer-events: none; }
+
+/* 输入框下排的工具（附件、技能、联网、思考档位）：图标 + 字，开着的浅灰底 */
+.composer-tool { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border: none; border-radius: 8px; background: none;
+  font-family: var(--font); font-size: 13px; color: #3f3f46; cursor: pointer; white-space: nowrap; }
+.composer-tool:hover { background: #f4f4f5; color: var(--ink); }
+.composer-tool.on { background: #f4f4f5; color: var(--ink); font-weight: 500; }
+.composer-qs { position: relative; display: inline-flex; }
+.composer-qs-pop { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; width: 300px; max-height: 320px; overflow-y: auto; padding: 6px;
+  background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; box-shadow: 0 10px 30px rgba(20,20,20,.1); display: flex; flex-direction: column; gap: 2px; }
+.composer-qs-pop button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 10px; border: none; border-radius: 8px; background: none;
+  font-family: var(--font); text-align: left; cursor: pointer; }
+.composer-qs-pop button:hover, .composer-qs-pop button.on { background: #f4f4f5; }
+.composer-qs-pop b { font-size: 13px; font-weight: 500; color: var(--ink); }
+.composer-qs-pop span { font-size: 11.5px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 270px; }
+/* 发送键：没字时也是品牌红，淡一点 */
+.composer-send:disabled { background: var(--brand); opacity: .35; }
+.chat-pill { position: absolute; top: 12px; right: 16px; z-index: 2; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px;
+  border: 1px solid #e7e7e9; border-radius: 10px; background: #fff; font-size: 13px; font-weight: 500; color: var(--ink); box-shadow: 0 1px 2px rgba(20,20,20,.04); }
+.chat-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px #fde7ea; }

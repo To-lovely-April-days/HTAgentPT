@@ -233,3 +233,12 @@
   .hm2-t1, .hm2-t2 { font-size: 26px; }
   .shell-main { margin: 0; border-radius: 0; border: none; }
 }
+
+/* ── 按设计稿还原：大字小一点、起手式一行、输入框窄而紧凑、工具带字 ── */
+.hm2-t1 { font-size: 34px !important; font-weight: 500; letter-spacing: .04em; line-height: 1.35; margin-top: 26px; }
+.hm2-t2 { font-size: 34px !important; font-weight: 400; letter-spacing: .04em; line-height: 1.35; margin-top: 4px; color: #a1a1aa; }
+.hm2-chips { gap: 10px; margin-top: 36px; flex-wrap: wrap; max-width: 760px; }
+.hm2-chip { height: 40px; font-size: 13.5px; padding: 0 14px 0 7px; gap: 9px; border-radius: 11px; }
+.hm2-chip-i { width: 26px; height: 26px; border-radius: 7px; }
+.hm2-bottom { width: 100%; max-width: 680px; margin: 0 auto; }
+.hm2-bottom .composer { padding: 12px 12px 8px 14px; gap: 10px; }

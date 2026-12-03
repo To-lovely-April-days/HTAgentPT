@@ -41,6 +41,9 @@ public class HomeController(HomeService home, WeatherService weather) : Controll
     }
 
     /// <summary>周五下午到周日首页上的「这周我做成了」：只给本人看，数字都是系统里真记下的。</summary>
+    [HttpGet("docs-today")]
+    public async Task<IActionResult> DocsToday(CancellationToken ct) => Ok(new { count = await home.DocsTodayAsync(ct) });
+
     [HttpGet("week")]
     public async Task<IActionResult> Week(CancellationToken ct)
     {

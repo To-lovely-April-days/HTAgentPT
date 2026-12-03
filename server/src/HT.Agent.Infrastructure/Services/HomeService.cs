@@ -29,6 +29,18 @@ public class HomeService(AppDbContext db, ICurrentUser me, IRuntimeConfig config
     /// <summary>周五的「这周我做成了」（见 <see cref="WeekRecap"/>）。Show=false 时首页不出这张卡。</summary>
     public record Week(bool Show, DateTimeOffset From, DateTimeOffset To, int Questions, int Files, int Lookups, WeekRecap.Hardest? Hardest);
 
+    /// <summary>对话首页右上角「资料库今天新增 N 份」：今天（北京时间）入库的资料（审核通过的），全公司一个数，缓存 10 分钟。</summary>
+    public async Task<int> DocsTodayAsync(CancellationToken ct)
+    {
+        var now = Now;
+        var key = $"home-docs-today:{now:yyyy-MM-dd}";
+        if (cache.TryGetValue(key, out int hit)) return hit;
+        var since = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, now.Offset).ToUniversalTime();
+        var n = await db.Documents.AsNoTracking().CountAsync(d => d.UploadedAt >= since && d.Review == ReviewStatus.Approved, ct);
+        cache.Set(key, n, TimeSpan.FromMinutes(10));
+        return n;
+    }
+
     public async Task<Week> WeekAsync(CancellationToken ct)
     {
         var now = Now;
