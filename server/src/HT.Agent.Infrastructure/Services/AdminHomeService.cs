@@ -101,6 +101,27 @@ public class AdminHomeService(AppDbContext db, ICurrentUser me, IOrgService org)
             payloads.Where(p => p.At < monthStart).Sum(p => AdminHomeLogic.CountTool(p.Payload, "search_prices")));
     }
 
+    public record HourCount(int Hour, int N);
+    public record TodayResult(IReadOnlyList<HourCount> Hours, int Questions, int People, double? AvgSeconds, double? AvgLookups, int? BusiestHour);
+
+    /// <summary>今天（北京时间 0 点起）：每个钟点用了多少次、问了几个问题、几个人在问、平均回答用时、平均每问查几次资料。</summary>
+    public async Task<TodayResult> TodayAsync(CancellationToken ct)
+    {
+        var now = HomeService.Now;
+        var startLocal = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, now.Offset);
+        var since = startLocal.ToUniversalTime();
+        var calls = await CallsAsync(since, null, ct);
+        var hours = AdminHomeLogic.Hours(calls.Select(c => c.At.ToOffset(now.Offset)));
+        var msgs = await db.QaMessages.AsNoTracking()
+            .Where(m => m.At >= since && m.Session!.CompanyId == me.CompanyId)
+            .Select(m => new { m.Payload, m.Session!.UserId }).ToListAsync(ct);
+        var secs = msgs.Select(m => AdminHomeLogic.SecondsOf(m.Payload)).Where(x => x is not null).Select(x => x!.Value).ToList();
+        var busiest = hours.Count > 0 && hours.Max(h => h.N) > 0 ? hours.MaxBy(h => h.N).Hour : (int?)null;
+        return new TodayResult(hours.Select(h => new HourCount(h.Hour, h.N)).ToList(), msgs.Count, msgs.Select(m => m.UserId).Distinct().Count(),
+            secs.Count > 0 ? Math.Round(secs.Average(), 1) : null,
+            msgs.Count > 0 ? Math.Round(msgs.Average(m => (double)WeekRecap.Lookups(m.Payload)), 1) : null, busiest);
+    }
+
     public record QualityResult(int Days, int Answers, int Helpful, int NotHelpful, int PrevNotHelpful, int NoResult);
 
     /// <summary>回答质量概况（只读，给有「审计与统计」的人看）：回答几次、点了有帮助 / 没帮上、资料里找不到答案的问题。</summary>

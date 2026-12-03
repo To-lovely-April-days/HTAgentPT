@@ -84,4 +84,23 @@ public class AdminHomeLogicTests
         Assert.Equal(0, AdminHomeLogic.CountTool("search_prices 坏的 json", "search_prices"));
         Assert.Equal(0, AdminHomeLogic.CountTool(null, "search_prices"));
     }
+
+    [Fact]
+    public void 今天各钟点_早于八点算进八点_晚于八点算进最后一格()
+    {
+        DateTimeOffset T(int h) => new(2026, 12, 3, h, 30, 0, TimeSpan.FromHours(8));
+        var hours = AdminHomeLogic.Hours([T(7), T(8), T(15), T(15), T(22)]);
+        Assert.Equal(13, hours.Count);
+        Assert.Equal((8, 2), hours[0]);
+        Assert.Equal((15, 2), hours[7]);
+        Assert.Equal((20, 1), hours[^1]);
+    }
+
+    [Fact]
+    public void 回答用时()
+    {
+        Assert.Equal(18.4, AdminHomeLogic.SecondsOf("""{"kind":"assistant","seconds":18.4}"""));
+        Assert.Null(AdminHomeLogic.SecondsOf("""{"kind":"assistant"}"""));
+        Assert.Null(AdminHomeLogic.SecondsOf("坏的 \"seconds\""));
+    }
 }

@@ -79,7 +79,7 @@ export default function Shell() {
 
   return (
     <div className="shell">
-      <aside className={'side' + (min ? ' min' : '')} aria-label="侧栏">
+      <aside className={'side' + (min ? ' min' : '') + (inAdmin ? ' admin' : '')} aria-label="侧栏">
         <div className="side-top">
           {!min && <img className="brand-logo side-logo" src="/htlab-logo.png" alt="HTLAB 企业智能协作平台" />}
           <button className="side-icon side-collapse" aria-label={min ? '展开侧栏' : '收起侧栏'} title={min ? '展开侧栏' : '收起侧栏'}

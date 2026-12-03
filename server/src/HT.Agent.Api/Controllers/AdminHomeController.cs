@@ -23,6 +23,10 @@ public class AdminHomeController(AdminHomeService svc) : ControllerBase
     public async Task<IActionResult> Quality([FromQuery] int days = 30, CancellationToken ct = default)
         => Ok(await svc.QualityAsync(Math.Clamp(days, 1, 90), ct));
 
+    [HttpGet("today")]
+    [RequirePermission(PermissionKeys.AuditRead)]
+    public async Task<IActionResult> Today(CancellationToken ct) => Ok(await svc.TodayAsync(ct));
+
     [HttpGet("my-dept")]
     public async Task<IActionResult> MyDept([FromQuery] int days = 30, CancellationToken ct = default)
         => Ok(await svc.MyDeptAsync(Math.Clamp(days, 1, 365), ct));

@@ -1,6 +1,6 @@
-// 后台首页：按这个人的权限拼。每块写明要什么权限，登录后挑出他能看的，按他最关心的排先后——
-// 系统管理员看系统和全部待办，资料管理员看审核和解析，管理层只看用量和质量，采购看价格，部门主管看审批和本部门，售后主管看工单和案例。
-// 版式：页头一句话说清今天的事（关键数字加粗）→ 左边是主要工作（表头用页签带数字）→ 右边一条窄栏放次要的。
+// 后台首页（卡片版）：白为主，黑和品牌红点缀。按这个人的权限拼——
+// 有「审计与统计」的人（系统管理员、管理层）先看一张总览：第一行四个数，下面资料进度 / 今天各时段用量，再下面近 5 周每天用量 / 主要用来做什么 / 要处理；
+// 别的角色（资料管理员、采购、部门主管、售后）看他该看的那几张卡：审核、该更新的价格、待我审批、没结的工单……
 // 没有对应权限的块不请求（越权请求会进审计）、不显示。
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { Perm, TICKET_LABEL } from '../../lib/types';
-import type { ApprovalSummary, CaseRow, ClauseRow, CustomerRequestRow, DocRow, KbRow, TermRow, TicketRow, UserRow } from '../../lib/types';
+import type { ApprovalSummary, CaseRow, ClauseRow, CustomerRequestRow, DocRow, TermRow, TicketRow } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { ADMIN_REVIEW_API, HEAD_REVIEW_API } from './reviewApi';
 
@@ -18,13 +18,12 @@ interface OpsAlert { kind: string; runId: string; startedAt: string; error: stri
 interface BackupStatus { rows: { kind: string; configured: boolean; last: { startedAt: string; ok: boolean | null } | null }[] }
 interface Consistency { currentModel: string; totalChunks: number; inconsistent: number }
 interface ModelStatus { mode: string; online: boolean; name: string; error: string | null }
-interface UsageWeek { weekStart: string; totalCalls: number; activeUsers: number; hitRate: number | null }
 interface Daily {
+  days: { date: string; total: number }[];
   totals: { calls: number; prevCalls: number; activeUsers: number; prevActiveUsers: number; totalUsers: number; hitRate: number | null; prevHitRate: number | null };
   moduleRows: { name: string; n: number; prev: number }[];
 }
-interface NoResult { question: string; count: number; lastAt: string }
-interface AuditRow { id: number; at: string; username: string | null; action: string; detail: unknown }
+interface Today { hours: { hour: number; n: number }[]; questions: number; people: number; avgSeconds: number | null; avgLookups: number | null; busiestHour: number | null }
 interface DeptRows { rows: { name: string; members: number; active: number; calls: number; prevCalls: number }[] }
 interface Quality { answers: number; helpful: number; notHelpful: number; prevNotHelpful: number; noResult: number }
 interface QualityOpen { open: number }
@@ -40,17 +39,6 @@ interface Prices {
 }
 
 const BACKUP_LABEL: Record<string, string> = { LocalIncremental: '本地增量', LocalFull: '本地全量', RemoteFull: '异地全量' };
-
-/** 动作 → 「最近操作」里的说法；只挑管理员关心的，问答这类高频动作不进。 */
-const AUDIT_VERB: Record<string, string> = {
-  'doc.upload': '上传', 'doc.approve': '审核通过', 'doc.reject': '驳回', 'doc.withdraw': '撤回上传', 'doc.delete': '删除文档', 'doc.reparse': '重新解析', 'doc.queue_parse': '提交解析',
-  'template.upload': '上传模板', 'template.enable': '启用模板', 'template.disable': '停用模板', 'template.copy': '复制模板',
-  'template.slot_update': '修改槽位', 'user.create': '新建账号', 'user.deactivate': '停用账号', 'user.reactivate': '启用账号',
-  'user.reset_password': '重置口令', 'user.assign_role': '调整角色', 'config.update': '修改设置', 'kb.create': '新建知识库',
-  'kb.update': '修改知识库', 'gen.render': '生成文档', 'backup.failed': '备份失败', 'backup.acknowledge': '知悉备份告警',
-  'term.confirm': '确认术语', 'clause.approve': '审定条款',
-};
-
 const WEEKDAY = '日一二三四五六';
 const DAY = 86_400_000;
 
@@ -73,121 +61,179 @@ function when(iso: string | null | undefined): string {
   return `${t.getMonth() + 1}/${t.getDate()}`;
 }
 
-function detailName(detail: unknown): string | null {
-  let d = detail;
-  if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return null; } }
-  if (!d || typeof d !== 'object') return null;
-  const o = d as Record<string, unknown>;
-  for (const k of ['name', 'title', 'fileName', 'username', 'displayName', 'key']) {
-    if (typeof o[k] === 'string' && (o[k] as string).length > 0) return o[k] as string;
-  }
-  return null;
-}
+const mb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 // ── 小零件 ───────────────────────────────────────────
-const B = ({ children }: { children: ReactNode }) => <b className="ah-b">{children}</b>;
+type Tone = 'mute' | 'ink' | 'dark' | 'red';
+const Pill = ({ tone = 'mute', children }: { tone?: Tone; children: ReactNode }) => <span className={'ac-pill ' + tone}>{children}</span>;
+const B = ({ children }: { children: ReactNode }) => <b className="ac-b">{children}</b>;
 
-function Delta({ cur, prev, goodUp = true, unit = '%' }: { cur: number; prev: number; goodUp?: boolean; unit?: string }) {
+function change(cur: number, prev: number, unit = '%'): string | null {
   if (unit === '%' && prev === 0) return null;
   const v = unit === '%' ? Math.round(((cur - prev) / prev) * 100) : Math.round((cur - prev) * 10) / 10;
-  if (v === 0) return <span className="ah-delta flat">持平</span>;
-  const good = (v > 0) === goodUp;
-  return <span className={'ah-delta ' + (good ? 'good' : 'bad')}>{v > 0 ? '↑' : '↓'} {Math.abs(v)}{unit}</span>;
+  if (v === 0) return '持平';
+  return `${v > 0 ? '↑' : '↓'} ${Math.abs(v)}${unit}`;
 }
-
-function Tag({ tone = 'mute', children }: { tone?: 'red' | 'amber' | 'green' | 'mute'; children: ReactNode }) {
-  return <span className={'ah-tag ' + tone}>{children}</span>;
-}
-
-const Dot = ({ tone }: { tone: 'ok' | 'warn' | 'bad' }) => <i className={'ah-dot ' + tone} aria-hidden="true" />;
 
 function More({ to, children }: { to: string; children: ReactNode }) {
-  return <NavLink to={to} className="ah-more">{children}<Icon name="right" size={13} /></NavLink>;
+  return <NavLink to={to} className="ac-more">{children}<Icon name="right" size={13} /></NavLink>;
 }
 
-function Card({ title, sub, right, children }: { title: string; sub?: string; right?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="ah-card">
-      <div className="ah-card-hd">
-        <div className="ah-card-t"><h2>{title}</h2>{sub && <span>{sub}</span>}</div>
-        {right}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** 表头是页签的卡：「待审核 4｜解析失败 2」，点哪个看哪个。 */
-function TabCard<K extends string>({ tabs, cur, onTab, right, children }: {
-  tabs: { key: K; label: string; n?: number; hot?: boolean }[]; cur: K; onTab: (k: K) => void; right?: ReactNode; children: ReactNode;
+/** 卡片：左上角浅灰图标块 + 标题 + 条数 + 一句说明，右边放「全部 / 管理」。 */
+function Card({ icon, title, count, sub, right, className, children }: {
+  icon: string; title: string; count?: number; sub?: ReactNode; right?: ReactNode; className?: string; children: ReactNode;
 }) {
   return (
-    <section className="ah-card">
-      <div className="ah-tabs" role="tablist">
-        <div className="ah-tabs-in">
-          {tabs.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={cur === t.key} className={'ah-tab' + (cur === t.key ? ' on' : '')} onClick={() => onTab(t.key)}>
-              {t.label}{t.n !== undefined && <span className={'ah-tab-n' + (t.hot && t.n > 0 ? ' hot' : '')}>{t.n.toLocaleString()}</span>}
-            </button>
-          ))}
-        </div>
-        {right}
+    <section className={'ac-card' + (className ? ' ' + className : '')}>
+      <div className="ac-card-hd">
+        <span className="ac-tile"><Icon name={icon} size={16} /></span>
+        <h2>{title}</h2>
+        {count !== undefined && <span className="ac-count">{count.toLocaleString()}</span>}
+        {sub && <span className="ac-sub">{sub}</span>}
+        {right && <span className="ac-hd-r">{right}</span>}
       </div>
       {children}
     </section>
   );
 }
 
-/** 右栏「名称 …… 数」。 */
-function Rows({ rows }: { rows: [ReactNode, ReactNode][] }) {
-  return <div className="ah-kv">{rows.map(([a, b], i) => <div key={i} className="ah-kv-r"><span className="ah-kv-a">{a}</span><span className="ah-kv-b">{b}</span></div>)}</div>;
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="ac-empty">{children}</div>;
 }
+
+const Avatar = ({ name }: { name: string | null | undefined }) => <span className="ac-ava">{(name ?? '系').slice(0, 1)}</span>;
 
 /** 横向条：名称、数、占比。 */
 function Bars({ rows }: { rows: { name: string; n: number; note?: ReactNode }[] }) {
   const hi = Math.max(1, ...rows.map((r) => r.n));
   return (
-    <div className="ah-bars">
+    <div className="ac-bars">
       {rows.map((r) => (
-        <div key={r.name} className="ah-bar-r">
-          <div className="ah-bar-t"><span>{r.name}</span><b>{r.n.toLocaleString()}</b><span className="ah-bar-note">{r.note}</span></div>
-          <i className="ah-bar-track"><i style={{ width: `${(r.n / hi) * 100}%` }} /></i>
+        <div key={r.name} className="ac-bar-r">
+          <div className="ac-bar-t"><span>{r.name}</span><b>{r.n.toLocaleString()}</b><span className="ac-bar-note">{r.note}</span></div>
+          <i className="ac-bar-track"><i style={{ width: `${(r.n / hi) * 100}%` }} /></i>
         </div>
       ))}
     </div>
   );
 }
 
-function Empty({ children }: { children: ReactNode }) {
-  return <div className="ah-empty">{children}</div>;
+/** 右栏「名称 …… 数」。 */
+function Rows({ rows }: { rows: [ReactNode, ReactNode][] }) {
+  return <div className="ac-kv">{rows.map(([a, b], i) => <div key={i} className="ac-kv-r"><span className="ac-kv-a">{a}</span><span className="ac-kv-b">{b}</span></div>)}</div>;
 }
 
-/** 按周的柱子：上周涂品牌红，本周没过完浅红，更早的灰；柱子上直接写数。 */
-function WeekBars({ weeks, fmt }: { weeks: { label: string; v: number | null }[]; fmt: (v: number) => string }) {
-  const hi = Math.max(1, ...weeks.map((w) => w.v ?? 0));
+// ── 总览里的几张卡 ────────────────────────────────────
+function KpiStrip({ items }: { items: { icon: string; label: string; value: string; unit?: string; pill?: ReactNode }[] }) {
   return (
-    <div className="ah-weeks">
-      <div className="ah-legend">
-        <span><i className="last" />上周</span><span><i className="cur" />本周（还没过完）</span><span><i />更早</span>
-      </div>
-      <div className="ah-wbars">
-        {weeks.map((w, i) => {
-          const tone = i === weeks.length - 1 ? 'cur' : i === weeks.length - 2 ? 'last' : '';
-          return (
-            <div key={w.label} className={'ah-wbar ' + tone}>
-              <span className="ah-wbar-n">{w.v === null ? '—' : fmt(w.v)}</span>
-              <i style={{ height: `${Math.max(2, ((w.v ?? 0) / hi) * 100)}%` }} />
-              <span className="ah-wbar-l">{w.label}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <section className="ac-card ac-kpis">
+      {items.map((k) => (
+        <div key={k.label} className="ac-kpi">
+          <span className="ac-tile lg"><Icon name={k.icon} size={17} /></span>
+          <div className="ac-kpi-t"><span>{k.label}</span><div><b>{k.value}</b>{k.unit && <small>{k.unit}</small>}</div></div>
+          {k.pill && <span className="ac-kpi-p">{k.pill}</span>}
+        </div>
+      ))}
+    </section>
   );
 }
 
-type Fact = ReactNode;
-interface Block { key: string; order: number; node: ReactNode }
+/** 今天各钟点用量：上面三个小数，下面按钟点的柱子，最忙的那个钟点红色。 */
+function HoursCard({ t }: { t: Today | undefined }) {
+  const hours = t?.hours ?? [];
+  const hi = Math.max(1, ...hours.map((h) => h.n));
+  const stats: [string, string][] = [
+    [t?.avgSeconds != null ? `${Math.round(t.avgSeconds)} 秒` : '—', '平均回答用时'],
+    [t ? `${t.questions} / ${t.people} 人` : '—', '今天提问 / 在问的人'],
+    [t?.avgLookups != null ? `${t.avgLookups} 次` : '—', '每问平均查资料'],
+  ];
+  return (
+    <Card icon="clock" title="今天各时段用量">
+      <div className="ac-hours">
+        <div className="ac-stats">{stats.map(([v, l], i) => <div key={l}><b className={i === 0 ? 'red' : ''}>{v}</b><span>{l}</span></div>)}</div>
+        <div className="ac-hbars">
+          {hours.map((h) => (
+            <div key={h.hour} className={'ac-hbar' + (h.hour === t?.busiestHour ? ' on' : '')} title={`${h.hour} 点 · ${h.n} 次`}>
+              <i style={{ height: `${Math.max(4, (h.n / hi) * 100)}%` }} />
+              <span>{h.hour % 2 === 0 ? (h.hour === hours[0]?.hour ? `${h.hour} 点` : h.hour) : ''}</span>
+            </div>
+          ))}
+        </div>
+        <div className="ac-busy" />
+        <div className="ac-busy-l"><span>闲</span><span>忙{t?.busiestHour != null ? `（${t.busiestHour} 点最忙）` : ''}</span></div>
+      </div>
+    </Card>
+  );
+}
+
+/** 近 5 周每天用量：圆里是当天调用次数，越多颜色越深；周末浅灰；今天红色；还没到的日子虚线圈。 */
+function CalendarCard({ days }: { days: { date: string; total: number }[] }) {
+  const byDate = new Map(days.map((d) => [d.date, d.total]));
+  const now = new Date();
+  const today = ymd(now);
+  const start = startOfWeek(now); start.setDate(start.getDate() - 28);
+  const cells = Array.from({ length: 35 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; });
+  const hi = Math.max(1, ...cells.filter((d) => d.getDay() % 6 !== 0).map((d) => byDate.get(ymd(d)) ?? 0));
+  const level = (n: number) => (n === 0 ? 0 : n / hi < 0.35 ? 1 : n / hi < 0.6 ? 2 : n / hi < 0.85 ? 3 : 4);
+  return (
+    <Card icon="calendar" title="近 5 周每天用量">
+      <div className="ac-cal">
+        {'一二三四五六日'.split('').map((w) => <span key={w} className="ac-cal-w">{w}</span>)}
+        {cells.map((d) => {
+          const key = ymd(d);
+          const n = byDate.get(key) ?? 0;
+          const cls = key === today ? 'today' : key > today ? 'future' : d.getDay() % 6 === 0 ? 'weekend' : `l${level(n)}`;
+          return <span key={key} className="ac-cal-c"><i className={cls} title={`${d.getMonth() + 1}/${d.getDate()} · ${n} 次`}>{key > today ? '' : n || ''}</i></span>;
+        })}
+      </div>
+      <div className="ac-cal-l">少<i className="l1" /><i className="l2" /><i className="l3" /><i className="l4" />多<span><i className="today" />今天</span></div>
+    </Card>
+  );
+}
+
+/** 主要用来做什么：气泡越大占比越高，最大的那个浅红。 */
+function BubbleCard({ rows }: { rows: { name: string; n: number }[] }) {
+  const top = rows.filter((r) => r.n > 0).sort((a, b) => b.n - a.n).slice(0, 4);
+  const total = rows.reduce((s, r) => s + r.n, 0);
+  const pos = [[36, 50], [72, 30], [68, 74], [90, 56]];   // 圆心位置（%）
+  const max = Math.sqrt(top[0]?.n ?? 1);
+  return (
+    <Card icon="pie" title="主要用来做什么" sub="近 5 周">
+      {top.length === 0 ? <Empty>近 5 周还没有人用。</Empty> : (
+        <>
+          <div className="ac-bubbles">
+            {top.map((r, i) => {
+              const d = Math.max(38, Math.round((Math.sqrt(r.n) / max) * 128));
+              return <span key={r.name} className={`ac-bub b${i}`} style={{ width: d, height: d, left: `calc(${pos[i][0]}% - ${d / 2}px)`, top: `calc(${pos[i][1]}% - ${d / 2}px)` }}>{Math.round((r.n / Math.max(1, total)) * 100)}%</span>;
+            })}
+          </div>
+          <div className="ac-legend">{top.map((r, i) => <span key={r.name}><i className={`b${i}`} />{r.name}</span>)}</div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+interface TodoItem { icon: string; title: string; sub: string; action: string; to?: string; onClick?: () => void }
+
+function TodoCard({ items }: { items: TodoItem[] }) {
+  const nav = useNavigate();
+  return (
+    <Card icon="inbox" title="要处理" count={items.length}>
+      {items.length === 0 ? <Empty>今天没有要处理的事。</Empty> : (
+        <div className="ac-todo">
+          {items.map((t, i) => (
+            <div key={t.title} className="ac-todo-r">
+              <span className="ac-todo-i"><Icon name={t.icon} size={15} /></span>
+              <div className="ac-todo-t"><b>{t.title}</b><span>{t.sub}</span></div>
+              <button type="button" className={'ac-btn' + (i === 0 ? ' dark' : '')} onClick={() => (t.onClick ? t.onClick() : t.to && nav(t.to))}>{t.action}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export function AdminHome() {
   const { profile } = useAuth();
@@ -195,14 +241,10 @@ export function AdminHome() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [metric, setMetric] = useState<'calls' | 'users' | 'hit'>('calls');
-  const [corpusTab, setCorpusTab] = useState<'review' | 'failed' | 'parsing'>('review');
-  const [ticketTab, setTicketTab] = useState<'open' | 'late'>('open');
 
   const canOps = has(Perm.SystemConfig);
   const canStats = has(Perm.AuditRead);
   const canCorpus = has(Perm.CorpusManage);
-  const canKbs = canCorpus || has(Perm.KbManage);
   const canUsers = has(Perm.UserManage);
   const canPrices = has(Perm.PriceManage);
   const canTickets = has(Perm.TicketHandle);
@@ -217,16 +259,12 @@ export function AdminHome() {
   const backup = useQuery({ queryKey: ['ops-backup'], enabled: canOps, queryFn: () => get<BackupStatus>('/api/ops/backup/status') });
   const consistency = useQuery({ queryKey: ['ops-consistency'], enabled: canOps, queryFn: () => get<Consistency>('/api/ops/embedding-consistency') });
   const model = useQuery({ queryKey: ['ops-model'], enabled: canOps, refetchInterval: 60_000, queryFn: () => get<ModelStatus>('/api/ops/model-status') });
-  const usage = useQuery({ queryKey: ['stats-usage', 13], enabled: canStats, queryFn: () => get<UsageWeek[]>('/api/stats/usage?weeks=13') });
-  const daily = useQuery({ queryKey: ['stats-daily', 30], enabled: canStats, queryFn: () => get<Daily>('/api/stats/daily?days=30') });
-  const depts = useQuery({ queryKey: ['ah-depts'], enabled: canStats, queryFn: () => get<DeptRows>('/api/admin-home/departments?days=30') });
+  const daily = useQuery({ queryKey: ['stats-daily', 35], enabled: canStats, queryFn: () => get<Daily>('/api/stats/daily?days=35') });
+  const today = useQuery({ queryKey: ['ah-today'], enabled: canStats, refetchInterval: 300_000, queryFn: () => get<Today>('/api/admin-home/today') });
+  const depts = useQuery({ queryKey: ['ah-depts'], enabled: canStats && !canCorpus, queryFn: () => get<DeptRows>('/api/admin-home/departments?days=30') });
   const quality = useQuery({ queryKey: ['ah-quality'], enabled: canStats, queryFn: () => get<Quality>('/api/admin-home/quality?days=30') });
-  const gaps = useQuery({ queryKey: ['stats-no-result', 30], enabled: canStats, queryFn: () => get<NoResult[]>('/api/stats/no-result?days=30') });
-  const audit = useQuery({ queryKey: ['audit-recent'], enabled: canStats && canOps, queryFn: () => get<AuditRow[]>('/api/audit/logs?limit=300') });
   const docs = useQuery({ queryKey: ['docs-all'], enabled: canCorpus, queryFn: () => get<DocRow[]>('/api/documents') });
   const qOpen = useQuery({ queryKey: ['quality-summary', 7], enabled: canCorpus, queryFn: () => get<QualityOpen>('/api/quality/summary?days=7') });
-  const kbs = useQuery({ queryKey: ['kbs'], enabled: canKbs, queryFn: () => get<KbRow[]>('/api/kbs') });
-  const users = useQuery({ queryKey: ['users'], enabled: canUsers, queryFn: () => get<UserRow[]>('/api/users') });
   const terms = useQuery({ queryKey: ['terms-pending'], enabled: canTerms, queryFn: () => get<TermRow[]>('/api/terms?status=Pending') });
   const clauses = useQuery({ queryKey: ['clauses-pending'], enabled: canClauses, queryFn: () => get<ClauseRow[]>('/api/clauses?status=Pending') });
   const myDept = useQuery({ queryKey: ['ah-my-dept'], enabled: isHead, queryFn: () => get<MyDept>('/api/admin-home/my-dept?days=30') });
@@ -243,47 +281,61 @@ export function AdminHome() {
 
   if (!profile) return null;
   const now = new Date();
-  const facts: { order: number; node: Fact }[] = [];
-  const main: Block[] = [];
-  const rail: Block[] = [];
-  const titles: string[] = [];
 
-  // ── 部门主管：审批 + 本部门 ───────────────────────
+  // ── 要处理（别处没单独列的待办，最急的排前面）──────────
+  const docRows = docs.data ?? [];
+  const pending = docRows.filter((d) => d.review === 'Pending').sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt));
+  const failed = docRows.filter((d) => d.parseStatus === 'Failed');
+  const parsing = docRows.filter((d) => ['Queued', 'Parsing', 'Reparsing', 'Waiting'].includes(d.parseStatus));
+  const todo: TodoItem[] = [];
+  const m = model.data;
+  if (canOps && m && m.mode !== 'stub' && !m.online) todo.push({ icon: 'warn', title: '对话模型不在线', sub: '同事现在问不了问题', action: '去看', to: '/admin/settings' });
+  if (canCorpus && failed.length > 0) todo.push({ icon: 'warn', title: `${failed.length} 份文件解析失败`, sub: failed[0].parseError ?? (failed[0].title || failed[0].fileName), action: '处理', to: '/admin/corpus' });
+  const remote = backup.data?.rows.find((r) => r.kind === 'RemoteFull');
+  if (canOps && remote && !remote.configured) todo.push({ icon: 'database', title: '异地备份还没配置', sub: '服务器硬盘坏了，数据只有本机这一份', action: '去配置', to: '/admin/settings' });
+  if (canOps && (consistency.data?.inconsistent ?? 0) > 0) todo.push({ icon: 'database', title: `${consistency.data!.inconsistent} 个分块要重建向量`, sub: `模型 ${consistency.data!.currentModel}`, action: '去看', to: '/admin/settings' });
+  if (canCorpus && pending.length > 0) {
+    const days = Math.floor((now.getTime() - new Date(pending[0].uploadedAt).getTime()) / DAY);
+    todo.push({ icon: 'upload', title: `${pending.length} 份上传等审核`, sub: days >= 1 ? `最早的等了 ${days} 天` : '今天传的', action: '审核', to: '/admin/corpus?tab=review' });
+  }
+  if (canCorpus && (qOpen.data?.open ?? 0) > 0) todo.push({ icon: 'thumbDown', title: `${qOpen.data!.open} 条回答没帮上`, sub: '看看是缺资料还是答错了', action: '查看', to: '/admin/quality' });
+  if (canTerms && (terms.data?.length ?? 0) > 0) todo.push({ icon: 'list', title: `${terms.data!.length} 个术语待确认`, sub: '翻译里新出现的', action: '查看', to: '/admin/meta' });
+  if (canClauses && (clauses.data?.length ?? 0) > 0) todo.push({ icon: 'file', title: `${clauses.data!.length} 条合同条款待审定`, sub: '条款库的新版本', action: '查看', to: '/admin/templates' });
+
+  // ── 页头一句话（没有总览的角色才写）────────────────────
+  const facts: ReactNode[] = [];
+  const cards: { key: string; wide: boolean; node: ReactNode }[] = [];
+
+  // 部门主管：待我审批 + 本部门
   if (isHead) {
-    const d = myDept.data;
-    titles.push(d?.name || '本部门');
     const files = headFiles.data ?? [];
     const custs = headCustomers.data ?? [];
-    const n = files.length + custs.length;
-    if (n > 0) facts.push({ order: 10, node: <>有 <B>{n} 件</B>等你审批</> });
-    if (d && d.members > 0) {
-      const idle = d.people.filter((p) => p.calls === 0);
-      facts.push({ order: 60, node: <>部门 {d.members} 个人里 {d.active} 个在用，近 30 天用了 {d.calls.toLocaleString()} 次{idle.length > 0 && idle.length <= 2 ? `；${idle.map((p) => p.name).join('、')}还没用过` : ''}</> });
-    }
-    main.push({
-      key: 'approvals', order: 10, node: (
-        <Card title="待我审批" sub="通过后文件才会入库，新客户才会出现在名单里" right={<More to="/approvals">全部审批</More>}>
-          {n === 0 ? <Empty>没有等你审批的。</Empty> : (
-            <table className="ah-table">
+    const d = myDept.data;
+    if (files.length + custs.length > 0) facts.push(<>有 <B>{files.length + custs.length} 件</B>等你审批</>);
+    cards.push({
+      key: 'approvals', wide: true, node: (
+        <Card icon="inbox" title="待我审批" count={files.length + custs.length} sub="通过后文件才会入库，新客户才会进名单" right={<More to="/approvals">全部审批</More>}>
+          {files.length + custs.length === 0 ? <Empty>没有等你审批的。</Empty> : (
+            <table className="ac-table">
               <thead><tr><th>内容</th><th>类型</th><th>谁提的</th><th className="r">提交</th><th /></tr></thead>
               <tbody>
                 {files.slice(0, 6).map((f) => (
                   <tr key={f.id}>
-                    <td className="ah-ell">{f.title || f.fileName}</td><td><Tag>文件</Tag></td>
-                    <td className="ah-mute">{f.uploaderName ?? ''}</td><td className="r ah-mute">{when(f.uploadedAt)}</td>
-                    <td className="r ah-acts">
-                      <button type="button" className="ah-btn dark" disabled={busy} onClick={() => void run(() => post(HEAD_REVIEW_API.approve, { docIds: [f.id] }), [[HEAD_REVIEW_API.key], ['approvals-summary']])}>通过</button>
-                      <button type="button" className="ah-btn" onClick={() => nav('/approvals')}>退回</button>
+                    <td className="ac-ell">{f.title || f.fileName}</td><td><Pill>文件</Pill></td>
+                    <td><span className="ac-who"><Avatar name={f.uploaderName} />{f.uploaderName}</span></td><td className="r ac-mute">{when(f.uploadedAt)}</td>
+                    <td className="r ac-acts">
+                      <button type="button" className="ac-btn dark" disabled={busy} onClick={() => void run(() => post(HEAD_REVIEW_API.approve, { docIds: [f.id] }), [[HEAD_REVIEW_API.key], ['approvals-summary']])}>通过</button>
+                      <button type="button" className="ac-btn" onClick={() => nav('/approvals')}>退回</button>
                     </td>
                   </tr>
                 ))}
                 {custs.slice(0, 4).map((c) => (
                   <tr key={c.id}>
-                    <td className="ah-ell">{c.name}</td><td><Tag>新客户</Tag></td>
-                    <td className="ah-mute">{c.requesterName}</td><td className="r ah-mute">{when(c.requestedAt)}</td>
-                    <td className="r ah-acts">
-                      <button type="button" className="ah-btn dark" disabled={busy} onClick={() => void run(() => post(`/api/approvals/customers/${c.id}/approve`, { name: null }), [['approvals-customers'], ['approvals-summary']])}>通过</button>
-                      <button type="button" className="ah-btn" onClick={() => nav('/approvals')}>退回</button>
+                    <td className="ac-ell">{c.name}</td><td><Pill tone="ink">新客户</Pill></td>
+                    <td><span className="ac-who"><Avatar name={c.requesterName} />{c.requesterName}</span></td><td className="r ac-mute">{when(c.requestedAt)}</td>
+                    <td className="r ac-acts">
+                      <button type="button" className="ac-btn dark" disabled={busy} onClick={() => void run(() => post(`/api/approvals/customers/${c.id}/approve`, { name: null }), [['approvals-customers'], ['approvals-summary']])}>通过</button>
+                      <button type="button" className="ac-btn" onClick={() => nav('/approvals')}>退回</button>
                     </td>
                   </tr>
                 ))}
@@ -295,17 +347,18 @@ export function AdminHome() {
     });
     if (d) {
       const hi = Math.max(1, ...d.people.map((p) => p.calls));
-      main.push({
-        key: 'people', order: 55, node: (
-          <Card title="本部门的人" sub="近 30 天">
-            <table className="ah-table">
+      facts.push(<>部门 {d.members} 个人里 {d.active} 个在用，近 30 天用了 {d.calls.toLocaleString()} 次</>);
+      cards.push({
+        key: 'people', wide: true, node: (
+          <Card icon="users" title={d.name || '本部门'} sub={`${d.members} 人 · 近 30 天在用 ${d.active} 人 · 只算本部门`}>
+            <table className="ac-table">
               <thead><tr><th>姓名</th><th className="r">用了几次</th><th className="r">最近</th></tr></thead>
               <tbody>
                 {d.people.map((p) => (
                   <tr key={p.userId}>
-                    <td>{p.name}</td>
-                    <td className="r"><span className="ah-inbar"><i><i style={{ width: `${(p.calls / hi) * 100}%` }} /></i><span>{p.calls}</span></span></td>
-                    <td className="r">{p.lastAt ? <span className="ah-mute">{when(p.lastAt)}</span> : <Tag tone="amber">没用过</Tag>}</td>
+                    <td><span className="ac-who"><Avatar name={p.name} />{p.name}</span></td>
+                    <td className="r"><span className="ac-inbar"><i><i style={{ width: `${(p.calls / hi) * 100}%` }} /></i><span>{p.calls}</span></span></td>
+                    <td className="r">{p.lastAt ? <span className="ac-mute">{when(p.lastAt)}</span> : <Pill tone="red">没用过</Pill>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -313,120 +366,66 @@ export function AdminHome() {
           </Card>
         ),
       });
-      rail.push({
-        key: 'dept-sum', order: 50, node: (
-          <Card title={d.name || '本部门'}>
-            <Rows rows={[['人数', d.members], ['近 30 天在用', d.active], ['调用', <>{d.calls.toLocaleString()} 次 <Delta cur={d.calls} prev={d.prevCalls} /></>], ['没帮上的回答', `${d.notHelpful} 条`]]} />
-          </Card>
-        ),
-      });
-      const total = d.modules.reduce((s, m) => s + m.n, 0);
-      if (total > 0) rail.push({ key: 'dept-use', order: 51, node: <Card title="主要用来做什么"><Bars rows={d.modules.map((m) => ({ name: m.name, n: m.n, note: `${Math.round((m.n / total) * 100)}%` }))} /></Card> });
+      const total = d.modules.reduce((s, x) => s + x.n, 0);
+      if (total > 0) cards.push({ key: 'dept-use', wide: false, node: <Card icon="pie" title="本部门主要用来做什么"><Bars rows={d.modules.map((x) => ({ name: x.name, n: x.n, note: `${Math.round((x.n / total) * 100)}%` }))} /></Card> });
     }
   }
 
-  // ── 资料：审核、解析 ───────────────────────────────
-  if (canCorpus) {
-    titles.push('资料');
-    const rows = docs.data ?? [];
-    const pending = rows.filter((d) => d.review === 'Pending').sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt));
-    const failed = rows.filter((d) => d.parseStatus === 'Failed');
-    const parsing = rows.filter((d) => ['Queued', 'Parsing', 'Reparsing', 'Waiting'].includes(d.parseStatus));
-    if (pending.length > 0) {
-      const days = Math.floor((now.getTime() - new Date(pending[0].uploadedAt).getTime()) / DAY);
-      facts.push({ order: 20, node: <>有 <B>{pending.length} 份</B>上传等你审核{days >= 1 ? `，最早的已经等了 ${days} 天` : ''}</> });
-    }
-    if (failed.length > 0) facts.push({ order: 21, node: <><B>{failed.length} 份</B>文件解析失败，要换引擎或重传</> });
-    const list = corpusTab === 'review' ? pending : corpusTab === 'failed' ? failed : parsing;
-    main.push({
-      key: 'corpus', order: 20, node: (
-        <TabCard cur={corpusTab} onTab={setCorpusTab} right={<More to="/admin/corpus">资料管理</More>}
-          tabs={[{ key: 'review', label: '待审核', n: pending.length, hot: true }, { key: 'failed', label: '解析失败', n: failed.length, hot: true }, { key: 'parsing', label: '正在解析', n: parsing.length }]}>
-          {list.length === 0 ? <Empty>{corpusTab === 'review' ? '没有等审核的上传。' : corpusTab === 'failed' ? '没有解析失败的文件。' : '没有正在解析的文件。'}</Empty> : (
-            <table className="ah-table">
-              <thead><tr><th>文件</th><th>{corpusTab === 'failed' ? '原因' : '谁传的'}</th><th className="r">上传</th>{corpusTab !== 'parsing' && <th />}</tr></thead>
-              <tbody>
-                {list.slice(0, 6).map((d) => (
+  // 资料进度：最近上传的文件走到哪一步
+  const docsCard = canCorpus ? (() => {
+    const recent = [...docRows].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).slice(0, 6);
+    const status = (d: DocRow): [string, Tone] => d.review === 'Pending' ? ['等审核', 'dark'] : d.parseStatus === 'Failed' ? ['失败', 'red']
+      : ['Queued', 'Parsing', 'Reparsing', 'Waiting'].includes(d.parseStatus) ? ['解析中', 'ink'] : d.parseStatus === 'NotParsed' ? ['未解析', 'mute'] : ['已完成', 'mute'];
+    return (
+      <Card icon="inbox" title="资料进度" count={pending.length + parsing.length + failed.length}
+        sub={`${pending.length} 份等审核 · ${parsing.length} 份解析中 · ${failed.length} 份失败`} right={<More to="/admin/corpus">资料管理</More>}>
+        {recent.length === 0 ? <Empty>还没有资料。</Empty> : (
+          <table className="ac-table">
+            <thead><tr><th>文件</th><th>谁传的</th><th>知识库</th><th>状态</th><th className="r">大小</th></tr></thead>
+            <tbody>
+              {recent.map((d) => {
+                const [label, tone] = status(d);
+                return (
                   <tr key={d.id}>
-                    <td className="ah-ell">{d.title || d.fileName}</td>
-                    <td className="ah-mute ah-ell2">{corpusTab === 'failed' ? (d.parseError ?? '没写原因') : (d.uploaderName ?? '')}</td>
-                    <td className="r ah-mute">{when(d.uploadedAt)}</td>
-                    {corpusTab === 'review' && (
-                      <td className="r ah-acts">
-                        <button type="button" className="ah-btn dark" disabled={busy} onClick={() => void run(() => post(ADMIN_REVIEW_API.approve, { docIds: [d.id] }), [['docs-all'], [ADMIN_REVIEW_API.key]])}>通过</button>
-                        <button type="button" className="ah-btn" onClick={() => nav('/admin/corpus?tab=review')}>退回</button>
-                      </td>
-                    )}
-                    {corpusTab === 'failed' && <td className="r"><More to="/admin/corpus">去处理</More></td>}
+                    <td className="ac-ell"><span className="ac-file"><span className="ac-file-i"><Icon name="file" size={14} /></span><span>{d.title || d.fileName}</span></span></td>
+                    <td><span className="ac-who"><Avatar name={d.uploaderName} />{d.uploaderName ?? '系统'}</span></td>
+                    <td className="ac-mute">{d.kbName}</td><td><Pill tone={tone}>{label}</Pill></td><td className="r ac-mono">{mb(d.fileSize)}</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {corpusTab === 'review' && pending.length > 0 && <div className="ah-foot">通过后自动解析入库；要改密级或退回，到资料管理里审核。</div>}
-        </TabCard>
-      ),
-    });
-    const weekStart = startOfWeek(now).getTime();
-    const thisWeek = rows.filter((d) => new Date(d.uploadedAt).getTime() >= weekStart);
-    rail.push({
-      key: 'corpus-week', order: 30, node: (
-        <Card title="这周">
-          <Rows rows={[['上传', `${thisWeek.length} 份`], ['正在解析', `${parsing.length} 份`], ['解析失败', failed.length > 0 ? <span className="ah-red">{failed.length} 份</span> : '0'], ['资料总数', `${rows.length.toLocaleString()} 份`]]} />
-        </Card>
-      ),
-    });
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    );
+  })() : null;
+
+  // 资料管理员（没有统计权限）：资料进度 + 要处理
+  if (canCorpus && !canStats) {
+    if (pending.length > 0) facts.push(<>有 <B>{pending.length} 份</B>上传等你审核</>);
+    if (failed.length > 0) facts.push(<><B>{failed.length} 份</B>文件解析失败</>);
+    cards.push({ key: 'docs', wide: true, node: docsCard });
   }
 
-  // ── 售后：工单、案例 ───────────────────────────────
-  if (canTickets || canCases) titles.push('售后');
+  // 售后：没结的工单、待审定案例
   if (canTickets) {
     const all = tickets.data ?? [];
     const open = all.filter((t) => t.status !== 'Resolved' && t.status !== 'Closed');
     const late = open.filter((t) => now.getTime() - new Date(t.createdAt).getTime() > 2 * DAY);
     const sorted = [...late, ...open.filter((t) => !late.includes(t)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))];
-    if (open.length > 0) facts.push({ order: 30, node: <><B>{open.length} 张</B>工单没结{late.length > 0 && <>，其中 <B>{late.length} 张</B>超过 48 小时</>}</> });
-    const list = ticketTab === 'late' ? late : sorted;
-    main.push({
-      key: 'tickets', order: 30, node: (
-        <TabCard cur={ticketTab} onTab={setTicketTab} right={<More to="/tickets">全部工单</More>}
-          tabs={[{ key: 'open', label: '没结的', n: open.length, hot: true }, { key: 'late', label: '超过 48 小时', n: late.length, hot: true }]}>
-          {list.length === 0 ? <Empty>没有没结的工单。</Empty> : (
-            <table className="ah-table">
+    if (open.length > 0) facts.push(<><B>{open.length} 张</B>工单没结{late.length > 0 && <>，其中 <B>{late.length} 张</B>超过 48 小时</>}</>);
+    cards.push({
+      key: 'tickets', wide: true, node: (
+        <Card icon="ticket" title="没结的工单" count={open.length} sub={late.length > 0 ? `${late.length} 张超过 48 小时` : undefined} right={<More to="/tickets">全部工单</More>}>
+          {sorted.length === 0 ? <Empty>没有没结的工单。</Empty> : (
+            <table className="ac-table">
               <thead><tr><th>单号</th><th>客户</th><th>问题</th><th>状态</th><th>处理人</th><th className="r">报修</th></tr></thead>
               <tbody>
-                {list.slice(0, 6).map((t) => (
+                {sorted.slice(0, 6).map((t) => (
                   <tr key={t.id}>
-                    <td className="ah-mono">{t.ticketNo}</td><td>{t.customerNo}</td><td className="ah-ell ah-mute">{t.description}</td>
-                    <td>{late.includes(t) ? <Tag tone="red">超 48 小时</Tag> : <Tag tone={t.status === 'Submitted' ? 'amber' : 'mute'}>{TICKET_LABEL[t.status]}</Tag>}</td>
-                    <td className="ah-mute">{t.assigneeName ?? '未分配'}</td><td className="r ah-mute">{when(t.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </TabCard>
-      ),
-    });
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    const done = all.filter((t) => (t.status === 'Resolved' || t.status === 'Closed') && new Date(t.updatedAt).getTime() >= monthStart);
-    const fresh = all.filter((t) => new Date(t.createdAt).getTime() >= monthStart);
-    rail.push({ key: 'tickets-month', order: 40, node: <Card title="这个月"><Rows rows={[['新报修', `${fresh.length} 张`], ['已结', `${done.length} 张`], ['没结', `${open.length} 张`]]} /></Card> });
-  }
-  if (canCases) {
-    const list = cases.data ?? [];
-    if (list.length > 0) facts.push({ order: 31, node: <><B>{list.length} 条</B>故障案例等你审定</> });
-    main.push({
-      key: 'cases', order: 31, node: (
-        <Card title="等你审定的故障案例" sub="审定后同事才查得到" right={<More to="/review">全部</More>}>
-          {list.length === 0 ? <Empty>没有等审定的案例。</Empty> : (
-            <table className="ah-table">
-              <thead><tr><th>案例</th><th>设备</th><th className="r">提交</th><th /></tr></thead>
-              <tbody>
-                {list.slice(0, 5).map((c) => (
-                  <tr key={c.id}>
-                    <td className="ah-ell">{c.phenomenon}</td><td className="ah-mute">{c.deviceModel}</td><td className="r ah-mute">{when(c.createdAt)}</td>
-                    <td className="r"><button type="button" className="ah-btn dark" onClick={() => nav('/review')}>审定</button></td>
+                    <td className="ac-mono">{t.ticketNo}</td><td>{t.customerNo}</td><td className="ac-ell ac-mute">{t.description}</td>
+                    <td>{late.includes(t) ? <Pill tone="red">超 48 小时</Pill> : <Pill tone={t.status === 'Submitted' ? 'dark' : 'mute'}>{TICKET_LABEL[t.status]}</Pill>}</td>
+                    <td className="ac-mute">{t.assigneeName ?? '未分配'}</td><td className="r ac-mute">{when(t.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -436,242 +435,140 @@ export function AdminHome() {
       ),
     });
   }
+  if (canCases) {
+    const list = cases.data ?? [];
+    if (list.length > 0) facts.push(<><B>{list.length} 条</B>故障案例等你审定</>);
+    cards.push({
+      key: 'cases', wide: false, node: (
+        <Card icon="wrench" title="等你审定的故障案例" count={list.length} right={<More to="/review">全部</More>}>
+          {list.length === 0 ? <Empty>没有等审定的案例。</Empty> : (
+            <div className="ac-todo">
+              {list.slice(0, 5).map((c) => (
+                <div key={c.id} className="ac-todo-r">
+                  <span className="ac-todo-i"><Icon name="wrench" size={15} /></span>
+                  <div className="ac-todo-t"><b>{c.phenomenon}</b><span>{c.deviceModel} · {when(c.createdAt)}</span></div>
+                  <button type="button" className="ac-btn" onClick={() => nav('/review')}>审定</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      ),
+    });
+  }
 
-  // ── 价格库 ─────────────────────────────────────────
+  // 采购：该更新的价格
   if (canPrices) {
-    titles.push('价格库');
     const p = prices.data;
-    if (p && p.staleCount > 0) facts.push({ order: 40, node: <><B>{p.staleCount} 种</B>材料的价格超过 6 个月没更新</> });
-    main.push({
-      key: 'prices', order: 40, node: (
-        <Card title="该更新的价格" sub="同一种材料看最新的价；最旧的在前" right={<More to="/admin/prices">价格库</More>}>
+    if (p && p.staleCount > 0) facts.push(<><B>{p.staleCount} 种</B>材料的价格超过 6 个月没更新</>);
+    cards.push({
+      key: 'prices', wide: true, node: (
+        <Card icon="ticket" title="该更新的价格" count={p?.staleCount} sub="同一种材料看最新的价；最旧的在前" right={<More to="/admin/prices">价格库</More>}>
           {!p || p.stale.length === 0 ? <Empty>{p ? '价格都在 6 个月以内。' : '读取中…'}</Empty> : (
-            <table className="ah-table">
+            <table className="ac-table">
               <thead><tr><th>材料</th><th>类别</th><th>供应商</th><th className="r">价格日期</th><th className="r">多久没更新</th></tr></thead>
               <tbody>
                 {p.stale.map((s, i) => (
                   <tr key={i}>
-                    <td className="ah-ell">{s.name}{s.spec ? <span className="ah-mute"> {s.spec}</span> : null}</td>
-                    <td className="ah-mute">{s.group ?? ''}</td><td className="ah-mute">{s.supplier ?? ''}</td>
-                    <td className="r ah-mute ah-mono">{s.date.slice(0, 7)}</td>
-                    <td className="r"><Tag tone={s.months >= 9 ? 'red' : 'amber'}>{s.months} 个月</Tag></td>
+                    <td className="ac-ell">{s.name}{s.spec ? <span className="ac-mute"> {s.spec}</span> : null}</td>
+                    <td className="ac-mute">{s.group ?? ''}</td><td className="ac-mute">{s.supplier ?? ''}</td>
+                    <td className="r ac-mono">{s.date.slice(0, 7)}</td><td className="r"><Pill tone={s.months >= 9 ? 'red' : 'mute'}>{s.months} 个月</Pill></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-          {p && p.staleCount > p.stale.length && <div className="ah-foot">还有 {p.staleCount - p.stale.length} 种，到价格库里按日期排序看。</div>}
         </Card>
       ),
     });
-    if (p) {
-      rail.push({
-        key: 'prices-month', order: 60, node: (
-          <Card title="这个月">
-            <Rows rows={[['助手查价格', <>{p.lookupsThisMonth} 次 <Delta cur={p.lookupsThisMonth} prev={p.lookupsPrevMonth} /></>], ['上传价格表', `${p.uploadsThisMonth} 份 · ${p.itemsThisMonth.toLocaleString()} 条`],
-              ['现行价格', `${p.items.toLocaleString()} 条`], ['供应商', `${p.suppliers} 家`]]} />
-          </Card>
-        ),
-      });
-      if (p.recent.length > 0) rail.push({ key: 'prices-recent', order: 61, node: <Card title="最近上传" right={<More to="/admin/prices">全部</More>}><Rows rows={p.recent.map((r): [ReactNode, ReactNode] => [<span className="ah-ell" key="f">{r.file}</span>, <span className="ah-mute" key="d">{when(r.uploadedAt)} · {r.items} 条</span>])} /></Card> });
-    }
-  }
-
-  // ── 用量（审计与统计）──────────────────────────────
-  if (canStats) {
-    const t = daily.data?.totals;
-    if (t) facts.push({ order: 70, node: <>近 30 天 <B>{t.activeUsers} 位</B>同事用了 <B>{t.calls.toLocaleString()} 次</B>{t.prevCalls > 0 && `，比前 30 天${t.calls >= t.prevCalls ? '多' : '少'} ${Math.abs(Math.round(((t.calls - t.prevCalls) / t.prevCalls) * 100))}%`}</> });
-    const thisWeek = startOfWeek(now);
-    const byWeek = new Map((usage.data ?? []).map((w) => [w.weekStart, w]));
-    const weeks = Array.from({ length: 13 }, (_, i) => {
-      const d = new Date(thisWeek); d.setDate(d.getDate() - 7 * (12 - i));
-      const w = byWeek.get(ymd(d));
-      const v = metric === 'calls' ? (w?.totalCalls ?? 0) : metric === 'users' ? (w?.activeUsers ?? 0) : (w?.hitRate ?? null);
-      return { label: i === 12 ? '本周' : `${d.getMonth() + 1}/${d.getDate()}`, v };
-    });
-    const tabs: { key: typeof metric; label: string; value: string; unit: string; delta: ReactNode }[] = [
-      { key: 'calls', label: '调用次数', value: t ? t.calls.toLocaleString() : '—', unit: '近 30 天', delta: t && <Delta cur={t.calls} prev={t.prevCalls} /> },
-      { key: 'users', label: '在用的人', value: t ? String(t.activeUsers) : '—', unit: t ? `/ ${t.totalUsers} 人` : '', delta: t && <Delta cur={t.activeUsers} prev={t.prevActiveUsers} unit=" 人" /> },
-      { key: 'hit', label: '资料命中率', value: t?.hitRate != null ? `${t.hitRate.toFixed(1)}%` : '—', unit: '', delta: t?.hitRate != null && t.prevHitRate != null && <Delta cur={t.hitRate} prev={t.prevHitRate} unit=" 点" /> },
-    ];
-    main.push({
-      key: 'usage', order: 50, node: (
-        <section className="ah-card">
-          <div className="ah-metrics" role="tablist">
-            {tabs.map((m) => (
-              <button key={m.key} type="button" role="tab" aria-selected={metric === m.key} className={'ah-metric' + (metric === m.key ? ' on' : '')} onClick={() => setMetric(m.key)}>
-                <span className="ah-metric-l">{m.label}</span>
-                <span className="ah-metric-v"><b>{m.value}</b><span>{m.unit}</span>{m.delta}</span>
-              </button>
-            ))}
-          </div>
-          <WeekBars weeks={weeks} fmt={(v) => (metric === 'hit' ? `${Math.round(v)}%` : v.toLocaleString())} />
-        </section>
-      ),
-    });
-    const dr = depts.data?.rows ?? [];
-    if (dr.length > 1) {
-      main.push({
-        key: 'depts', order: 52, node: (
-          <Card title="各部门" sub="近 30 天" right={<More to="/admin/audit">按人看</More>}>
-            <table className="ah-table">
-              <thead><tr><th>部门</th><th className="r">在用 / 人数</th><th className="r">调用</th><th className="r">较前 30 天</th></tr></thead>
-              <tbody>
-                {dr.map((r) => (
-                  <tr key={r.name}>
-                    <td>{r.name}</td><td className="r">{r.active} / {r.members}</td><td className="r">{r.calls.toLocaleString()}</td>
-                    <td className="r">{r.prevCalls === 0 ? (r.calls > 0 ? <Tag>新用起来</Tag> : <span className="ah-mute">—</span>) : <Delta cur={r.calls} prev={r.prevCalls} />}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        ),
-      });
-    }
-    const mods = (daily.data?.moduleRows ?? []).filter((m) => m.n > 0).sort((a, b) => b.n - a.n);
-    const mt = mods.reduce((s, m) => s + m.n, 0);
-    if (mt > 0) rail.push({ key: 'modules', order: 70, node: <Card title="主要用来做什么" sub="近 30 天"><Bars rows={mods.map((m) => ({ name: m.name, n: m.n, note: `${Math.round((m.n / mt) * 100)}%` }))} /></Card> });
-    const q = quality.data;
-    if (q) rail.push({
-      key: 'quality', order: 71, node: (
-        <Card title="回答质量" sub="近 30 天" right={canCorpus ? <More to="/admin/quality">明细</More> : undefined}>
-          <Rows rows={[['回答', `${q.answers.toLocaleString()} 次`], ['点了「有帮助」', q.helpful], ['点了「没帮上」', <>{q.notHelpful} <Delta cur={q.notHelpful} prev={q.prevNotHelpful} goodUp={false} /></>], ['资料里找不到答案', `${q.noResult} 个问题`]]} />
-        </Card>
-      ),
-    });
-    const g = (gaps.data ?? []).slice(0, 6);
-    if (g.length > 0) {
-      main.push({
-        key: 'gaps', order: canCorpus ? 25 : 54, node: (
-          <Card title="没答上来的问题" sub="近 30 天 · 补上资料，这些就能答" right={(gaps.data?.length ?? 0) > g.length ? <More to="/admin/audit">全部 {gaps.data!.length} 条</More> : undefined}>
-            <table className="ah-table">
-              <thead><tr><th>问题</th><th className="r">次数</th><th className="r">最近</th>{canCorpus && <th />}</tr></thead>
-              <tbody>
-                {g.map((x) => (
-                  <tr key={x.question}>
-                    <td className="ah-ell">{x.question}</td><td className="r">{x.count}</td><td className="r ah-mute">{when(x.lastAt)}</td>
-                    {canCorpus && <td className="r"><NavLink to="/admin/corpus" className="ah-more">补资料</NavLink></td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        ),
-      });
-    }
-  }
-
-  // ── 系统（系统设置）────────────────────────────────
-  if (canOps) {
-    const items: [ReactNode, ReactNode][] = [];
-    const m = model.data;
-    if (m) items.push(['对话模型', m.mode === 'stub' ? <><span className="ah-amber">演示模式</span><Dot tone="warn" /></> : m.online ? <>{m.name.split('/').pop()}<Dot tone="ok" /></> : <><span className="ah-red">不在线</span><Dot tone="bad" /></>]);
-    if (m && m.mode !== 'stub' && !m.online) facts.push({ order: 1, node: <>对话模型<B>不在线</B>，同事现在问不了问题</> });
-    const c = consistency.data;
-    if (c) items.push(['向量索引', c.inconsistent > 0 ? <><span className="ah-amber">{c.inconsistent} 个要重建</span><Dot tone="warn" /></> : <>{c.totalChunks.toLocaleString()} 一致<Dot tone="ok" /></>]);
-    const b = backup.data;
-    if (b) {
-      const local = b.rows.filter((r) => r.kind !== 'RemoteFull' && r.last).sort((x, y) => (y.last!.startedAt > x.last!.startedAt ? 1 : -1))[0];
-      items.push(['本地备份', local ? (local.last!.ok === false ? <><span className="ah-red">{when(local.last!.startedAt)} 失败</span><Dot tone="bad" /></> : <>{when(local.last!.startedAt)}<Dot tone="ok" /></>) : <><span className="ah-amber">还没有</span><Dot tone="warn" /></>]);
-      const remote = b.rows.find((r) => r.kind === 'RemoteFull');
-      if (remote && !remote.configured) {
-        items.push(['异地备份', <><span className="ah-amber">未配置</span><Dot tone="warn" /></>]);
-        facts.push({ order: 5, node: <>异地备份还没配置</> });
-      } else if (remote?.last) items.push(['异地备份', remote.last.ok === false ? <><span className="ah-red">失败</span><Dot tone="bad" /></> : <>{when(remote.last.startedAt)}<Dot tone="ok" /></>]);
-    }
-    rail.push({ key: 'system', order: 10, node: <Card title="系统" right={<More to="/admin/settings">设置</More>}><Rows rows={items} /></Card> });
-    const ops = (audit.data ?? []).filter((a) => AUDIT_VERB[a.action]).slice(0, 6);
-    if (ops.length > 0) main.push({
-      key: 'ops', order: 90, node: (
-        <Card title="最近操作" right={<More to="/admin/audit">审计日志</More>}>
-          <table className="ah-table">
-            <thead><tr><th>操作</th><th>操作人</th><th className="r">时间</th></tr></thead>
-            <tbody>
-              {ops.map((a) => (
-                <tr key={a.id}>
-                  <td className="ah-ell">{AUDIT_VERB[a.action]} <span className="ah-mute">{detailName(a.detail) ?? ''}</span></td>
-                  <td className="ah-mute">{a.username ?? '系统'}</td><td className="r ah-mute">{when(a.at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    if (p) cards.push({
+      key: 'prices-month', wide: false, node: (
+        <Card icon="activity" title="这个月">
+          <Rows rows={[['助手查价格', <>{p.lookupsThisMonth} 次 <span className="ac-mute">{change(p.lookupsThisMonth, p.lookupsPrevMonth) ?? ''}</span></>],
+            ['上传价格表', `${p.uploadsThisMonth} 份 · ${p.itemsThisMonth.toLocaleString()} 条`], ['现行价格', `${p.items.toLocaleString()} 条`], ['供应商', `${p.suppliers} 家`]]} />
         </Card>
       ),
     });
   }
 
-  // ── 要处理（别处没列的零碎待办）─────────────────────
-  const todo: [ReactNode, ReactNode][] = [];
-  if (canCorpus && qOpen.data) todo.push(['没帮上的回答', qOpen.data.open > 0 ? <><b className="ah-red">{qOpen.data.open}</b><More to="/admin/quality">处理</More></> : <span className="ah-mute">0</span>]);
-  if (canTerms && terms.data) todo.push(['待确认术语', terms.data.length > 0 ? <><b className="ah-red">{terms.data.length}</b><More to="/admin/meta">术语表</More></> : <span className="ah-mute">0</span>]);
-  if (canClauses && clauses.data) todo.push(['待审定条款', clauses.data.length > 0 ? <><b className="ah-red">{clauses.data.length}</b><More to="/admin/templates">条款库</More></> : <span className="ah-mute">0</span>]);
-  if (todo.length > 0) rail.push({ key: 'todo', order: 20, node: <Card title="要处理"><Rows rows={todo} /></Card> });
+  // 没有总览的角色，零碎待办放一张「要处理」
+  if (!canStats && todo.length > 0) cards.push({ key: 'todo', wide: false, node: <TodoCard items={todo} /> });
 
-  // ── 账号 ───────────────────────────────────────────
-  if (canUsers && users.data) {
-    const emp = users.data.filter((u) => u.kind === 'Employee');
-    const active = emp.filter((u) => u.isActive);
-    const weekStart = startOfWeek(now).getTime();
-    const idle = active.filter((u) => !u.lastLoginAt || now.getTime() - new Date(u.lastLoginAt).getTime() > 30 * DAY);
-    rail.push({
-      key: 'users', order: 25, node: (
-        <Card title="账号" right={<More to="/admin/users">用户与权限</More>}>
-          <Rows rows={[['在用账号', active.length], ['本周新建', emp.filter((u) => new Date(u.createdAt).getTime() >= weekStart).length],
-            ['30 天没登录', idle.length > 0 ? <><span className="ah-amber">{idle.length}</span><More to="/admin/users">看是谁</More></> : '0'], ['停用', <span className="ah-mute" key="x">{emp.length - active.length}</span>]]} />
-        </Card>
-      ),
-    });
-  }
+  // ── 总览（审计与统计）────────────────────────────────
+  const t = daily.data?.totals;
+  const q = quality.data;
+  const kpis = canStats ? [
+    { icon: 'activity', label: '近 5 周调用', value: t ? t.calls.toLocaleString() : '—', pill: t && change(t.calls, t.prevCalls) && <Pill>{change(t.calls, t.prevCalls)}</Pill> },
+    { icon: 'users', label: '在用的人', value: t ? String(t.activeUsers) : '—', unit: t ? `/${t.totalUsers}` : '', pill: t && t.totalUsers > 0 && <Pill>使用率 {Math.round((t.activeUsers / t.totalUsers) * 100)}%</Pill> },
+    { icon: 'target', label: '资料命中率', value: t?.hitRate != null ? t.hitRate.toFixed(1) : '—', unit: t?.hitRate != null ? '%' : '', pill: t?.hitRate != null && t.prevHitRate != null && <Pill>{change(t.hitRate, t.prevHitRate, '')}</Pill> },
+    { icon: 'thumbDown', label: '回答没帮上', value: q ? String(q.notHelpful) : '—', unit: '条', pill: (qOpen.data?.open ?? 0) > 0 ? <Pill tone="red">待处理 {qOpen.data!.open}</Pill> : q && change(q.notHelpful, q.prevNotHelpful) && <Pill>{change(q.notHelpful, q.prevNotHelpful)}</Pill> },
+  ] : [];
+  const deptCard = canStats && !canCorpus && (depts.data?.rows.length ?? 0) > 0 ? (
+    <Card icon="users" title="各部门" sub="近 30 天" right={<More to="/admin/audit">按人看</More>}>
+      <table className="ac-table">
+        <thead><tr><th>部门</th><th className="r">在用 / 人数</th><th className="r">调用</th><th className="r">较前 30 天</th></tr></thead>
+        <tbody>{depts.data!.rows.map((r) => <tr key={r.name}><td>{r.name}</td><td className="r">{r.active} / {r.members}</td><td className="r">{r.calls.toLocaleString()}</td><td className="r ac-mute">{change(r.calls, r.prevCalls) ?? (r.calls > 0 ? '新用起来' : '—')}</td></tr>)}</tbody>
+      </table>
+    </Card>
+  ) : null;
+  const qualityCard = q ? (
+    <Card icon="target" title="回答质量" sub="近 30 天">
+      <Rows rows={[['回答', `${q.answers.toLocaleString()} 次`], ['点了「有帮助」', q.helpful], ['点了「没帮上」', <>{q.notHelpful} <span className="ac-mute">{change(q.notHelpful, q.prevNotHelpful) ?? ''}</span></>], ['资料里找不到答案', `${q.noResult} 个问题`]]} />
+    </Card>
+  ) : null;
 
-  // ── 知识库 ─────────────────────────────────────────
-  if (canKbs && kbs.data) {
-    const list = kbs.data.filter((k) => k.isActive);
-    rail.push({ key: 'kbs', order: 35, node: <Card title="知识库" right={<More to="/admin/kbs">管理</More>}>{list.length === 0 ? <Empty>还没有知识库。</Empty> : <Rows rows={list.map((k): [ReactNode, ReactNode] => [k.name, `${k.docCount.toLocaleString()} 份`])} />}</Card> });
-  }
-
-  // ── 页头 ───────────────────────────────────────────
-  const title = canOps || titles.length !== 1 ? '概览' : titles[0];
-  const sentence = facts.sort((a, b) => a.order - b.order).slice(0, 3);
   const alertRows = (alerts.data ?? []).filter((a) => !a.acknowledgedAt);
-  main.sort((a, b) => a.order - b.order);
-  rail.sort((a, b) => a.order - b.order);
+  const dateTitle = `${now.getMonth() + 1} 月 ${now.getDate()} 日 周${WEEKDAY[now.getDay()]}`;
 
   return (
-    <div className="sc ah" style={{ flexGrow: 1, minHeight: 0 }}>
-      <div className="ah-in">
-        <header className="ah-head">
-          <div className="ah-head-t">
-            <span className="ah-date">{now.getMonth() + 1} 月 {now.getDate()} 日 周{WEEKDAY[now.getDay()]}</span>
-            <h1>{title}</h1>
-            <p>
-              {sentence.length === 0 ? (canStats || canOps ? '系统在正常运行，今天没有要处理的事。' : '今天没有要处理的事。')
-                : sentence.map((f, i) => <Fragment key={i}>{f.node}{i < sentence.length - 1 ? '；' : '。'}</Fragment>)}
-            </p>
+    <div className="sc ac" style={{ flexGrow: 1, minHeight: 0 }}>
+      <div className="ac-in">
+        <header className="ac-head">
+          <div className="ac-head-t">
+            <h1>{dateTitle}</h1>
+            {!canStats && facts.length > 0 && <p>{facts.slice(0, 3).map((f, i) => <Fragment key={i}>{f}{i < Math.min(facts.length, 3) - 1 ? '；' : '。'}</Fragment>)}</p>}
+            {!canStats && facts.length === 0 && <p>今天没有要处理的事。</p>}
           </div>
-          <div className="ah-head-a">
-            {canUsers && <button className="gbtn ah-hbtn" onClick={() => nav('/admin/users')}>新建用户</button>}
-            {canPrices && !canCorpus && <button className="pbtn ah-hbtn" onClick={() => nav('/admin/prices')}>上传价格表</button>}
-            {canCorpus && <button className="pbtn ah-hbtn" onClick={() => nav('/admin/corpus')}>上传资料</button>}
+          <div className="ac-head-a">
+            {canUsers && <button className="ac-hbtn" onClick={() => nav('/admin/users')}><Icon name="user" size={15} />新建用户</button>}
+            {canPrices && !canCorpus && <button className="ac-hbtn dark" onClick={() => nav('/admin/prices')}><Icon name="upload" size={15} />上传价格表</button>}
+            {canCorpus && <button className="ac-hbtn dark" onClick={() => nav('/admin/corpus')}><Icon name="plus" size={15} />上传资料</button>}
           </div>
         </header>
 
-        {isHead && myDept.data?.name && <div className="ah-scope"><Icon name="eye" size={14} />这一页本部门的数字只算「{myDept.data.name}」，别的部门看不到。</div>}
+        {isHead && myDept.data?.name && <div className="ac-scope"><Icon name="eye" size={14} />这一页本部门的数字只算「{myDept.data.name}」，别的部门看不到。</div>}
 
         {/* 告警（FR-9.3：任务失败须告警，不得仅写日志）：知悉不撤，同类型成功一次才消 */}
         {alertRows.map((a) => (
-          <div key={a.runId} className="ah-alert">
+          <div key={a.runId} className="ac-alert">
             <Icon name="warn" size={15} />
             <span><b>{BACKUP_LABEL[a.kind] ?? a.kind}备份失败{a.consecutiveFailures > 1 ? `（连续 ${a.consecutiveFailures} 次）` : ''}。</b>{a.error ?? '未记录具体原因'} · {when(a.startedAt)}</span>
-            <button type="button" className="ah-btn" disabled={busy} onClick={() => void run(() => post(`/api/ops/backup/${a.runId}/ack`), [['ops-alerts']])}>我已知悉</button>
+            <button type="button" className="ac-btn" disabled={busy} onClick={() => void run(() => post(`/api/ops/backup/${a.runId}/ack`), [['ops-alerts']])}>我已知悉</button>
           </div>
         ))}
 
-        <div className={'ah-grid' + (rail.length === 0 ? ' solo' : '')}>
-          <div className="ah-col">{main.map((b) => <Fragment key={b.key}>{b.node}</Fragment>)}</div>
-          {rail.length > 0 && <div className="ah-col ah-rail">{rail.map((b) => <Fragment key={b.key}>{b.node}</Fragment>)}</div>}
-        </div>
-        {main.length === 0 && rail.length === 0 && <Empty>你的账号还没有后台里能看的内容。</Empty>}
+        {canStats && (
+          <>
+            <KpiStrip items={kpis} />
+            <div className="ac-row r2">
+              {docsCard ?? deptCard ?? qualityCard}
+              <HoursCard t={today.data} />
+            </div>
+            <div className="ac-row r3">
+              <CalendarCard days={daily.data?.days ?? []} />
+              <BubbleCard rows={daily.data?.moduleRows ?? []} />
+              {todo.length > 0 || canCorpus || canOps ? <TodoCard items={todo} /> : qualityCard}
+            </div>
+          </>
+        )}
+
+        {cards.length > 0 && (
+          <div className="ac-grid">
+            <div className="ac-col">{cards.filter((c) => c.wide).map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}</div>
+            {cards.some((c) => !c.wide) && <div className="ac-col ac-rail">{cards.filter((c) => !c.wide).map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}</div>}
+          </div>
+        )}
+        {!canStats && cards.length === 0 && <Empty>你的账号还没有后台里能看的内容。</Empty>}
       </div>
     </div>
   );

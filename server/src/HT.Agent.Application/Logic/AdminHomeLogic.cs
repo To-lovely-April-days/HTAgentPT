@@ -101,4 +101,24 @@ public static class AdminHomeLogic
             .ToList();
         return (latest.Count, latest.Take(take).Select(i => new StaleItem(i.Name, i.Spec, i.Group, i.Supplier, i.Date, MonthsOld(i.Date, today))).ToList());
     }
+
+    /// <summary>今天每个钟点的调用次数（按北京时间的钟点）：from 点到 to 点，每小时一格；早于 from 的算进第一格、晚于 to 的算进最后一格。</summary>
+    public static IReadOnlyList<(int Hour, int N)> Hours(IEnumerable<DateTimeOffset> localTimes, int from = 8, int to = 20)
+    {
+        var counts = new int[to - from + 1];
+        foreach (var t in localTimes) counts[Math.Clamp(t.Hour, from, to) - from]++;
+        return counts.Select((n, i) => (from + i, n)).ToList();
+    }
+
+    /// <summary>一条回答用了多少秒（payload 里的 seconds；没有或坏的返回 null）。</summary>
+    public static double? SecondsOf(string? payload)
+    {
+        if (string.IsNullOrEmpty(payload) || !payload.Contains("\"seconds\"", StringComparison.Ordinal)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(payload);
+            return doc.RootElement.TryGetProperty("seconds", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && d > 0 ? d : null;
+        }
+        catch (JsonException) { return null; }
+    }
 }
