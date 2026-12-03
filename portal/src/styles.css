@@ -14,7 +14,7 @@
   --ok-bg: #e6f2ec;
   --warn: #8a5a00;
   --warn-bg: #fdf4e3;
-  --font: "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+  --font: "Inter", "Noto Sans SC", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 * { box-sizing: border-box; }
 body {
