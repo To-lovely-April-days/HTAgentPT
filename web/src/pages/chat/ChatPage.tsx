@@ -265,158 +265,201 @@ export default function ChatPage() {
       : m)));
 
   // ── 问答一轮（SSE）：意图由服务端判，结果就地长出来 ──────────
+  // 服务端出错、连接断了：不弹错、不让人点，等一下自己接着做（做完的步骤服务端存着，不重查）；
+  // 连着断 AUTO_RETRIES 次还不行，才给「接着做」和出错提示。自己按的停止、没权限这类不会自动续。
   const askQa = useCallback(async (question: string, forcedIntent?: string, attachmentIds?: string[], levelOverride?: Level) => {
-    const id = newId();
-    const started = Date.now();
+    let q = question;
+    let files = attachmentIds;
+    let sid = qaSessionId;
+    let prevId: string | null = null;
+    let id = newId();
     push({ id, role: 'assistant', text: '', streaming: true });
-    const ac = new AbortController();
-    abortRef.current = ac;
-    try {
-      let answer = '';
-      for await (const ev of sse('/api/chat/completions', {
-        sessionId: qaSessionId, question, forcedIntent: forcedIntent ?? null,
-        attachmentIds: attachmentIds && attachmentIds.length > 0 ? attachmentIds : null,
-        filters: { query: question, kbIds: scope.kbId ? [scope.kbId] : null, docCategory: scope.docCategory },
-        level: levelOverride ?? (level === 'auto' ? null : level),
-        // 右边开着可操作的网页：助手自动读这一页
-        browserTab: panel?.kind === 'web' ? webTabs[Math.min(webActive, webTabs.length - 1)]?.live ?? null : null,
-        projectId, skill: skill?.code ?? null, pptTemplate: ppt?.id ?? null,
-        off: off.length > 0 ? off : null,
-      }, ac.signal)) {
-        const p = ev.payload as Record<string, unknown>;
-        switch (ev.kind) {
-          case 'meta':
-            if (p.sessionId && !qaSessionId) setQaSessionId(p.sessionId as string);
-            patch(id, { intent: p.intent as string });
-            break;
-          case 'agent':
-          case 'progress':
-            patchAgentSteps(id, ev.payload);
-            break;
-          case 'delta':
-            answer += p.text as string;
-            patch(id, { text: answer });
-            break;
-          case 'replace':
-            // 模型说了一句「我先查一下」又去查了：那句不算答案，清掉
-            answer = (p.text as string) ?? '';
-            patch(id, { text: answer });
-            break;
-          case 'step':
-            setMsgs((x) => x.map((m) => {
-              if (m.id !== id) return m;
-              const step = ev.payload as AssistantStep;
-              const list = m.steps ?? [];
-              const at = list.findIndex((s2) => s2.id === step.id);
-              return { ...m, steps: at < 0 ? [...list, step] : list.map((s2, i) => (i === at ? { ...s2, ...step } : s2)) };
-            }));
-            break;
-          case 'evidence':
-            patch(id, { evidence: ev.payload as Msg['evidence'] });
-            if (((ev.payload as Msg['evidence'])?.used.length ?? 0) > 0) setRefs({ msgId: id, focus: null });
-            break;
-          case 'verify':
-            patch(id, { verify: ev.payload as VerifyReport });
-            break;
-          case 'notice':
-            patch(id, { notice: p.message as string });
-            break;
-          case 'level':
-            patch(id, { level: p.level as string });
-            break;
-          case 'truncated':
-            patch(id, { truncated: true, level: p.level as string });
-            break;
-          case 'unfinished':
-            patch(id, { unfinished: (p.left as string[] | undefined) ?? [] });
-            break;
-          case 'wrap':
-            patch(id, { wrap: ev.payload as WrapData });
-            break;
-          case 'browser':
-            // 助手在内置浏览器里开了网页：右边面板跟着打开这个标签
-            openPreview({ kind: 'web', url: p.url as string, title: p.title as string, live: p.tab as string });
-            break;
-          case 'agents': {
-            const card = ev.payload as AgentsCardData;
-            setMsgs((x) => x.map((m) => {
-              if (m.id !== id) return m;
-              const list = m.agents ?? [];
-              return { ...m, agents: list.some((c) => c.id === card.id) ? list.map((c) => (c.id === card.id ? card : c)) : [...list, card] };
-            }));
-            break;
+    for (let attempt = 0; ; attempt++) {
+      const started = Date.now();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      let failed: 'soft' | 'hard' | null = null;
+      let failMsg = '';
+      let progressed = false;
+      let cleared = prevId === null;
+      try {
+        let answer = '';
+        for await (const ev of sse('/api/chat/completions', {
+          sessionId: sid, question: q, forcedIntent: forcedIntent ?? null,
+          attachmentIds: files && files.length > 0 ? files : null,
+          filters: { query: q, kbIds: scope.kbId ? [scope.kbId] : null, docCategory: scope.docCategory },
+          level: levelOverride ?? (level === 'auto' ? null : level),
+          // 右边开着可操作的网页：助手自动读这一页
+          browserTab: panel?.kind === 'web' ? webTabs[Math.min(webActive, webTabs.length - 1)]?.live ?? null : null,
+          projectId, skill: skill?.code ?? null, pptTemplate: ppt?.id ?? null,
+          off: off.length > 0 ? off : null,
+        }, ac.signal)) {
+          const p = ev.payload as Record<string, unknown>;
+          // 自动接着做的这一轮会写出完整回答：前一段写了一半的字收掉，免得重复
+          if (!cleared && prevId && (ev.kind === 'delta' || ev.kind === 'replace')) { patch(prevId, { text: '' }); cleared = true; }
+          if (ev.kind === 'step' || ev.kind === 'delta' || ev.kind === 'artifact') progressed = true;
+          switch (ev.kind) {
+            case 'meta':
+              if (p.sessionId && !sid) { sid = p.sessionId as string; setQaSessionId(sid); }
+              patch(id, { intent: p.intent as string });
+              break;
+            case 'agent':
+            case 'progress':
+              patchAgentSteps(id, ev.payload);
+              break;
+            case 'delta':
+              answer += p.text as string;
+              patch(id, { text: answer });
+              break;
+            case 'replace':
+              // 模型说了一句「我先查一下」又去查了：那句不算答案，清掉
+              answer = (p.text as string) ?? '';
+              patch(id, { text: answer });
+              break;
+            case 'step':
+              setMsgs((x) => x.map((m) => {
+                if (m.id !== id) return m;
+                const step = ev.payload as AssistantStep;
+                const list = m.steps ?? [];
+                const at = list.findIndex((s2) => s2.id === step.id);
+                return { ...m, steps: at < 0 ? [...list, step] : list.map((s2, i) => (i === at ? { ...s2, ...step } : s2)) };
+              }));
+              break;
+            case 'evidence':
+              patch(id, { evidence: ev.payload as Msg['evidence'] });
+              if (((ev.payload as Msg['evidence'])?.used.length ?? 0) > 0) setRefs({ msgId: id, focus: null });
+              break;
+            case 'verify':
+              patch(id, { verify: ev.payload as VerifyReport });
+              break;
+            case 'notice':
+              patch(id, { notice: p.message as string });
+              break;
+            case 'level':
+              patch(id, { level: p.level as string });
+              break;
+            case 'truncated':
+              patch(id, { truncated: true, level: p.level as string });
+              break;
+            case 'unfinished':
+              patch(id, { unfinished: (p.left as string[] | undefined) ?? [] });
+              break;
+            case 'wrap':
+              patch(id, { wrap: ev.payload as WrapData });
+              break;
+            case 'browser':
+              // 助手在内置浏览器里开了网页：右边面板跟着打开这个标签
+              openPreview({ kind: 'web', url: p.url as string, title: p.title as string, live: p.tab as string });
+              break;
+            case 'agents': {
+              const card = ev.payload as AgentsCardData;
+              setMsgs((x) => x.map((m) => {
+                if (m.id !== id) return m;
+                const list = m.agents ?? [];
+                return { ...m, agents: list.some((c) => c.id === card.id) ? list.map((c) => (c.id === card.id ? card : c)) : [...list, card] };
+              }));
+              break;
+            }
+            case 'plan':
+              patch(id, { plan: ev.payload as PlanState });
+              break;
+            case 'ask':
+              patch(id, { ask: ev.payload as AskSpec });
+              break;
+            case 'artifact':
+              setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: [...(m.artifacts ?? []), ev.payload as ToolArtifact] } : m)));
+              // 助手读了网页：右侧跟着打开（阅读模式）
+              if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
+              break;
+            case 'websearch':
+              // 助手联网搜索了：右侧打开排第一的结果
+              if (typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
+              break;
+            case 'done': {
+              patch(id, { seconds: (Date.now() - started) / 1000, ...(typeof p.messageId === 'string' ? { messageId: p.messageId } : {}) });
+              // 回答里写了网页：写完直接在右侧打开预览
+              const pages = htmlBlocks(answer);
+              if (pages.length > 0) setPanel({ kind: 'html', code: pages[pages.length - 1] });
+              break;
+            }
+            case 'text':
+              patch(id, { text: (p.message as string) ?? '' });
+              break;
+            case 'sources':
+              patch(id, { sources: ev.payload as unknown as Source[] });
+              break;
+            case 'no_result':
+              patch(id, { noResult: { message: p.message as string, docs: (p.possiblyRelatedDocs as string[]) ?? [] } });
+              break;
+            case 'table':
+              // 台账结果可以和多Agent摘要共存；表格到达时保留已流式输出的正文。
+              patch(id, { table: ledgerFromEvent(ev.payload) });
+              break;
+            case 'translation':
+              patch(id, { text: '', translation: ev.payload as unknown as Msg['translation'] });
+              break;
+            case 'cases':
+              patch(id, {
+                text: '',
+                cases: {
+                  rows: p.rows as CaseRow[], detail: (p.detail as CaseDetailData | null) ?? null,
+                  keyword: (p.keyword as string) ?? '', note: (p.note as string) ?? '',
+                },
+              });
+              break;
+            case 'tickets':
+              patch(id, {
+                text: '',
+                tickets: {
+                  rows: p.rows as TicketRow[], status: (p.status as string | null) ?? null,
+                  note: (p.note as string) ?? '',
+                },
+              });
+              break;
+            case 'generate':
+              patch(id, { text: (p.message as string) ?? '', templates: (p.templates as QaTemplateRec[] | null) ?? null });
+              break;
+            case 'error':
+              // 服务端临时出错可以自己续；业务规则、权限这类错误照实说
+              if (p.code === 'INTERNAL_ERROR') { failed = 'soft'; failMsg = p.message as string; }
+              else { failed = 'hard'; patch(id, { error: p.message as string, interrupted: true }); }
+              break;
           }
-          case 'plan':
-            patch(id, { plan: ev.payload as PlanState });
-            break;
-          case 'ask':
-            patch(id, { ask: ev.payload as AskSpec });
-            break;
-          case 'artifact':
-            setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: [...(m.artifacts ?? []), ev.payload as ToolArtifact] } : m)));
-            // 助手读了网页：右侧跟着打开（阅读模式）
-            if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
-            break;
-          case 'websearch':
-            // 助手联网搜索了：右侧打开排第一的结果
-            if (typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
-            break;
-          case 'done': {
-            patch(id, { seconds: (Date.now() - started) / 1000, ...(typeof p.messageId === 'string' ? { messageId: p.messageId } : {}) });
-            // 回答里写了网页：写完直接在右侧打开预览
-            const pages = htmlBlocks(answer);
-            if (pages.length > 0) setPanel({ kind: 'html', code: pages[pages.length - 1] });
-            break;
-          }
-          case 'text':
-            patch(id, { text: (p.message as string) ?? '' });
-            break;
-          case 'sources':
-            patch(id, { sources: ev.payload as unknown as Source[] });
-            break;
-          case 'no_result':
-            patch(id, { noResult: { message: p.message as string, docs: (p.possiblyRelatedDocs as string[]) ?? [] } });
-            break;
-          case 'table':
-            // 台账结果可以和多Agent摘要共存；表格到达时保留已流式输出的正文。
-            patch(id, { table: ledgerFromEvent(ev.payload) });
-            break;
-          case 'translation':
-            patch(id, { text: '', translation: ev.payload as unknown as Msg['translation'] });
-            break;
-          case 'cases':
-            patch(id, {
-              text: '',
-              cases: {
-                rows: p.rows as CaseRow[], detail: (p.detail as CaseDetailData | null) ?? null,
-                keyword: (p.keyword as string) ?? '', note: (p.note as string) ?? '',
-              },
-            });
-            break;
-          case 'tickets':
-            patch(id, {
-              text: '',
-              tickets: {
-                rows: p.rows as TicketRow[], status: (p.status as string | null) ?? null,
-                note: (p.note as string) ?? '',
-              },
-            });
-            break;
-          case 'generate':
-            patch(id, { text: (p.message as string) ?? '', templates: (p.templates as QaTemplateRec[] | null) ?? null });
-            break;
-          case 'error':
-            patch(id, { error: p.message as string, interrupted: true });
-            break;
         }
+      } catch (err) {
+        if (ac.signal.aborted) {
+          // 自己按了停止：不算出错，留着做完的部分，给「接着做」
+          patch(id, { streaming: false, interrupted: true });
+          return;
+        }
+        if (err instanceof ApiError && err.status > 0 && err.status < 500) { failed = 'hard'; patch(id, { interrupted: true, error: err.message }); }
+        else { failed = 'soft'; failMsg = err instanceof ApiError ? err.message : '连接中断，本轮未完成'; }
+      } finally {
+        if (abortRef.current === ac) abortRef.current = null;
       }
-      patch(id, { streaming: false });
-    } catch (err) {
-      // 自己按了停止：不算出错，留着做完的部分，给「接着做」
-      if (ac.signal.aborted) patch(id, { streaming: false, interrupted: true });
-      else patch(id, { streaming: false, interrupted: true, error: err instanceof ApiError ? err.message : '连接中断，本轮未完成' });
-    } finally {
-      if (abortRef.current === ac) abortRef.current = null;
+      if (failed !== 'soft') { patch(id, { streaming: false }); return; }
+      if (attempt >= AUTO_RETRIES) { patch(id, { streaming: false, interrupted: true, error: failMsg }); return; }
+      // 断了：等一会儿自己接着做（等的时候按停止也能停）
+      const wait = new AbortController();
+      abortRef.current = wait;
+      const go = await new Promise<boolean>((res) => {
+        const t = setTimeout(() => res(true), 1500 * (attempt + 1));
+        wait.signal.addEventListener('abort', () => { clearTimeout(t); res(false); });
+      });
+      if (abortRef.current === wait) abortRef.current = null;
+      if (!go) { patch(id, { streaming: false, interrupted: !!progressed }); return; }
+      if (progressed) {
+        // 做出过东西（服务端存了进度）：这一段收住，下面接一段从断的地方继续
+        patch(id, { streaming: false });
+        prevId = id;
+        id = newId();
+        push({ id, role: 'assistant', text: '', streaming: true });
+        q = AUTO_RESUME;
+        files = undefined;
+      } else {
+        // 什么都还没做出来：原样再问一遍
+        patch(id, { text: '', error: undefined, interrupted: false });
+      }
     }
   }, [qaSessionId, scope, level, panel, webTabs, webActive, openPreview, projectId, skill, ppt, off]);
 
@@ -489,8 +532,8 @@ export default function ChatPage() {
     setBusy(true);
     try {
       const tl = await get<QaTimeline>(`/api/qa-sessions/${id}/timeline`);
-      const rebuilt: Msg[] = tl.turns.map((t) => {
-        if (t.role === 'user') return { id: t.id, role: 'user', text: t.text };
+      const rebuilt: Msg[] = tl.turns.map((t): Msg | null => {
+        if (t.role === 'user') return t.text === AUTO_RESUME ? null : { id: t.id, role: 'user', text: t.text };
         if (t.kind === 'gen') {
           let gen: GenChatPayload = {};
           try { gen = t.payload ? (JSON.parse(t.payload) as GenChatPayload) : {}; } catch { /* 老数据容错 */ }
@@ -500,7 +543,7 @@ export default function ChatPage() {
         try { sources = t.sources ? (JSON.parse(t.sources) as Source[]) : undefined; } catch { /* 老数据容错 */ }
         return { id: t.id, role: 'assistant', text: t.text, intent: t.intent ?? undefined, sources, ...restore(t.payload),
           messageId: t.messageId ?? undefined, helpful: t.helpful ?? null, feedbackReason: t.feedbackReason ?? null };
-      });
+      }).filter((m): m is Msg => m !== null);
       setMsgs(rebuilt);
       setQaSessionId(id);
       setLevel('auto'); setSkill(null); setPpt(null);
@@ -1034,6 +1077,11 @@ function AssistantMessage() {
     </MessagePrimitive.Root>
   );
 }
+
+/** 断了自动接着做时替用户说的那句话（服务端认「接着」开头的话从存下的进度续上）；历史里不显示这句。 */
+const AUTO_RESUME = '接着做：刚才连接断了一下，从中断的地方继续，前面查到的直接用，不用重新查。';
+/** 连着断几次以内自动续；再断就给「接着做」按钮。 */
+const AUTO_RETRIES = 2;
 
 /** 把存下来的结果件还原成这条消息的字段。老数据没有 payload，就只剩正文与依据。 */
 function restore(raw: string | null | undefined): Partial<Msg> {
