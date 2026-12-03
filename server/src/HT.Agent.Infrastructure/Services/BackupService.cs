@@ -78,6 +78,9 @@ public class BackupService(
         return (file, new FileInfo(file).Length);
     }
 
+    /// <summary>GNU tar 退出码：0 正常；1 是「归档时有文件被删或被改」，归档照样完整，算成功；2 及以上才是真出错（读不了、写不了）。</summary>
+    public static bool TarSucceeded(int exitCode) => exitCode is 0 or 1;
+
     private async Task<(string, long)> FullBackupAsync(CancellationToken ct)
     {
         var (dbFile, dbSize) = await DumpDatabaseAsync(ct);
@@ -88,12 +91,14 @@ public class BackupService(
         long tarSize = 0;
         if (Directory.Exists(storageRoot))
         {
-            var psi = new ProcessStartInfo("tar", $"-czf \"{tarFile}\" -C \"{storageRoot}\" .")
+            // 备份时系统照常在用：临时文件（做好的文件过期清理）可能在 tar 读到之前被删、或读的时候被改。
+            // 这不算失败——那些文件本来就不该进备份；GNU tar 对这种情况返回 1（「有文件变了」），归档本身是完整的。
+            var psi = new ProcessStartInfo("tar", $"--warning=no-file-removed --warning=no-file-changed -czf \"{tarFile}\" -C \"{storageRoot}\" .")
             { RedirectStandardError = true };
             using var proc = Process.Start(psi)!;
             var stderr = await proc.StandardError.ReadToEndAsync(ct);
             await proc.WaitForExitAsync(ct);
-            if (proc.ExitCode != 0)
+            if (!TarSucceeded(proc.ExitCode))
                 throw new InvalidOperationException($"文件归档失败（tar 退出码 {proc.ExitCode}）：{Truncate(stderr)}");
             tarSize = new FileInfo(tarFile).Length;
         }
