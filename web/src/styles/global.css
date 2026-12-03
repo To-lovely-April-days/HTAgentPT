@@ -28,8 +28,8 @@
   --pending: #8f3d74; --pending-bg: #fbeff7; --pending-line: #edd2e3;
   /* 对话栏宽度：卡片里有表格与对照，窄了挤、两侧留白又太多；超宽屏才封顶 */
   --chat-w: 1560px;
-  /* 内网离线部署：不引外部字体，装了 Inter 就用，否则走系统中文字体 */
-  --font: "Inter", -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+  /* 字体随网页一起发（见 fonts.css）：英文数字 Inter、中文思源黑体，各人电脑上看到的和设计稿一样；后面几个只在字体没下载下来时兜底 */
+  --font: "Inter", "Noto Sans SC", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
 }
 * { box-sizing: border-box; }
