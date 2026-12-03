@@ -281,17 +281,15 @@ export default function ChatPage() {
     let q = question;
     let files = attachmentIds;
     let sid = qaSessionId;
-    let prevId: string | null = null;
-    let id = newId();
+    const id = newId();
+    const started = Date.now();
     push({ id, role: 'assistant', text: '', streaming: true });
     for (let attempt = 0; ; attempt++) {
-      const started = Date.now();
       const ac = new AbortController();
       abortRef.current = ac;
       let failed: 'soft' | 'hard' | null = null;
       let failMsg = '';
       let progressed = false;
-      let cleared = prevId === null;
       try {
         let answer = '';
         for await (const ev of sse('/api/chat/completions', {
@@ -305,8 +303,6 @@ export default function ChatPage() {
           off: off.length > 0 ? off : null,
         }, ac.signal)) {
           const p = ev.payload as Record<string, unknown>;
-          // 自动接着做的这一轮会写出完整回答：前一段写了一半的字收掉，免得重复
-          if (!cleared && prevId && (ev.kind === 'delta' || ev.kind === 'replace')) { patch(prevId, { text: '' }); cleared = true; }
           if (ev.kind === 'step' || ev.kind === 'delta' || ev.kind === 'artifact') progressed = true;
           switch (ev.kind) {
             case 'meta':
@@ -459,11 +455,9 @@ export default function ChatPage() {
       if (abortRef.current === wait) abortRef.current = null;
       if (!go) { patch(id, { streaming: false, interrupted: !!progressed }); return; }
       if (progressed) {
-        // 做出过东西（服务端存了进度）：这一段收住，下面接一段从断的地方继续
-        patch(id, { streaming: false });
-        prevId = id;
-        id = newId();
-        push({ id, role: 'assistant', text: '', streaming: true });
+        // 做出过东西（服务端存了进度）：就在这一段里接着做——查过的步骤留着，断在半路的那步收掉（接着做时会重做），
+        // 写了一半的字先留着，新的一段字出来时整段换掉（接着做会写出完整回答）
+        setMsgs((x) => x.map((m) => (m.id === id ? { ...m, steps: m.steps?.filter((s2) => s2.status !== 'running') } : m)));
         q = AUTO_RESUME;
         files = undefined;
       } else {
@@ -542,8 +536,8 @@ export default function ChatPage() {
     setBusy(true);
     try {
       const tl = await get<QaTimeline>(`/api/qa-sessions/${id}/timeline`);
-      const rebuilt: Msg[] = tl.turns.map((t): Msg | null => {
-        if (t.role === 'user') return t.text === AUTO_RESUME ? null : { id: t.id, role: 'user', text: t.text };
+      const rows: (Msg | 'resume')[] = tl.turns.map((t): Msg | 'resume' => {
+        if (t.role === 'user') return t.text === AUTO_RESUME ? 'resume' : { id: t.id, role: 'user', text: t.text };
         if (t.kind === 'gen') {
           let gen: GenChatPayload = {};
           try { gen = t.payload ? (JSON.parse(t.payload) as GenChatPayload) : {}; } catch { /* 老数据容错 */ }
@@ -553,7 +547,16 @@ export default function ChatPage() {
         try { sources = t.sources ? (JSON.parse(t.sources) as Source[]) : undefined; } catch { /* 老数据容错 */ }
         return { id: t.id, role: 'assistant', text: t.text, intent: t.intent ?? undefined, sources, ...restore(t.payload),
           messageId: t.messageId ?? undefined, helpful: t.helpful ?? null, feedbackReason: t.feedbackReason ?? null };
-      }).filter((m): m is Msg => m !== null);
+      });
+      // 断了自动接着做的那一轮（前面那句「接着做」不显示）并回前一段回答，和当时看到的一样是一段
+      const rebuilt: Msg[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (r !== 'resume') { rebuilt.push(r); continue; }
+        const prev = rebuilt[rebuilt.length - 1];
+        const next = rows[i + 1];
+        if (prev?.role === 'assistant' && next && next !== 'resume' && next.role === 'assistant') { rebuilt[rebuilt.length - 1] = joinResumed(prev, next); i++; }
+      }
       setMsgs(rebuilt);
       setQaSessionId(id);
       setLevel('auto'); setSkill(null); setPpt(null);
@@ -1169,6 +1172,23 @@ const AUTO_RESUME = '接着做：刚才连接断了一下，从中断的地方�
 const AUTO_RETRIES = 2;
 
 /** 把存下来的结果件还原成这条消息的字段。老数据没有 payload，就只剩正文与依据。 */
+/** 断了又自动接着做的两轮并成一段：查过的步骤接着排（前一轮断在半路的那步不算，后一轮会重做），
+ *  算出来的卡片都留着，用时加起来，其余（回答、依据、计划、反馈）以后一轮为准，后一轮没有的沿用前一轮。 */
+function joinResumed(a: Msg, b: Msg): Msg {
+  const later = new Set((b.steps ?? []).map((s) => s.id));
+  const steps = a.steps || b.steps
+    ? [...(a.steps ?? []).filter((s) => s.status !== 'running' && !later.has(s.id)), ...(b.steps ?? [])]
+    : undefined;
+  const merged: Msg = { ...a };
+  for (const [k, v] of Object.entries(b) as [keyof Msg, unknown][]) {
+    if (v !== undefined && v !== null && v !== '') (merged as unknown as Record<string, unknown>)[k] = v;
+  }
+  const artifacts = [...(a.artifacts ?? []), ...(b.artifacts ?? [])];
+  const seconds = (a.seconds ?? 0) + (b.seconds ?? 0);
+  return { ...merged, id: a.id, steps, artifacts: artifacts.length > 0 ? artifacts : undefined,
+    seconds: seconds > 0 ? seconds : null, interrupted: b.interrupted, error: b.error };
+}
+
 function restore(raw: string | null | undefined): Partial<Msg> {
   if (!raw) return {};
   try {
