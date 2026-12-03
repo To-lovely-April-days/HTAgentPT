@@ -196,3 +196,40 @@
 .wk .tn { font-variant-numeric: tabular-nums; }
 .wk-note { margin: 0; font-size: 13px; line-height: 1.75; color: #3f3f3b; }
 .wk-note b { font-weight: 600; }
+
+/* ── 首页（品牌色版）：标志 + 两行大字 + 起手式居中，输入框在底部 ── */
+.chat-view:has(.hm2) { display: flex; flex-direction: column; padding-bottom: 0; }
+.chat-view:has(.hm2) > * { width: 100%; }
+.hm2 { flex: 1 0 auto; min-height: 100%; display: flex; flex-direction: column; max-width: 760px; margin: 0 auto; box-sizing: border-box; }
+.hm2-center { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6vh 0 4vh; }
+.hm2-note { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 26px; padding: 6px 12px; border: 1px solid #ececee; border-radius: 999px;
+  background: #fff; font: inherit; font-size: 12.5px; color: #52525b; cursor: pointer; }
+.hm2-note i { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+.hm2-note b { color: var(--ink); font-weight: 600; }
+.hm2-note:hover { border-color: #d4d4d8; }
+.hm2-t1 { margin: 28px 0 0; font-size: 36px; font-weight: 500; letter-spacing: .06em; line-height: 1.4; color: var(--ink); }
+.hm2-t2 { margin: 6px 0 0; font-size: 36px; font-weight: 400; letter-spacing: .06em; line-height: 1.4; color: #a1a1aa; }
+.hm2-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 40px; }
+.hm2-chip { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 8px; border: 1px solid #e7e7e9; border-radius: 12px; background: #fff;
+  font: inherit; font-size: 14px; font-weight: 500; color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(20,20,20,.03); }
+.hm2-chip:hover { border-color: #d4d4d8; box-shadow: 0 2px 8px rgba(20,20,20,.06); }
+.hm2-chip-i { width: 28px; height: 28px; border-radius: 8px; background: #f4f4f5; color: #3f3f46; display: inline-flex; align-items: center; justify-content: center; }
+.hm2-bottom { position: sticky; bottom: 0; padding: 12px 0 16px; background: linear-gradient(180deg, rgba(255,255,255,0), #fff 30%); }
+.hm2-foot { margin: 10px 0 0; text-align: center; font-size: 12px; color: #a1a1aa; }
+
+/* 进场：先一笔画出 H、红点一闪，再依次浮上来（只播一次） */
+.lg-w { stroke-dasharray: 170; stroke-dashoffset: 170; animation: lgDraw .75s cubic-bezier(.65,0,.35,1) .05s forwards; }
+@keyframes lgDraw { to { stroke-dashoffset: 0; } }
+.lg-dot { transform-box: fill-box; transform-origin: 50% 50%; transform: scale(0); animation: lgDot .45s ease-out .7s forwards; }
+@keyframes lgDot { 0% { transform: scale(0); } 60% { transform: scale(1.5); } 100% { transform: scale(1); } }
+.rise { animation: rise .55s cubic-bezier(.2,.8,.2,1) both; }
+.rise.r0 { animation-delay: .4s; } .rise.r1 { animation-delay: .55s; } .rise.r2 { animation-delay: .68s; }
+.rise.r3 { animation-delay: .85s; } .rise.r4 { animation-delay: .92s; } .rise.r5 { animation-delay: .99s; } .rise.r6 { animation-delay: 1.06s; } .rise.r7 { animation-delay: 1.2s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .lg-w, .lg-dot, .rise { animation: none; stroke-dashoffset: 0; transform: none; opacity: 1; }
+}
+@media (max-width: 720px) {
+  .hm2-t1, .hm2-t2 { font-size: 26px; }
+  .shell-main { margin: 0; border-radius: 0; border: none; }
+}

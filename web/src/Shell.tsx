@@ -6,6 +6,7 @@ import type { ApprovalSummary } from './lib/types';
 import { adminNavFor, canEnterAdmin } from './pages/admin/AdminLayout';
 import { useAuth } from './lib/auth';
 import { ClsBadge } from './components/Common';
+import { BrandLockup, LogoMark } from './components/BrandLogo';
 import { Icon } from './components/Icons';
 import { Perm } from './lib/types';
 
@@ -43,6 +44,7 @@ function navFor(roleCode: string, has: (p: string) => boolean): NavItem[] {
 export const SideSlotCtx = createContext<HTMLElement | null>(null);
 
 const COLLAPSE_KEY = 'htlab.side.min';
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export default function Shell() {
   const { profile, logout } = useAuth();
@@ -56,6 +58,17 @@ export default function Shell() {
   useEffect(() => {
     try { localStorage.setItem(COLLAPSE_KEY, min ? '1' : '0'); } catch { /* 存不了就只在本页生效 */ }
   }, [min]);
+  // ⌘K（Windows 上 Ctrl+K）：新建对话
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        nav('/chat', { state: { fresh: Date.now() } });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [nav]);
   // 部门主管多一个「审批」（谁是主管由组织架构决定，不是角色），带待办数；主管也能进管理后台看本部门
   const canUpload = !!profile?.permissions.includes(Perm.CorpusUpload) && profile?.roleCode !== 'admin';
   const isEmployee = !!profile && !profile.permissions.includes(Perm.CustomerSelf);
@@ -81,7 +94,7 @@ export default function Shell() {
     <div className="shell">
       <aside className={'side' + (min ? ' min' : '') + (inAdmin ? ' admin' : '')} aria-label="侧栏">
         <div className="side-top">
-          {!min && <img className="brand-logo side-logo" src="/htlab-logo.png" alt="HTLAB 企业智能协作平台" />}
+          {min ? <LogoMark size={24} /> : <BrandLockup size={24} />}
           <button className="side-icon side-collapse" aria-label={min ? '展开侧栏' : '收起侧栏'} title={min ? '展开侧栏' : '收起侧栏'}
             onClick={() => setMin((v) => !v)}>
             <Icon name="panel" size={18} />
@@ -91,8 +104,9 @@ export default function Shell() {
         {canChat && (
           <button className="side-new" title="新建对话"
             onClick={() => nav('/chat', { state: { fresh: Date.now() } })}>
-            <Icon name="plus" size={16} stroke={2.2} />
+            <Icon name="edit" size={16} />
             {!min && <span className="side-label">新建对话</span>}
+            {!min && <kbd className="side-kbd">{isMac ? '⌘' : 'Ctrl'} K</kbd>}
           </button>
         )}
 

@@ -1872,3 +1872,43 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .gi { display: inline-block; vertical-align: -0.17em; margin-left: 3px; flex: 0 0 auto; }
 .gi.l { margin: 0 4px 0 0; }
 .gi.m { margin: 0 4px; }
+
+/* ── 品牌色版外框（白为主，黑和品牌红点缀）：侧栏落在很浅的灰底上，内容区是一张白卡 ── */
+.shell { background: #f4f4f5; }
+.side { background: transparent; border-right: none; }
+.shell-main { margin: 6px 6px 6px 0; background: #fff; border: 1px solid #e7e7e9; border-radius: 14px; box-shadow: 0 1px 3px rgba(20,20,20,.03); overflow: hidden; }
+.brand-lockup { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); white-space: nowrap; }
+.brand-lockup b { font-size: 15.5px; font-weight: 700; letter-spacing: .02em; }
+.brand-lockup span { font-size: 12px; color: #a1a1aa; }
+.brand-lockup.big { flex-direction: row; gap: 12px; }
+.brand-lockup.big b { font-size: 26px; }
+.brand-lockup.big span { font-size: 13px; letter-spacing: .08em; }
+.side-top { padding: 2px 6px 4px; }
+.side-new { height: 38px; border-radius: 10px; background: #18181b; font-weight: 500; font-size: 13.5px; box-shadow: 0 1px 2px rgba(20,20,20,.2); }
+.side-new:hover { background: #27272a; }
+.side-kbd { margin-left: auto; font-family: var(--font); font-size: 11px; color: rgba(255,255,255,.85); background: rgba(255,255,255,.18); border-radius: 5px; padding: 0 6px; line-height: 18px; }
+.side-link { color: #3f3f46; font-size: 13.5px; }
+.side-link:hover { background: #e9e9eb; }
+.side-link.on { background: #e9e9eb; color: var(--ink); font-weight: 600; box-shadow: none; }
+.side-hist { font-size: 13px; color: #52525b; }
+.side-hist:hover { background: #e9e9eb; }
+.side-hist.on { background: #fff; color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(20,20,20,.06); }
+/* 今天 / 昨天 / 更早：小三角能收起，下面的对话往里缩一格、左边一条细线 */
+.side-fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px 4px; border: none; background: none; cursor: pointer;
+  font-family: var(--font); font-size: 13px; color: var(--ink); text-align: left; }
+.side-fold i { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--ink); transition: transform .15s; }
+.side-fold i.off { transform: rotate(-90deg); }
+.side-fold span { margin-left: auto; font-size: 11px; color: #a1a1aa; }
+.side-fold-list { margin: 0 4px 2px 19px; padding-left: 6px; border-left: 1px solid #e4e4e7; }
+.side-fold-list .side-hist { width: 100%; margin: 0 0 1px; }
+.side-me { border-top-color: #e4e4e7; }
+
+/* 输入框：大圆角、细边、轻阴影；发送键品牌红圆角方块 */
+.composer { border: 1px solid #e4e4e7; border-radius: 16px; box-shadow: 0 4px 18px rgba(20,20,20,.05), 0 1px 2px rgba(20,20,20,.04); }
+.composer:focus-within { border-color: #c9c9ce; }
+.composer-send { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 2px 6px rgba(200,16,46,.28); }
+.composer-send:disabled { box-shadow: none; }
+
+/* 对话中：用户靠右浅灰气泡；助手不用气泡，左边是标志 */
+.chat-user-bubble { background: #f4f4f5; border-radius: 18px 18px 6px 18px; }
+.chat-avatar.logo { background: transparent; width: 30px; height: 30px; padding-top: 2px; }

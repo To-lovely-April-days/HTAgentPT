@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
 import { ErrorBox, InfoBox } from '../components/Common';
+import { BrandLockup } from '../components/BrandLogo';
 
 /** C1 登录。异常态按原因码给对应的话（prototype-c1c4）：
  * 凭据错 / 账号停用 / 未指派角色 / 终端未绑定；被顶下线的一端回到这里时看到明确原因（决策 4）。 */
@@ -72,8 +73,7 @@ function Frame({ children }: { children: React.ReactNode }) {
     <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--side)', padding: '24px 16px', boxSizing: 'border-box' }}>
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div style={{ textAlign: 'center', marginBottom: 26 }}>
-          <img className="brand-logo" src="/htlab-logo.png" alt="HTLAB 企业智能协作平台"
-            style={{ width: 280, maxWidth: '80%', margin: '0 auto 12px' }} />
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><BrandLockup size={40} sub="企业智能协作平台" big /></div>
           <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>内部系统，账号由管理员开通</div>
         </div>
         <div className="card" style={{ padding: '28px 28px 30px', borderRadius: 18, boxShadow: '0 10px 40px rgba(20,20,20,.07)' }}>{children}</div>

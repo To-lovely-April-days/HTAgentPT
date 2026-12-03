@@ -6,7 +6,7 @@
 // （问答走 SSE，方案生成走生成会话的回合端点），assistant-ui 负责消息流、
 // 自动滚动、输入框与运行态。领域结果卡按消息 id 从我们自己的表里取，
 // 不经它的 part 体系——那样两边都不别扭。
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -29,7 +29,8 @@ import { WrapCard } from './WrapCard';
 import { RefPanel, StepsCard, VerifyBar } from './AssistantParts';
 import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
-import { BrandMark, Icon } from '../../components/Icons';
+import { Icon } from '../../components/Icons';
+import { LogoMark } from '../../components/BrandLogo';
 import { FileGlyph } from '../../components/FileTypeIcon';
 import { Notice } from './Notice';
 import { ATTACH_ACCEPT, formatSize, useAttachments } from './useAttachments';
@@ -252,6 +253,13 @@ export default function ChatPage() {
     void qc.invalidateQueries({ queryKey: ['home-today'] });
   }, [mem.data, qc]);
   const sessions = useQuery({ queryKey: ['qa-sessions'], queryFn: () => get<QaSessionRow[]>('/api/qa-sessions') });
+  // 侧栏的对话按今天 / 昨天 / 更早分组，每组能收起（记在这台电脑上）
+  const [folded, setFolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('side-folded') ?? '["更早"]') as string[]; } catch { return ['更早']; } });
+  const toggleFold = (g: string) => setFolded((f) => {
+    const next = f.includes(g) ? f.filter((x) => x !== g) : [...f, g];
+    try { localStorage.setItem('side-folded', JSON.stringify(next)); } catch { /* 存不了 */ }
+    return next;
+  });
 
   // 「停止生成」：正在答的这一轮的连接，按停止就断开（服务端收到断开会把做到哪存下来，可以「接着做」）
   const abortRef = useRef<AbortController | null>(null);
@@ -687,13 +695,23 @@ export default function ChatPage() {
             {projects.data?.length === 0 && (
               <button type="button" className="side-more" onClick={() => setProjectDlg('new')}>把一个客户、一台设备的对话和资料放在一起</button>
             )}
-            <div className="side-grp">最近</div>
-            {sessions.data?.length === 0 && <div className="hint" style={{ padding: '0 14px' }}>还没有对话记录。</div>}
-            {sessions.data?.map((x) => (
-              <button key={x.id} className={'side-hist' + (x.id === qaSessionId ? ' on' : '')}
-                disabled={busy} title={`${x.title}（${x.updatedAt.slice(0, 10)}）`} onClick={() => void openSession(x.id)}>
-                {x.title}
-              </button>
+            {sessions.data?.length === 0 && <><div className="side-grp">对话</div><div className="hint" style={{ padding: '0 14px' }}>还没有对话记录。</div></>}
+            {groupSessions(sessions.data ?? []).map((g) => (
+              <Fragment key={g.label}>
+                <button type="button" className="side-fold" aria-expanded={!folded.includes(g.label)} onClick={() => toggleFold(g.label)}>
+                  <i className={folded.includes(g.label) ? 'off' : ''} />{g.label}<span>{g.items.length}</span>
+                </button>
+                {!folded.includes(g.label) && (
+                  <div className="side-fold-list">
+                    {g.items.map((x) => (
+                      <button key={x.id} className={'side-hist' + (x.id === qaSessionId ? ' on' : '')}
+                        disabled={busy} title={`${x.title}（${x.updatedAt.slice(0, 10)}）`} onClick={() => void openSession(x.id)}>
+                        {x.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
             ))}
           </>, sideSlot)}
 
@@ -942,7 +960,7 @@ function AssistantMessage() {
   const plainSteps = (m.steps ?? []).filter((s) => !HIDDEN_STEPS.has(s.tool));
   return (
     <MessagePrimitive.Root className={'chat-assistant' + (staging ? ' staging' : '')}>
-      <BrandMark />
+      <span className="chat-avatar logo" aria-hidden="true"><LogoMark size={26} /></span>
       <div className="chat-bubble">
         {m.intent === 'general' && (
           <div className="hint" style={{ marginBottom: 7 }}>通用回答 · 未引用企业资料</div>
@@ -1149,4 +1167,16 @@ function lastQuestion(byId: Map<string, Msg>, assistantId: string): string {
     if (m?.role === 'user') return m.text;
   }
   return '';
+}
+
+/** 侧栏的对话按最后更新时间分成今天、昨天、更早（空组不出现）。 */
+function groupSessions<T extends { updatedAt: string }>(rows: T[]): { label: string; items: T[] }[] {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const t0 = start.getTime(), y0 = t0 - 86_400_000;
+  const g = { 今天: [] as T[], 昨天: [] as T[], 更早: [] as T[] };
+  for (const r of rows) {
+    const t = new Date(r.updatedAt).getTime();
+    (t >= t0 ? g.今天 : t >= y0 ? g.昨天 : g.更早).push(r);
+  }
+  return (Object.entries(g) as [string, T[]][]).filter(([, items]) => items.length > 0).map(([label, items]) => ({ label, items }));
 }
