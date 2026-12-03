@@ -11,7 +11,7 @@ import { useAuth } from '../../lib/auth';
 import { Perm, TICKET_LABEL } from '../../lib/types';
 import type { ApprovalSummary, CaseRow, ClauseRow, CustomerRequestRow, DocRow, TermRow, TicketRow } from '../../lib/types';
 import { Icon } from '../../components/Icons';
-import { ADMIN_REVIEW_API, HEAD_REVIEW_API } from './reviewApi';
+import { HEAD_REVIEW_API } from './reviewApi';
 
 // ── 接口返回 ─────────────────────────────────────────
 interface OpsAlert { kind: string; runId: string; startedAt: string; error: string | null; consecutiveFailures: number; acknowledgedAt: string | null }
