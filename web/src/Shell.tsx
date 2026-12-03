@@ -76,6 +76,9 @@ export default function Shell() {
     queryKey: ['approvals-summary'], enabled: isEmployee, refetchInterval: 60_000, retry: false,
     queryFn: () => get<ApprovalSummary>('/api/approvals/summary'),
   });
+  // 侧栏「对话 N」的条数（和对话页同一个缓存）
+  const canQa = !!profile && (profile.permissions.includes(Perm.QaInternal) || profile.permissions.includes(Perm.QaPublic) || profile.permissions.includes(Perm.CaseRead));
+  const chatCount = useQuery({ queryKey: ['qa-sessions'], enabled: canQa, queryFn: () => get<{ id: string }[]>('/api/qa-sessions') }).data?.length;
   if (!profile) return null;
   const has = (p: string) => profile.permissions.includes(p);
   const isHead = !!approvals.data?.isHead;
@@ -85,8 +88,10 @@ export default function Shell() {
   // 管理后台按权限给，不只认「系统管理员」：有管理类权限或是部门主管就有入口（系统管理员、总部审核人有自己的入口）
   if (!['admin', 'hq_reviewer'].includes(profile.roleCode) && canEnterAdmin(has, isHead))
     items.push({ to: '/admin', label: '管理后台', icon: 'settings' });
-  const adminNav = adminNavFor(has, isHead);
   const canChat = items.some((i) => i.to === '/chat');
+  const adminNav = adminNavFor(has, isHead);
+  // 侧栏底部的功能入口（历史项目、我的文档、故障案例……）；「首页」就是新建对话，不再单列
+  const tools = items.filter((i) => i.to !== '/chat');
   // 在管理后台里：侧栏直接换成后台的分组菜单
   const inAdmin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
 
@@ -101,6 +106,9 @@ export default function Shell() {
           </button>
         </div>
 
+        {canChat && !inAdmin && !min && (
+          <div className="side-head">对话{chatCount ? <span>{chatCount}</span> : null}</div>
+        )}
         {canChat && (
           <button className="side-new" title="新建对话"
             onClick={() => nav('/chat', { state: { fresh: Date.now() } })}>
@@ -110,29 +118,37 @@ export default function Shell() {
           </button>
         )}
 
-        <nav className="side-nav" aria-label="主导航">
-          {inAdmin ? adminNav.map((g) => (
-            <Fragment key={g.label || 'home'}>
-              {!min && g.label && <div className="side-grp side-label">{g.label}</div>}
-              {g.items.map((it) => (
-                <NavLink key={it.to} to={it.to} end={it.end} title={it.name}
-                  className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
-                  <Icon name={it.icon} />
-                  {!min && <span className="side-label">{it.name}</span>}
-                </NavLink>
-              ))}
-            </Fragment>
-          )) : items.map((i) => (
-            <NavLink key={i.to} to={i.to} title={i.label}
-              className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
-              <Icon name={i.icon} />
-              {!min && <span className="side-label">{i.label}</span>}
-              {!min && !!i.badge && <span className="side-badge">{i.badge}</span>}
-            </NavLink>
-          ))}
-        </nav>
+        {inAdmin && (
+          <nav className="side-nav" aria-label="后台菜单">
+            {adminNav.map((g) => (
+              <Fragment key={g.label || 'home'}>
+                {!min && g.label && <div className="side-grp side-label">{g.label}</div>}
+                {g.items.map((it) => (
+                  <NavLink key={it.to} to={it.to} end={it.end} title={it.name}
+                    className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
+                    <Icon name={it.icon} />
+                    {!min && <span className="side-label">{it.name}</span>}
+                  </NavLink>
+                ))}
+              </Fragment>
+            ))}
+          </nav>
+        )}
 
         <div className="side-slot" ref={setSlot} />
+
+        {!inAdmin && tools.length > 0 && (
+          <nav className="side-nav side-foot" aria-label="功能">
+            {tools.map((i) => (
+              <NavLink key={i.to} to={i.to} title={i.label}
+                className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
+                <Icon name={i.icon} size={16} />
+                {!min && <span className="side-label">{i.label}</span>}
+                {!min && !!i.badge && <span className="side-badge">{i.badge}</span>}
+              </NavLink>
+            ))}
+          </nav>
+        )}
 
         <div className="side-me">
           <button className="side-me-btn" aria-haspopup="menu" aria-expanded={menuOpen}

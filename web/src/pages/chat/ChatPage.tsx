@@ -220,7 +220,6 @@ export default function ChatPage() {
   const [projectId, setProjectId] = useState<string | null>(null);
   // 'new' = 侧栏点的新建（建好进项目首页）；'here' = 「＋」菜单里点的新建（建好把这条对话放进去）
   const [projectDlg, setProjectDlg] = useState<ProjectEdit | 'new' | 'here' | null>(null);
-  const [allProjects, setAllProjects] = useState(false);
   const projects = useQuery({ queryKey: ['chat-projects'], queryFn: () => get<ProjectRow[]>('/api/chat-projects') });
   // 思考档位：自动 / 快速 / 标准 / 深度。只管这一个对话，开新对话回到自动
   const [level, setLevel] = useState<Level>('auto');
@@ -254,6 +253,8 @@ export default function ChatPage() {
   }, [mem.data, qc]);
   const sessions = useQuery({ queryKey: ['qa-sessions'], queryFn: () => get<QaSessionRow[]>('/api/qa-sessions') });
   // 侧栏的对话按今天 / 昨天 / 更早分组，每组能收起（记在这台电脑上）
+  const [sideOpen, setSideOpen] = useState<'search' | 'skills' | 'projects' | null>(null);
+  const [sideQuery, setSideQuery] = useState('');
   const [folded, setFolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('side-folded') ?? '["更早"]') as string[]; } catch { return ['更早']; } });
   const toggleFold = (g: string) => setFolded((f) => {
     const next = f.includes(g) ? f.filter((x) => x !== g) : [...f, g];
@@ -677,31 +678,50 @@ export default function ChatPage() {
         {/* 最近的对话放进外框侧栏（导航下面），状态仍在这一页 */}
         {sideSlot && createPortal(
           <>
-            <div className="side-grp side-grp-act">项目
-              <button type="button" aria-label="新建项目" title="新建项目" onClick={() => setProjectDlg('new')}><Icon name="plus" size={13} /></button>
-            </div>
-            {(projects.data ?? []).slice(0, allProjects ? undefined : 5).map((p) => (
-              <button key={p.id} type="button" className={'side-pj' + (p.id === projectId ? ' on' : '')} disabled={busy}
-                title={p.ledgerNo ? `${p.name}（台账 ${p.ledgerNo}）` : p.name} onClick={() => newChat(p.id)}>
-                <span className="pj-ic" style={{ background: projectColor(p.id) }}>{p.name.slice(0, 1)}</span>
-                <span className="n">{p.name}</span><span className="c">{p.count || ''}</span>
-              </button>
-            ))}
-            {(projects.data?.length ?? 0) > 5 && (
-              <button type="button" className="side-more" onClick={() => setAllProjects(!allProjects)}>
-                {allProjects ? '收起' : `全部项目 ${projects.data!.length} 个`}<Icon name={allProjects ? 'down' : 'right'} size={12} />
+            {/* 搜索对话 / 技能 / 项目：各一行，点开在下面展开 */}
+            <button type="button" className={'side-row' + (sideOpen === 'search' ? ' on' : '')} onClick={() => setSideOpen(sideOpen === 'search' ? null : 'search')}>
+              <Icon name="search" size={16} /><span>搜索对话</span>
+            </button>
+            {sideOpen === 'search' && (
+              <input className="side-search" autoFocus value={sideQuery} onChange={(e) => setSideQuery(e.target.value)} placeholder="按标题找对话" />
+            )}
+            {(skills.data?.length ?? 0) > 0 && (
+              <button type="button" className={'side-row' + (sideOpen === 'skills' ? ' on' : '')} onClick={() => setSideOpen(sideOpen === 'skills' ? null : 'skills')}>
+                <Icon name="bolt" size={16} /><span>技能</span><em>{skills.data!.length}</em>
               </button>
             )}
-            {projects.data?.length === 0 && (
-              <button type="button" className="side-more" onClick={() => setProjectDlg('new')}>把一个客户、一台设备的对话和资料放在一起</button>
+            {sideOpen === 'skills' && (
+              <div className="side-fold-list">
+                {skills.data!.map((sk) => (
+                  <button key={sk.code} type="button" className="side-hist" title={sk.description}
+                    onClick={() => { plus.skills?.onChange(sk); document.querySelector<HTMLTextAreaElement>('textarea.composer-input')?.focus(); }}>
+                    {sk.name}
+                  </button>
+                ))}
+              </div>
             )}
-            {sessions.data?.length === 0 && <><div className="side-grp">对话</div><div className="hint" style={{ padding: '0 14px' }}>还没有对话记录。</div></>}
-            {groupSessions(sessions.data ?? []).map((g) => (
+            <button type="button" className={'side-row' + (sideOpen === 'projects' ? ' on' : '')} onClick={() => setSideOpen(sideOpen === 'projects' ? null : 'projects')}>
+              <Icon name="folder" size={16} /><span>项目</span><em>{projects.data?.length || ''}</em>
+            </button>
+            {sideOpen === 'projects' && (
+              <div className="side-fold-list">
+                {(projects.data ?? []).map((p) => (
+                  <button key={p.id} type="button" className={'side-pj' + (p.id === projectId ? ' on' : '')} disabled={busy}
+                    title={p.ledgerNo ? `${p.name}（台账 ${p.ledgerNo}）` : p.name} onClick={() => newChat(p.id)}>
+                    <span className="pj-ic" style={{ background: projectColor(p.id) }}>{p.name.slice(0, 1)}</span>
+                    <span className="n">{p.name}</span><span className="c">{p.count || ''}</span>
+                  </button>
+                ))}
+                <button type="button" className="side-more" onClick={() => setProjectDlg('new')}><Icon name="plus" size={12} />新建项目</button>
+              </div>
+            )}
+            {sessions.data?.length === 0 && <div className="hint" style={{ padding: '10px 14px 0' }}>还没有对话记录。</div>}
+            {groupSessions((sessions.data ?? []).filter((x) => !sideQuery.trim() || x.title.toLowerCase().includes(sideQuery.trim().toLowerCase()))).map((g) => (
               <Fragment key={g.label}>
-                <button type="button" className="side-fold" aria-expanded={!folded.includes(g.label)} onClick={() => toggleFold(g.label)}>
-                  <i className={folded.includes(g.label) ? 'off' : ''} />{g.label}<span>{g.items.length}</span>
+                <button type="button" className="side-fold" aria-expanded={!folded.includes(g.label) || !!sideQuery.trim()} onClick={() => toggleFold(g.label)}>
+                  <i className={folded.includes(g.label) && !sideQuery.trim() ? 'off' : ''} />{g.label}<span>{g.items.length}</span>
                 </button>
-                {!folded.includes(g.label) && (
+                {(!folded.includes(g.label) || !!sideQuery.trim()) && (
                   <div className="side-fold-list">
                     {g.items.map((x) => (
                       <button key={x.id} className={'side-hist' + (x.id === qaSessionId ? ' on' : '')}
@@ -716,6 +736,7 @@ export default function ChatPage() {
           </>, sideSlot)}
 
         <div className="chat-page">
+          {msgs.length === 0 && !projectId && <div className="chat-tag">HTLAB 智能助手 · 内网</div>}
           {project && msgs.length > 0 && (
             <div className="chat-crumb">
               <Icon name="box" size={13} />
