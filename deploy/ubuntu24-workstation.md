@@ -158,7 +158,7 @@ printf '%s\n' "$MODEL_BIND"
 /srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 \
   --served-model-name Qwen/Qwen3.8-27B \
   --host "$MODEL_BIND" --port 8000 \
-  --gpu-memory-utilization 0.80 \
+  --gpu-memory-utilization 0.75 \
   --max-model-len 32768 --max-num-seqs 4 \
   --max-num-batched-tokens 8192 \
   --language-model-only --enable-prefix-caching \
@@ -230,7 +230,7 @@ MODEL_BIND="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).G
   --gpu-memory-utilization 0.05
 ```
 
-80%/5%/5% 是总显存预算起点，三个进程还有额外开销；以三者同时存活并完成请求为准。不能据标称 72GB 保证全部服务一定共卡运行；放不下时先降 Qwen 的 `--max-num-seqs` 或上下文，再考虑调整部署方案。
+75%/5%/5% 是总显存预算起点（还要给 MinerU 留 8GB 左右，它的上限在 docker-compose.mineru.yml 的 MINERU_VIRTUAL_VRAM_SIZE），三个进程还有额外开销；以三者同时存活并完成请求为准。不能据标称 72GB 保证全部服务一定共卡运行；放不下时先降 Qwen 的 `--max-num-seqs` 或上下文，再考虑调整部署方案。
 
 验证向量维度和重排：
 
@@ -298,8 +298,8 @@ Requires=docker.service
 [Service]
 User=$HT_RUN_USER
 WorkingDirectory=/srv/htagent
-ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.80 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}'
-Restart=on-failure
+ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.75 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}'
+Restart=always
 RestartSec=15
 TimeoutStopSec=120
 
@@ -339,7 +339,7 @@ Requires=docker.service
 User=$HT_RUN_USER
 WorkingDirectory=/srv/htagent
 ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/$model_dir --served-model-name $model_alias --host $MODEL_BIND --port $port --runner pooling --dtype float16 --max-model-len 8192 --max-num-batched-tokens 8192 --gpu-memory-utilization 0.05
-Restart=on-failure
+Restart=always
 RestartSec=15
 TimeoutStopSec=120
 
@@ -352,7 +352,7 @@ sudo systemctl enable --now htagent-embedding htagent-rerank
 sudo systemctl status htagent-chat htagent-embedding htagent-rerank --no-pager
 ```
 
-三者都托管后，关闭 SSH 不会丢失模型进程。业务容器已有 restart: unless-stopped。再次执行第 4 节的三类功能请求；服务显示 active 仍不足以证明模型已加载完毕。
+三者都托管后，关闭 SSH 不会丢失模型进程。用 Restart=always 而不是 on-failure：vLLM 爆显存时引擎退出、进程却以 0 正常结束，on-failure 不会拉起来。业务容器已有 restart: unless-stopped。再次执行第 4 节的三类功能请求；服务显示 active 仍不足以证明模型已加载完毕。
 
 验收业务流程：
 
@@ -392,7 +392,7 @@ sudo mkdir -p /etc/systemd/system/htagent-chat.service.d
 sudo tee /etc/systemd/system/htagent-chat.service.d/fp8.conf >/dev/null <<EOF
 [Service]
 ExecStart=
-ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.80 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}'
+ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.75 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}'
 EOF
 sudo systemctl daemon-reload
 sudo systemctl restart htagent-chat

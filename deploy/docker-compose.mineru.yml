@@ -16,6 +16,8 @@ services:
     environment:
       # 国内网络用 modelscope 拉模型更稳；海外可改 huggingface
       MINERU_MODEL_SOURCE: ${MINERU_MODEL_SOURCE:-modelscope}
+      # 显存上限（GB）：和对话、向量、重排三个模型共用一张卡，不限的话批量解析时会把显存吃满，重排、向量服务就会爆显存退出
+      MINERU_VIRTUAL_VRAM_SIZE: ${MINERU_VRAM_GB:-8}
     volumes:
       - mineru-models:/root/.cache
     ports:
