@@ -37,16 +37,17 @@ public class HomeService(AppDbContext db, ICurrentUser me, IRuntimeConfig config
         if (!WeekRecap.ShowOn(now)) return none;
         var key = $"home-week:{me.UserId}:{now:yyyy-MM-dd-HH}";
         if (cache.TryGetValue(key, out Week? hit) && hit is not null) return hit;
+        var since = from.ToUniversalTime();   // 库里的时间只收 UTC（timestamptz），北京时间的「本周一 0 点」拿去查会报错
 
-        var msgs = await db.QaMessages.AsNoTracking().Where(m => m.Session!.UserId == me.UserId && m.At >= from)
+        var msgs = await db.QaMessages.AsNoTracking().Where(m => m.Session!.UserId == me.UserId && m.At >= since)
             .Select(m => new { m.SessionId, m.Payload }).ToListAsync(ct);
         Week week;
         if (msgs.Count < WeekRecap.MinQuestions) week = none;
         else
         {
-            var made = await db.MadeFiles.AsNoTracking().Where(f => f.UserId == me.UserId && f.Ok && f.CreatedAt >= from)
+            var made = await db.MadeFiles.AsNoTracking().Where(f => f.UserId == me.UserId && f.Ok && f.CreatedAt >= since)
                 .Select(f => f.SessionId).ToListAsync(ct);
-            var filled = await db.GenerationSessions.CountAsync(g => g.CreatedById == me.UserId && g.Status == GenerationStatus.Completed && g.UpdatedAt >= from, ct);
+            var filled = await db.GenerationSessions.CountAsync(g => g.CreatedById == me.UserId && g.Status == GenerationStatus.Completed && g.UpdatedAt >= since, ct);
             var bySession = msgs.GroupBy(m => m.SessionId).Select(g => (Id: g.Key, Rounds: g.Count())).ToList();
             var ids = bySession.Select(x => x.Id).ToList();
             var titles = await db.QaSessions.AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Title, ct);

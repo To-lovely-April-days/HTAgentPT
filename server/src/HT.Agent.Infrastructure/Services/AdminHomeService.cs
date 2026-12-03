@@ -83,8 +83,10 @@ public class AdminHomeService(AppDbContext db, ICurrentUser me, IOrgService org)
         var tableNames = tables.ToDictionary(t => t.Id, t => t.Name);
         var recent = await db.PriceVersions.AsNoTracking().Where(v => tableIds.Contains(v.TableId))
             .OrderByDescending(v => v.UploadedAt).Take(5).ToListAsync(ct);
-        var monthStart = new DateTimeOffset(today.Year, today.Month, 1, 0, 0, 0, HomeService.Now.Offset);
-        var prevStart = monthStart.AddMonths(-1);
+        // 本月 1 号 0 点按北京时间算，拿去查库要转成 UTC（timestamptz 只收 UTC）
+        var monthLocal = new DateTimeOffset(today.Year, today.Month, 1, 0, 0, 0, HomeService.Now.Offset);
+        var monthStart = monthLocal.ToUniversalTime();
+        var prevStart = monthLocal.AddMonths(-1).ToUniversalTime();
         var thisMonth = await db.PriceVersions.AsNoTracking().Where(v => tableIds.Contains(v.TableId) && v.UploadedAt >= monthStart)
             .Select(v => v.ItemCount).ToListAsync(ct);
         // 助手查价格：回答里的 search_prices 步骤（只读含这个词的回答，免得把整月的回答都解析一遍）

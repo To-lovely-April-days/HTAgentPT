@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HT.Agent.Application.Logic;
 using HT.Agent.Domain;
 using HT.Agent.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
     : DbContext(options)
 {
     private readonly int _dim = persistence.Value.VectorDimension;
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StripNul();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        StripNul();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
+
+    /// <summary>PostgreSQL 的文字列存不了空字符（0x00），一碰到整次保存就失败（回答存不进去、解析结果存不进去）。
+    /// PDF、Excel 抽出来的字和工具结果里偶尔夹着它：存之前统一去掉。</summary>
+    private void StripNul()
+    {
+        foreach (var e in ChangeTracker.Entries())
+        {
+            if (e.State is not (EntityState.Added or EntityState.Modified)) continue;
+            foreach (var prop in e.Properties)
+            {
+                if (prop.Metadata.ClrType != typeof(string) || prop.CurrentValue is not string v) continue;
+                var clean = TextSafe.StripNul(v);
+                if (!ReferenceEquals(clean, v)) prop.CurrentValue = clean;
+            }
+        }
+    }
 
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<Role> Roles => Set<Role>();
