@@ -66,8 +66,32 @@ export function AskCard({ ask, active, onAnswer }: { ask: AskSpec; active: boole
 }
 
 // ── 计算结果 ─────────────────────────────────────────
-function CalcCard({ a }: { a: Extract<ToolArtifact, { kind: 'calc' }> }) {
+// 代码报错的那次收成一行（报错原文点开才看）：助手多半会自己改了再跑，满屏红字吓人也没用。
+// fixed：后面又有一次跑通了——标「已改好重跑」；没有就照实说「没跑通」。
+function CalcCard({ a, fixed }: { a: Extract<ToolArtifact, { kind: 'calc' }>; fixed?: boolean }) {
+  const failed = !!a.error && a.images.length === 0;
   const [showCode, setShowCode] = useState(false);
+  if (failed) {
+    return (
+      <section className="tool-card calc-failed">
+        <div className="tool-card-hd">
+          <span className="tool-ic calc" aria-hidden="true">算</span>
+          <b>{fixed ? '代码出错，已改好重跑' : '这段代码没跑通'}</b>
+          <span className="hint">Python · 运行 {a.seconds.toFixed(1)} 秒</span>
+          <button type="button" className="tool-link" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '收起' : '看报错'}<Icon name={showCode ? 'chevUp' : 'down'} size={12} className="gi" /></button>
+        </div>
+        {showCode && (
+          <>
+            <pre className="tool-code">{a.code}</pre>
+            <div className="tool-card-body">
+              {a.stdout && <pre className="tool-out">{a.stdout}</pre>}
+              <pre className="tool-out err">{a.error}</pre>
+            </div>
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="tool-card">
       <div className="tool-card-hd">
@@ -427,7 +451,7 @@ export function ArtifactCards({ items, onSend }: { items: ToolArtifact[]; onSend
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '4px 0 12px' }}>
       {items.map((a, i) => {
         switch (a.kind) {
-          case 'calc': return <CalcCard key={i} a={a} />;
+          case 'calc': return <CalcCard key={i} a={a} fixed={items.slice(i + 1).some((b) => b.kind === 'calc' && !b.error)} />;
           case 'chem': return <ChemCard key={i} a={a} />;
           case 'hazard': return <HazardCard key={i} a={a} />;
           case 'sim': return <SimCard key={i} a={a} />;
