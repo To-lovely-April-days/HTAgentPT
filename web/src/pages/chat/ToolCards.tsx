@@ -70,24 +70,29 @@ export function AskCard({ ask, active, onAnswer }: { ask: AskSpec; active: boole
 // 代码、打印的中间输出、报错原文点「看代码」才展开；算出来的图是结果，一直显示。结果数字助手会写进回答。
 type CalcRun = Extract<ToolArtifact, { kind: 'calc' }>;
 
-function CalcGroup({ runs }: { runs: CalcRun[] }) {
+function CalcGroup({ runs: given }: { runs: CalcRun[] }) {
   const [open, setOpen] = useState(false);
+  // 系统自动改代码前出错的那几次也摊开成一次次（排在改好的那次前面），只在展开时看得到
+  const runs = given.flatMap((r): CalcRun[] => [
+    ...(r.attempts ?? []).map((t): CalcRun => ({ kind: 'calc', code: t.code, stdout: '', error: t.error, images: [], seconds: t.seconds })),
+    r,
+  ]);
   const failed = runs.filter((r) => r.error).length;
   const lastFailed = !!runs[runs.length - 1].error;
   const seconds = runs.reduce((n, r) => n + r.seconds, 0);
   const images = runs.flatMap((r) => r.images);
-  const status = failed === 0 ? '运行成功' : lastFailed ? '最后一段没跑通' : `${failed} 段出错，已改好重跑`;
+  const status = failed === 0 ? '运行成功' : lastFailed ? '最后一次没跑通' : `出错 ${failed} 次，已改好重跑`;
   return (
     <section className={'tool-card calc-group' + (open ? ' open' : '')}>
       <div className="tool-card-hd">
         <span className="tool-ic calc" aria-hidden="true">算</span>
         <b>计算过程</b>
-        <span className="hint">Python{runs.length > 1 ? ` · ${runs.length} 段代码` : ''} · {seconds.toFixed(1)} 秒 · {status}</span>
+        <span className="hint">Python{given.length > 1 ? ` · ${given.length} 段代码` : ''} · {seconds.toFixed(1)} 秒 · {status}</span>
         <button type="button" className="tool-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起' : '看代码'}<Icon name={open ? 'chevUp' : 'down'} size={12} className="gi" /></button>
       </div>
       {open && runs.map((r, i) => (
         <div key={i} className="calc-run">
-          {runs.length > 1 && <div className="calc-run-hd">第 {i + 1} 段 · {r.seconds.toFixed(1)} 秒 · {r.error ? '出错' : '跑通'}</div>}
+          {runs.length > 1 && <div className="calc-run-hd">第 {i + 1} 次 · {r.seconds.toFixed(1)} 秒 · {r.error ? '出错' : '跑通'}</div>}
           <pre className="tool-code">{r.code}</pre>
           {(r.stdout || r.error) && (
             <div className="tool-card-body">

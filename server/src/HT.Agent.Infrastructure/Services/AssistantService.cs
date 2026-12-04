@@ -1881,16 +1881,36 @@ public sealed class AssistantService(
                         inputs.Add(new(att.FileName, ms.ToArray()));
                     }
                 Clients.SandboxClient.RunResult r;
-                try { r = await sandbox.RunAsync(url, code, timeout, ct, inputs); }
+                var tries = new List<object>();     // 自动改之前出错的那几次（卡片里点开能看）
+                var fixes = new List<string>();
+                var maxFix = Math.Clamp(await config.GetIntAsync(ConfigKeys.SandboxAutoFix, 2, ct), 0, 5);
+                try
+                {
+                    r = await sandbox.RunAsync(url, code, timeout, ct, inputs);
+                    // 报错了：系统先自己改了再跑，不回到助手那一轮；改好了才交出去，改不了就照常把报错交给助手
+                    for (var k = 0; k < maxFix && CodeFix.Worth(r.Error); k++)
+                    {
+                        var next = CodeFix.Apply(code, await QuickAsync(CodeFix.Prompt, CodeFix.Input(code, r.Error!, r.Stdout), 4000, ct, 120));
+                        if (next is null) break;
+                        tries.Add(new { code, error = Clip(r.Error!, 3000), seconds = r.Seconds });
+                        fixes.Add(CodeFix.Diff(code, next));
+                        code = next;
+                        r = await sandbox.RunAsync(url, code, timeout, ct, inputs);
+                    }
+                }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
                     return new ToolOutcome("计算环境现在连不上，这次没法运行代码。可以改用 calculate / convert_unit 做简单计算。", "计算环境不可用", label, "", "计算环境不可用");
                 }
                 foreach (var n in CitationCheck.Numbers(r.Stdout).Take(200)) run.Computed.Add(n);
-                var card = new { kind = "calc", code, stdout = Clip(r.Stdout, 8000), error = r.Error is null ? null : Clip(r.Error, 3000), images = r.Images, seconds = r.Seconds };
+                var card = new { kind = "calc", code, stdout = Clip(r.Stdout, 8000), error = r.Error is null ? null : Clip(r.Error, 3000), images = r.Images, seconds = r.Seconds,
+                    attempts = tries.Count > 0 ? tries : null };
                 run.Artifacts.Add(card);
                 await emit(new QaEvent("artifact", card));
                 var text = new StringBuilder();
+                if (fixes.Count > 0)
+                    text.AppendLine($"（这段代码跑出错后，系统自动改了 {fixes.Count} 次重跑，下面是改过之后的结果；以后再写这段代码用改过的写法。改动：）")
+                        .AppendLine(Clip(string.Join("\n", fixes), 800));
                 if (r.Stdout.Length > 0) text.AppendLine("输出：").AppendLine(Clip(r.Stdout, 6000));
                 if (r.Error is not null) text.AppendLine("出错：").AppendLine(Clip(r.Error, 2000))
                     .AppendLine("（改好后把整段代码重新跑一遍：每次都是全新环境，上次的变量和文件都不在了。）");
@@ -1906,7 +1926,7 @@ public sealed class AssistantService(
                         failed.Count == 0 ? $"{made.Count} 个文件 · 检查通过" : made.Count == 0 ? "检查没过" : $"{made.Count} 个通过，{failed.Count} 个没过",
                         Failed: made.Count == 0);
                 return new ToolOutcome(text.ToString(), "（较早的计算结果）\n" + Clip(r.Stdout, 400), label, firstLine,
-                    r.Error is null ? $"{r.Seconds:0.#} 秒" : "出错了");
+                    r.Error is not null ? "出错了" : fixes.Count > 0 ? $"{r.Seconds:0.#} 秒 · 自动改好" : $"{r.Seconds:0.#} 秒");
             }
             case "chemical_info":
             {
@@ -2106,10 +2126,10 @@ public sealed class AssistantService(
     }
 
     /// <summary>开工前判断、交付前自查用的快速调用：不思考、不给工具、回答短；40 秒没回来或出错就当没有（不耽误回答）。</summary>
-    private async Task<string> QuickAsync(string system, string user, int maxTokens, CancellationToken ct)
+    private async Task<string> QuickAsync(string system, string user, int maxTokens, CancellationToken ct, int seconds = 40)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(40));
+        cts.CancelAfter(TimeSpan.FromSeconds(seconds));
         try
         {
             var r = await new SlotClient(model).RunRoundAsync([new AgentMessage("system", system), new AgentMessage("user", user)], [],

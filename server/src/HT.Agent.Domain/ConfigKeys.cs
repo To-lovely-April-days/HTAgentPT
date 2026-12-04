@@ -165,6 +165,8 @@ public static class ConfigKeys
     public const string DwsimFilesDir = "assistant.dwsim_files_dir";
     /// <summary>每次运行最长秒数。</summary>
     public const string SandboxTimeout = "assistant.sandbox_timeout";
+    /// <summary>代码跑出错时系统先自己改了重跑几次（静默重跑，0 = 不自动改，直接把报错交回助手）。</summary>
+    public const string SandboxAutoFix = "assistant.sandbox_auto_fix";
     /// <summary>联网搜索服务地址（自建 SearXNG）。</summary>
     public const string SearxUrl = "assistant.searx_url";
     /// <summary>用哪些搜索引擎（SearXNG 的引擎名，逗号分隔）。</summary>

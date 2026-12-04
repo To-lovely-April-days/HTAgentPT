@@ -10,6 +10,7 @@
 import base64
 import json
 import os
+import re
 import resource
 import shutil
 import subprocess
@@ -58,6 +59,15 @@ for __i in plt.get_fignums():
     __save()
 '''
 
+# 报错里的行号按模型写的代码算：main.py 前面垫了 PRELUDE，要减掉这么多行
+PRELUDE_LINES = (PRELUDE + "\n").count("\n")
+LINE_RE = re.compile(r'File "/?main\.py", line (\d+)')
+
+
+def own_lines(text):
+    return LINE_RE.sub(lambda m: f'File "代码", line {max(1, int(m.group(1)) - PRELUDE_LINES)}', text)
+
+
 MAX_OUT = 100_000
 MAX_IMG = 1_500_000
 MAX_FILE = 20 * 1024 * 1024
@@ -104,7 +114,7 @@ def run(code, timeout, inputs=()):
             error = None
             if p.returncode != 0:
                 # 只留最后一段报错，前面的路径对人没用
-                error = "\n".join(err.strip().splitlines()[-12:]).replace(work, "") or f"进程退出码 {p.returncode}"
+                error = own_lines("\n".join(err.strip().splitlines()[-12:]).replace(work, "")) or f"进程退出码 {p.returncode}"
         except subprocess.TimeoutExpired:
             out, error = "", f"运行超过 {timeout} 秒，被停掉了"
         images = []

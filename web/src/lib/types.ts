@@ -509,7 +509,9 @@ export interface HazardChemCard {
 }
 
 export type ToolArtifact =
-  | { kind: 'calc'; code: string; stdout: string; error: string | null; images: string[]; seconds: number }
+  | { kind: 'calc'; code: string; stdout: string; error: string | null; images: string[]; seconds: number;
+      /** 系统自动改代码之前出错的那几次（静默重跑），点开才看 */
+      attempts?: { code: string; error: string; seconds: number }[] | null }
   | { kind: 'chem'; n: number; title: string; cid: number; cas: string | null; formula: string | null; weight: string | null;
       props: Record<string, string[]>; hazards: string[]; pictograms: string[]; hazchem: boolean | null; url: string }
   | { kind: 'memory'; saved: string[]; removed: string[] }

@@ -49,7 +49,7 @@ public class ConfigController(IRuntimeConfig config, ICurrentUser me, IAuditWrit
         ConfigKeys.AssistantContextChars, ConfigKeys.AssistantSearchTopK, ConfigKeys.ChatContextTokens, ConfigKeys.FileKeepDays,
         ConfigKeys.DelegateMaxTasks, ConfigKeys.DelegateParallel, ConfigKeys.DelegateRounds,
         ConfigKeys.LevelFastRounds, ConfigKeys.LevelFastMaxTokens, ConfigKeys.LevelFastTemperature, ConfigKeys.LevelStandardRounds, ConfigKeys.LevelStandardMaxTokens, ConfigKeys.LevelStandardTemperature, ConfigKeys.LevelDeepRounds, ConfigKeys.LevelDeepMaxTokens, ConfigKeys.LevelDeepTemperature,
-        ConfigKeys.SandboxTimeout, ConfigKeys.MemoryMax, ConfigKeys.PriceStaleMonths, ConfigKeys.ToolPreloadScore
+        ConfigKeys.SandboxTimeout, ConfigKeys.SandboxAutoFix, ConfigKeys.MemoryMax, ConfigKeys.PriceStaleMonths, ConfigKeys.ToolPreloadScore
     };
 
     private static readonly Dictionary<string, string[]> Choices = new()

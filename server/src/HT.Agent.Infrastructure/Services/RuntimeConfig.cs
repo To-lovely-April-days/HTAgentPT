@@ -84,6 +84,7 @@ public class RuntimeConfig(IServiceScopeFactory scopeFactory, IMemoryCache cache
         [ConfigKeys.DwsimUrl] = "http://dwsim:5901",
         [ConfigKeys.DwsimFilesDir] = "/dwsim-files",
         [ConfigKeys.SandboxTimeout] = "30",
+        [ConfigKeys.SandboxAutoFix] = "2",
         [ConfigKeys.SearxUrl] = "http://searxng:8080",
         [ConfigKeys.SearxEngines] = AssistantService.DefaultSearxEngines,
         [ConfigKeys.HazchemFile] = "hazchem.csv",
