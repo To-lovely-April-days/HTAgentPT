@@ -1118,6 +1118,9 @@ public sealed class AssistantService(
             var kinds = fileKinds ?? new HashSet<string>();
             var props = new Dictionary<string, object> { ["code"] = Str("完整的 Python 代码") };
             var desc = "在隔离环境里运行 Python 代码做计算：工程计算、物性、数据统计、作图（matplotlib，图会显示给用户；中文字体已经配好，不用设 font）。可用 numpy、scipy、pandas，以及化工计算库：fluids（管道压降、调节阀 Kv、安全阀 API 520、泵）、ht（换热、LMTD、夹套传热）、CoolProp 和 thermo / chemicals（物性、7 万多种化学品）、cantera（化学平衡、反应）。不能上网。用 print 输出结果，写明单位。"
+                + "\n每次运行都是全新的环境：上一次的变量、out/ 里的文件都不在了。所以一段代码里一口气做完（算、出文件都在这一次），出错了把整段改好重跑；"
+                + "不要另跑一段去读、去检查之前做的文件（会报找不到），做好的文件系统会自动检查。运行前自己过一遍常见错：openpyxl 的 cell(row, column) 两个都是从 1 开始的数字，按字母定位用 ws[\"A1\"]；路径都用 out/ 开头。"
+                + "代码和中间输出默认收起来不给用户看，用户只看你在回答里写的结果，所以关键数字要写进回答。"
                 + "\n设备外形图和三维模型：cadquery（三维建模，导出 STEP）、ezdxf（二维 DXF 图纸），文件写到 out/（如 out/30L加氢釜外形图.dxf），先用 use_skill 翻看「外形图和三维模型」。";
             if (kinds.Count > 0)
             {
@@ -1889,7 +1892,8 @@ public sealed class AssistantService(
                 await emit(new QaEvent("artifact", card));
                 var text = new StringBuilder();
                 if (r.Stdout.Length > 0) text.AppendLine("输出：").AppendLine(Clip(r.Stdout, 6000));
-                if (r.Error is not null) text.AppendLine("出错：").AppendLine(Clip(r.Error, 2000));
+                if (r.Error is not null) text.AppendLine("出错：").AppendLine(Clip(r.Error, 2000))
+                    .AppendLine("（改好后把整段代码重新跑一遍：每次都是全新环境，上次的变量和文件都不在了。）");
                 if (r.Images.Count > 0) text.AppendLine($"（生成了 {r.Images.Count} 张图，已显示给用户）");
                 // 做好的文件：检查过了才交给用户
                 var (fileText, made, failed) = await DeliverFilesAsync(r, run, emit, ct);

@@ -65,47 +65,43 @@ export function AskCard({ ask, active, onAnswer }: { ask: AskSpec; active: boole
   );
 }
 
-// ── 计算结果 ─────────────────────────────────────────
-// 代码报错的那次收成一行（报错原文点开才看）：助手多半会自己改了再跑，满屏红字吓人也没用。
-// fixed：后面又有一次跑通了——标「已改好重跑」；没有就照实说「没跑通」。
-function CalcCard({ a, fixed }: { a: Extract<ToolArtifact, { kind: 'calc' }>; fixed?: boolean }) {
-  const failed = !!a.error && a.images.length === 0;
-  const [showCode, setShowCode] = useState(false);
-  if (failed) {
-    return (
-      <section className="tool-card calc-failed">
-        <div className="tool-card-hd">
-          <span className="tool-ic calc" aria-hidden="true">算</span>
-          <b>{fixed ? '代码出错，已改好重跑' : '这段代码没跑通'}</b>
-          <span className="hint">Python · 运行 {a.seconds.toFixed(1)} 秒</span>
-          <button type="button" className="tool-link" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '收起' : '看报错'}<Icon name={showCode ? 'chevUp' : 'down'} size={12} className="gi" /></button>
-        </div>
-        {showCode && (
-          <>
-            <pre className="tool-code">{a.code}</pre>
-            <div className="tool-card-body">
-              {a.stdout && <pre className="tool-out">{a.stdout}</pre>}
-              <pre className="tool-out err">{a.error}</pre>
-            </div>
-          </>
-        )}
-      </section>
-    );
-  }
+// ── 计算过程 ─────────────────────────────────────────
+// 助手在隔离环境里跑的代码：一轮回答里不管跑了几段，都收成一张卡，默认只露一行（跑了几段、有没有出错改好）。
+// 代码、打印的中间输出、报错原文点「看代码」才展开；算出来的图是结果，一直显示。结果数字助手会写进回答。
+type CalcRun = Extract<ToolArtifact, { kind: 'calc' }>;
+
+function CalcGroup({ runs }: { runs: CalcRun[] }) {
+  const [open, setOpen] = useState(false);
+  const failed = runs.filter((r) => r.error).length;
+  const lastFailed = !!runs[runs.length - 1].error;
+  const seconds = runs.reduce((n, r) => n + r.seconds, 0);
+  const images = runs.flatMap((r) => r.images);
+  const status = failed === 0 ? '运行成功' : lastFailed ? '最后一段没跑通' : `${failed} 段出错，已改好重跑`;
   return (
-    <section className="tool-card">
+    <section className={'tool-card calc-group' + (open ? ' open' : '')}>
       <div className="tool-card-hd">
         <span className="tool-ic calc" aria-hidden="true">算</span>
-        <b>计算结果</b>
-        <span className="hint">Python · 运行 {a.seconds.toFixed(1)} 秒</span>
-        <button type="button" className="tool-link" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '收起代码' : '看代码'}<Icon name={showCode ? 'chevUp' : 'down'} size={12} className="gi" /></button>
+        <b>计算过程</b>
+        <span className="hint">Python{runs.length > 1 ? ` · ${runs.length} 段代码` : ''} · {seconds.toFixed(1)} 秒 · {status}</span>
+        <button type="button" className="tool-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起' : '看代码'}<Icon name={open ? 'chevUp' : 'down'} size={12} className="gi" /></button>
       </div>
-      {showCode && <pre className="tool-code">{a.code}</pre>}
-      <div className="tool-card-body">
-        {a.stdout && <pre className="tool-out">{a.stdout}</pre>}
-        {a.error && <pre className="tool-out err">{a.error}</pre>}
-        {a.images.map((src, i) => <img key={i} className="tool-img" src={src} alt={`计算生成的图 ${i + 1}`} />)}
-      </div>
+      {open && runs.map((r, i) => (
+        <div key={i} className="calc-run">
+          {runs.length > 1 && <div className="calc-run-hd">第 {i + 1} 段 · {r.seconds.toFixed(1)} 秒 · {r.error ? '出错' : '跑通'}</div>}
+          <pre className="tool-code">{r.code}</pre>
+          {(r.stdout || r.error) && (
+            <div className="tool-card-body">
+              {r.stdout && <pre className="tool-out">{r.stdout}</pre>}
+              {r.error && <pre className="tool-out err">{r.error}</pre>}
+            </div>
+          )}
+        </div>
+      ))}
+      {images.length > 0 && (
+        <div className="tool-card-body">
+          {images.map((src, i) => <img key={i} className="tool-img" src={src} alt={`计算生成的图 ${i + 1}`} />)}
+        </div>
+      )}
     </section>
   );
 }
@@ -447,11 +443,14 @@ function PptFileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>
 }
 
 export function ArtifactCards({ items, onSend }: { items: ToolArtifact[]; onSend?: (text: string) => void }) {
+  // 跑的几段代码并成一张「计算过程」，放在第一段的位置
+  const calcs = items.filter((a): a is CalcRun => a.kind === 'calc');
+  const firstCalc = items.findIndex((a) => a.kind === 'calc');
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '4px 0 12px' }}>
       {items.map((a, i) => {
         switch (a.kind) {
-          case 'calc': return <CalcCard key={i} a={a} fixed={items.slice(i + 1).some((b) => b.kind === 'calc' && !b.error)} />;
+          case 'calc': return i === firstCalc ? <CalcGroup key={i} runs={calcs} /> : null;
           case 'chem': return <ChemCard key={i} a={a} />;
           case 'hazard': return <HazardCard key={i} a={a} />;
           case 'sim': return <SimCard key={i} a={a} />;
