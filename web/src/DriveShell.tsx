@@ -19,6 +19,7 @@ export default function DriveShell() {
       <header className="dshell-top">
         <NavLink to="/drive" end className="dshell-brand" aria-label="资料夹"><BrandLockup size={24} sub="资料夹" /></NavLink>
         <span className="dshell-r">
+          <a href="/guide.html" target="_blank" rel="noopener" className="dshell-a"><Icon name="book" size={15} />使用教程</a>
           {ADMIN_PERMS.some(has) && <NavLink to="/admin" className="dshell-a"><Icon name="settings" size={15} />管理后台</NavLink>}
           <NavLink to="/drive/profile" className="dshell-me" title="个人中心">
             <span className="dshell-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</span>

@@ -82,6 +82,11 @@ export default function Login({ drive = false }: { drive?: boolean }) {
           style={{ width: '100%', height: 42, fontSize: 15, borderRadius: 10 }}>
           {busy ? '登录中…' : '登录'}
         </button>
+        {(drive || opts.driveOnly) && (
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--ink-2)', marginTop: 14 }}>
+            第一次用？<a href="/guide.html" target="_blank" rel="noopener" style={{ color: 'var(--ink)', fontWeight: 600 }}>看使用教程</a>
+          </div>
+        )}
         {opts.signup && (
           <div style={{ display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--ink-2)', marginTop: 16 }}>
             还没有账号？<Link to={drive ? '/drive/register' : '/register'} style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>注册账号</Link>
