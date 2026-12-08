@@ -10,6 +10,7 @@ import './styles/admin-home.css'
 import { AuthProvider, useAuth } from './lib/auth'
 import { Spinner } from './components/Common'
 import LoginPage from './pages/Login'
+import RegisterPage from './pages/Register'
 import Shell from './Shell'
 import ChatPage from './pages/chat/ChatPage'
 import QaPage from './pages/qa/QaPage'
@@ -63,6 +64,8 @@ function Guarded({ children }: { children: React.ReactNode }) {
 /** 各角色的落地页：管理员进后台首页（决策 3），总部审核人进审核台，其余进问答。 */
 function HomeRedirect() {
   const { profile } = useAuth()
+  // 只开资料夹：员工一进来就是资料夹
+  if (profile?.driveOnly) return <Navigate to="/files" replace />
   const has = (p: string) => !!profile?.permissions.includes(p)
   // 只管后台、不用问答的人（比如只看统计的管理层）直接进后台
   const chatless = !has('qa.internal') && !has('qa.public') && !has('case.read') && ADMIN_PERMS.some(has)
@@ -74,6 +77,7 @@ function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
       <Route
         path="/"
         element={

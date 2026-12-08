@@ -14,6 +14,8 @@ export interface UserProfile {
   classifications: Classification[];
   permissions: string[];
   customerNo: string | null;
+  /** 只开资料夹对这个人生效：只摆资料夹（权限服务端已经收好） */
+  driveOnly?: boolean;
 }
 
 export interface LoginResponse {
@@ -594,3 +596,19 @@ export interface DriveFileRow {
   deletedAt: string | null; folderPath: string | null;
 }
 export interface DriveListing { ownerId: string; ownerName: string; mine: boolean; folders: DriveFolderRow[]; files: DriveFileRow[] }
+
+// ── 注册、职位 ───────────────────────────────────────
+export interface SignupOptions { signup: boolean; driveOnly: boolean }
+export interface PositionPick { id: string; name: string; departmentId: string; departmentName: string; isManager: boolean; approverName: string }
+export interface SignupState {
+  status: 'Pending' | 'Rejected' | 'Approved'; displayName: string; username: string;
+  positionName: string; departmentName: string; approverName: string; note: string | null;
+}
+export interface SignupRow {
+  id: string; displayName: string; username: string; employeeNo: string | null; positionId: string; positionName: string;
+  isManager: boolean; departmentId: string; departmentName: string; roleName: string; currentHeadName: string | null; forAdmin: boolean; submittedAt: string;
+}
+export interface PositionRow {
+  id: string; name: string; departmentId: string; departmentName: string; isManager: boolean; roleId: string; roleName: string;
+  isActive: boolean; sortOrder: number; members: number; pending: number;
+}

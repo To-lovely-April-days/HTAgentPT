@@ -7,27 +7,37 @@ import type React from 'react';
 import OrgTreeTab from './OrgTreeTab';
 import AccountsTab from './AccountsTab';
 import RolesTab from './RolesTab';
+import PositionsTab from './PositionsTab';
+import SignupsTab from './SignupsTab';
+import { useQuery } from '@tanstack/react-query';
+import { get } from '../../lib/api';
+import type { SignupRow } from '../../lib/types';
 
-type Tab = 'org' | 'accounts' | 'roles';
+type Tab = 'org' | 'positions' | 'accounts' | 'signups' | 'roles';
 
 export default function UsersPage() {
   const [tab, setTab] = useState<Tab>('org');
+  const pending = useQuery({ queryKey: ['signups', false], queryFn: () => get<SignupRow[]>('/api/signups'), refetchInterval: 60_000 }).data?.length ?? 0;
   const tabStyle = (on: boolean): React.CSSProperties => ({
     height: 48, display: 'inline-flex', alignItems: 'center', fontSize: 14, cursor: 'pointer', background: 'none', border: 'none',
     fontFamily: 'var(--font)', padding: 0, borderBottom: on ? '2px solid var(--ink)' : '2px solid transparent',
     color: on ? 'var(--ink)' : '#5a5a5a', fontWeight: on ? 600 : 400,
   });
-  const tabs: [Tab, string][] = [['org', '组织架构'], ['accounts', '账号'], ['roles', '角色与功能权限']];
+  const tabs: [Tab, string][] = [['org', '组织架构'], ['positions', '职位'], ['accounts', '账号'], ['signups', '待审批注册'], ['roles', '角色与功能权限']];
   return (
     <>
       <div role="tablist" style={{ flexShrink: 0, display: 'flex', gap: 28, padding: '0 40px', background: 'var(--panel)', borderBottom: '1px solid var(--line)' }}>
         {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} style={tabStyle(tab === k)} onClick={() => setTab(k)}>{label}</button>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} style={tabStyle(tab === k)} onClick={() => setTab(k)}>
+            {label}{k === 'signups' && pending > 0 && <span className="ps-badge">{pending}</span>}
+          </button>
         ))}
       </div>
       {tab === 'org' && <OrgTreeTab />}
       {tab === 'accounts' && <AccountsTab />}
       {tab === 'roles' && <RolesTab />}
+      {tab === 'positions' && <PositionsTab />}
+      {tab === 'signups' && <SignupsTab />}
     </>
   );
 }

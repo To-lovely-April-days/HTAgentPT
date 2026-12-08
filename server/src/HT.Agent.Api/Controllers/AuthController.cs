@@ -6,7 +6,7 @@ namespace HT.Agent.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController(IAuthService auth, ICurrentUser me) : ControllerBase
+public class AuthController(IAuthService auth, ISignupService signups, ICurrentUser me) : ControllerBase
 {
     public record LoginBody(string Username, string Password, string? TerminalId, string? TerminalName);
 
@@ -21,9 +21,28 @@ public class AuthController(IAuthService auth, ICurrentUser me) : ControllerBase
             body.Username, body.Password, terminalId, body.TerminalName,
             HttpContext.Connection.RemoteIpAddress?.ToString()), ct);
         if (!result.Ok)
-            return Unauthorized(new { code = result.ReasonCode, message = result.Message });
+            return Unauthorized(new { code = result.ReasonCode, message = result.Message, signup = result.Signup });
         return Ok(new { token = result.Token, profile = result.Profile, supersededOther = result.SupersededOther });
     }
+
+    /// <summary>登录页要的：能不能自己注册、是不是只开资料夹。</summary>
+    [HttpGet("options")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Options(CancellationToken ct) => Ok(await signups.OptionsAsync(ct));
+
+    /// <summary>注册时能选的职位（不开放注册时是空的）。</summary>
+    [HttpGet("positions")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Positions(CancellationToken ct) => Ok(await signups.PickListAsync(ct));
+
+    public record SignupBody(string DisplayName, string Username, string Password, string? EmployeeNo, Guid PositionId);
+
+    /// <summary>员工自己注册：提交后等审批，通过才能登录。</summary>
+    [HttpPost("signup")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Signup([FromBody] SignupBody b, CancellationToken ct)
+        => Ok(await signups.SubmitAsync(new SignupRequest(b.DisplayName, b.Username, b.Password, b.EmployeeNo, b.PositionId,
+            HttpContext.Connection.RemoteIpAddress?.ToString()), ct));
 
     [HttpPost("logout")]
     [Authorize]

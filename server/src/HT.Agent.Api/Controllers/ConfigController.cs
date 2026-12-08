@@ -61,6 +61,8 @@ public class ConfigController(IRuntimeConfig config, ICurrentUser me, IAuditWrit
         [ConfigKeys.ToolLoading] = ["on_demand", "all"],
         [ConfigKeys.AssistantLevelUserChoice] = ["true", "false"],
         [ConfigKeys.Delegate] = ["on", "off"],
+        [ConfigKeys.DriveOnly] = ["on", "off"],
+        [ConfigKeys.SelfSignup] = ["on", "off"],
     };
 
     [HttpPut]

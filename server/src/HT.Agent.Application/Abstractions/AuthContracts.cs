@@ -22,7 +22,9 @@ public record LoginResult(
     string? Message = null,
     UserProfile? Profile = null,
     /// <summary>本次登录是否把另一处在线会话顶了下线（决策 4：互斥且明确提示）。</summary>
-    bool SupersededOther = false);
+    bool SupersededOther = false,
+    /// <summary>账号还没建、是自己提交的注册：在等谁审批，或者为什么没通过。</summary>
+    SignupState? Signup = null);
 
 public static class LoginReasonCodes
 {
@@ -33,6 +35,10 @@ public static class LoginReasonCodes
     public const string NoRole = "NO_ROLE";
     /// <summary>终端未绑定（FR-9.7：账号与终端绑定）。</summary>
     public const string TerminalUnbound = "TERMINAL_UNBOUND";
+    /// <summary>自己注册的，还在等审批。</summary>
+    public const string SignupPending = "SIGNUP_PENDING";
+    /// <summary>自己注册的，被驳回了（带原因）。</summary>
+    public const string SignupRejected = "SIGNUP_REJECTED";
 }
 
 /// <summary>会话被判无效时的原因码，随 401 返回（C4 系列异常态）。</summary>
@@ -49,7 +55,9 @@ public record UserProfile(
     Guid CompanyId, string CompanyName,
     IReadOnlyList<Classification> Classifications,
     IReadOnlyList<string> Permissions,
-    string? CustomerNo);
+    string? CustomerNo,
+    /// <summary>只开资料夹对这个人生效（权限已经收掉了聊天这些，前端只摆资料夹）。</summary>
+    bool DriveOnly = false);
 
 /// <summary>用户管理（FR-7.1/7.5、决策 2）。全部动作入审计。</summary>
 public interface IUserAdminService

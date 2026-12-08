@@ -1,4 +1,5 @@
 using HT.Agent.Application.Abstractions;
+using HT.Agent.Application.Logic;
 using HT.Agent.Domain;
 using HT.Agent.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -10,13 +11,23 @@ public class AuthService(
     IPasswordHasher hasher,
     IJwtIssuer jwt,
     IRuntimeConfig config,
-    IAuditWriter audit) : IAuthService
+    IAuditWriter audit,
+    ISignupService signups) : IAuthService
 {
     public async Task<LoginResult> LoginAsync(LoginRequest req, CancellationToken ct = default)
     {
         var user = await db.Users.Include(u => u.Role).Include(u => u.Company)
             .FirstOrDefaultAsync(u => u.Username == req.Username, ct);
 
+        // 账号还没建：是不是自己提交的注册（口令对得上才说，免得别人拿账号名探状态）
+        if (user is null && await signups.StateForLoginAsync(req.Username, req.Password, ct) is { } st)
+        {
+            var code = st.Status == SignupStatus.Rejected ? LoginReasonCodes.SignupRejected : LoginReasonCodes.SignupPending;
+            await audit.WriteAsync(new AuditEntry("auth.login", AuditResult.Denied, Username: req.Username,
+                Detail: new { reason = code }, Ip: req.Ip, TerminalId: req.TerminalId), ct);
+            return new LoginResult(false, ReasonCode: code, Signup: st,
+                Message: st.Status == SignupStatus.Rejected ? $"注册没通过：{st.Note}" : $"注册还在等{st.ApproverName}审批，通过后就能登录");
+        }
         if (user is null || !hasher.Verify(req.Password, user.PasswordHash))
         {
             await audit.WriteAsync(new AuditEntry("auth.login", AuditResult.Denied,
@@ -83,10 +94,7 @@ public class AuthService(
             UserId: user.Id, Username: user.Username, CompanyId: user.CompanyId,
             Detail: new { supersededOther = superseded }, Ip: req.Ip, TerminalId: req.TerminalId), ct);
 
-        var profile = new UserProfile(
-            user.Id, user.Username, user.DisplayName, user.Role.Code, user.Role.Name,
-            user.CompanyId, user.Company?.Name ?? "-",
-            user.Role.Classifications, user.Role.Permissions, user.CustomerNo);
+        var profile = await ProfileOfAsync(user, ct);
         return new LoginResult(true, Token: token, Profile: profile, SupersededOther: superseded);
     }
 
@@ -96,10 +104,18 @@ public class AuthService(
             .Include(u => u.Role).Include(u => u.Company)
             .FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user?.Role is null) return null;
+        return await ProfileOfAsync(user, ct);
+    }
+
+    /// <summary>只开资料夹时，员工的权限只留上传资料和后台管理（和会话守卫里收得一样）。</summary>
+    private async Task<UserProfile> ProfileOfAsync(Domain.Entities.AppUser user, CancellationToken ct)
+    {
+        var role = user.Role!;
+        var driveOnly = DriveOnlyMode.Applies(await config.GetStringAsync(ConfigKeys.DriveOnly, "off", ct) == "on", role.Code, user.Kind);
         return new UserProfile(
-            user.Id, user.Username, user.DisplayName, user.Role.Code, user.Role.Name,
+            user.Id, user.Username, user.DisplayName, role.Code, role.Name,
             user.CompanyId, user.Company?.Name ?? "-",
-            user.Role.Classifications, user.Role.Permissions, user.CustomerNo);
+            role.Classifications, driveOnly ? DriveOnlyMode.Filter(role.Permissions) : role.Permissions, user.CustomerNo, driveOnly);
     }
 
     public async Task LogoutAsync(Guid userId, CancellationToken ct = default)

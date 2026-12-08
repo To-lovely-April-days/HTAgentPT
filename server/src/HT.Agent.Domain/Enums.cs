@@ -179,6 +179,14 @@ public enum BackupKind
     RemoteFull
 }
 
+/// <summary>自己注册的状态。</summary>
+public enum SignupStatus
+{
+    Pending,
+    Rejected,
+    Approved
+}
+
 /// <summary>谁能在助手里查到这份资料（检索、下载、读原文都按它过滤）。
 /// 老数据和后台上传的都是 Company；员工在资料夹里交的默认 Owner，部门主管审核时可以放宽。</summary>
 public enum DocVisibility

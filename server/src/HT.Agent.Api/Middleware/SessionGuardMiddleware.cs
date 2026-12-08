@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using HT.Agent.Api.Security;
 using HT.Agent.Application.Abstractions;
+using HT.Agent.Application.Logic;
+using HT.Agent.Domain;
 using HT.Agent.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +14,7 @@ namespace HT.Agent.Api.Middleware;
 /// 每个请求查库校验：企业内部规模下正确性优先于缓存带来的微小收益。</summary>
 public class SessionGuardMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext ctx, AppDbContext db, CurrentUserHolder holder)
+    public async Task InvokeAsync(HttpContext ctx, AppDbContext db, CurrentUserHolder holder, IRuntimeConfig config)
     {
         // 匿名端点不受会话守卫约束：被顶下线的用户带着失效令牌也必须能打到 /api/auth/login 重新登录
         if (ctx.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is not null)
@@ -55,9 +57,11 @@ public class SessionGuardMiddleware(RequestDelegate next)
             return;
         }
 
+        // 只开资料夹：员工只留上传资料和后台管理的权限，对话这些接口一并拦住
+        var driveOnly = DriveOnlyMode.Applies(await config.GetStringAsync(ConfigKeys.DriveOnly, "off", ctx.RequestAborted) == "on", user.Role.Code, user.Kind);
         holder.Populate(
             user.Id, user.Username, user.Role.Code, user.CompanyId, sessionId,
-            user.Role.Classifications, user.Role.Permissions, user.CustomerNo,
+            user.Role.Classifications, driveOnly ? DriveOnlyMode.Filter(user.Role.Permissions) : user.Role.Permissions, user.CustomerNo,
             ctx.Connection.RemoteIpAddress?.ToString(),
             ctx.Request.Headers["X-Terminal-Id"].FirstOrDefault());
         await next(ctx);

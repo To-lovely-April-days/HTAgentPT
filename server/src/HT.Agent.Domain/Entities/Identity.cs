@@ -37,6 +37,8 @@ public class AppUser
     public string? Department { get; set; }
     /// <summary>所在部门（组织架构树）。为空即「未分配部门」，审批交系统管理员。</summary>
     public Guid? DepartmentId { get; set; }
+    /// <summary>职位（职位表里的一项）。自己注册的按选的职位定；管理员手动建的可以不填。</summary>
+    public Guid? PositionId { get; set; }
     /// <summary>本人关掉了助手的长期记忆。</summary>
     public bool MemoryOff { get; set; }
     public required string PasswordHash { get; set; }

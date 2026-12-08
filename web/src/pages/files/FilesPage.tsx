@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, del, download, get, patch, post } from '../../lib/api';
-import type { DocRow, DocVisibility, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, VocabRow } from '../../lib/types';
+import type { DocRow, DocVisibility, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, SignupRow, VocabRow } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
 import { DocPreviewModal } from '../chat/ResultCards';
@@ -365,6 +365,57 @@ function ReviewPanel({ item, pos, total, categories, onNext, onDone, onPreview, 
   );
 }
 
+// ── 右边：主管审注册 ─────────────────────────────────
+function SignupPanel({ r, pos, total, onNext, onDone, onClose }: {
+  r: SignupRow; pos: number; total: number; onNext?: () => void; onDone: () => void; onClose: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { setReason(''); setErr(null); }, [r.id]);
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true); setErr(null);
+    try { await fn(); onDone(); } catch (e) { setErr(errText(e, '没办成')); } finally { setBusy(false); }
+  };
+  const kv = (k: string, v: string) => <div className="dv-sk"><span>{k}</span><b>{v}</b></div>;
+  return (
+    <aside className="dv-side review">
+      <div className="dv-side-h">
+        <b>注册申请 · {pos} / {total}</b>
+        <span style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}>
+          {onNext && <button type="button" className="dv-link" onClick={onNext}>下一份 ›</button>}
+          <button type="button" className="dv-x" onClick={onClose} aria-label="关掉"><Icon name="x" size={15} /></button>
+        </span>
+      </div>
+      <div className="dv-su">
+        <span className="dv-su-ava">{r.displayName.slice(0, 1)}</span>
+        <div><b>{r.displayName}</b><span>{when(r.submittedAt)} 提交</span></div>
+      </div>
+      <div>
+        {kv('账号', r.username)}
+        {r.employeeNo && kv('工号', r.employeeNo)}
+        {kv('职位', r.positionName)}
+        {kv('部门', r.departmentName)}
+        {kv('通过后的角色', r.roleName)}
+      </div>
+      <div className="dv-note">认不出这个人、或者职位选错了，就驳回并写清楚；他改了能重新提交。</div>
+      <label className="dv-reason"><span>驳回时写原因（他登录时能看到）</span>
+        <textarea className="inp" rows={2} value={reason} maxLength={300} placeholder="比如：职位选错了，你是销售内勤" onChange={(e) => setReason(e.target.value)} />
+      </label>
+      {err && <div className="dv-err">{err}</div>}
+      <div className="dv-review-a">
+        <button type="button" className="gbtn dv-b" disabled={busy} onClick={() => {
+          if (!reason.trim()) { setErr('驳回要写原因，他登录时能看到'); return; }
+          void act(() => post(`/api/signups/${r.id}/reject`, { reason: reason.trim() }));
+        }}><Icon name="x" size={15} />驳回</button>
+        <button type="button" className="pbtn dv-b dv-go" disabled={busy} onClick={() => void act(() => post(`/api/signups/${r.id}/approve`, { setHead: false }))}>
+          <Icon name="check" size={15} stroke={2.4} />通过
+        </button>
+      </div>
+    </aside>
+  );
+}
+
 // ── 左边：文件夹树 ───────────────────────────────────
 function FolderBranch({ folders, parent, depth, active, open, onToggle, onOpen }: {
   folders: DriveFolderRow[]; parent: string | null; depth: number; active: string | null;
@@ -395,7 +446,7 @@ function FolderBranch({ folders, parent, depth, active, open, onToggle, onOpen }
 }
 
 // ── 页面 ─────────────────────────────────────────────
-type View = { kind: 'drive'; owner: string | null; folder: string | null } | { kind: 'trash' } | { kind: 'queue' };
+type View = { kind: 'drive'; owner: string | null; folder: string | null } | { kind: 'trash' } | { kind: 'queue' } | { kind: 'signups' };
 
 export default function FilesPage() {
   const qc = useQueryClient();
@@ -439,11 +490,14 @@ export default function FilesPage() {
   const trash = useQuery({ queryKey: ['drive-trash'], enabled: view.kind === 'trash', queryFn: () => get<DriveFileRow[]>('/api/drive/trash') });
   const canReview = !!people.data?.canReview;
   const queue = useQuery({ queryKey: ['approvals-files'], enabled: canReview, queryFn: () => get<DocRow[]>('/api/approvals/files'), refetchInterval: 30_000 });
+  const signups = useQuery({ queryKey: ['signups', false], enabled: canReview, queryFn: () => get<SignupRow[]>('/api/signups'), refetchInterval: 60_000 });
+  const signupRows = signups.data ?? [];
+  const signupIdx = signupRows.findIndex((r) => r.id === sel);
   const cats = useQuery({ queryKey: ['vocab', 'doc_category'], queryFn: () => get<VocabRow[]>('/api/vocab/doc_category'), staleTime: 60_000 });
   const categories = useMemo(() => (cats.data ?? []).filter((v) => v.isActive).map((v) => v.value), [cats.data]);
 
   const refresh = () => {
-    for (const k of ['drive-items', 'drive-folders', 'drive-people', 'drive-trash', 'approvals-files', 'approvals-summary']) void qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ['drive-items', 'drive-folders', 'drive-people', 'drive-trash', 'approvals-files', 'approvals-summary', 'signups']) void qc.invalidateQueries({ queryKey: [k] });
   };
 
   const listing = items.data;
@@ -557,7 +611,13 @@ export default function FilesPage() {
           <div className={'dv-tr' + (view.kind === 'queue' ? ' on' : '')}>
             <span className="dv-caret" />
             <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'queue' })}>
-              <Icon name="shield" size={15} /><span className="dv-ell">待我审核</span>{queueCount > 0 ? <i className="dv-red">{queueCount}</i> : <em>0</em>}
+              <Icon name="shield" size={15} /><span className="dv-ell">资料</span>{queueCount > 0 ? <i className="dv-red">{queueCount}</i> : <em>0</em>}
+            </button>
+          </div>
+          <div className={'dv-tr' + (view.kind === 'signups' ? ' on' : '')}>
+            <span className="dv-caret" />
+            <button type="button" className="dv-tr-b" onClick={() => { go({ kind: 'signups' }); setSel(signupRows[0]?.id ?? null); }}>
+              <Icon name="users" size={15} /><span className="dv-ell">注册申请</span>{signupRows.length > 0 ? <i className="dv-red">{signupRows.length}</i> : <em>0</em>}
             </button>
           </div>
         </>
@@ -718,6 +778,27 @@ export default function FilesPage() {
         )}
       </div>
     );
+  } else if (view.kind === 'signups') {
+    middle = (
+      <div className="dv-mid">
+        <div className="dv-bar"><b className="dv-crumb-last">注册申请</b><span className="dv-muted">选了本部门（含下级部门）非管理岗职位的人；通过后就能登录</span></div>
+        {signups.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : signupRows.length === 0 ? <div className="dv-empty">没有等审批的注册。</div> : (
+          <div className="dv-list sc">
+            <div className="dv-row dv-hd"><span>申请人</span><span>职位</span><span>部门</span><span>提交</span><span /></div>
+            {signupRows.map((r) => (
+              <div key={r.id} className={'dv-row' + (sel === r.id ? ' on' : '')} onClick={() => setSel(r.id)}>
+                <div className="dv-c-name"><span className="dv-su-ava sm">{r.displayName.slice(0, 1)}</span>
+                  <div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{r.displayName}</span></span><span className="dv-sub dv-ell">{r.username}{r.employeeNo ? ` · ${r.employeeNo}` : ''}</span></div></div>
+                <span className="dv-m">{r.positionName}</span>
+                <span className="dv-m">{r.departmentName}</span>
+                <span className="dv-m">{when(r.submittedAt)}</span>
+                <span />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   } else if (view.kind === 'queue') {
     middle = (
       <div className="dv-mid">
@@ -798,7 +879,13 @@ export default function FilesPage() {
 
   // ── 渲染：右边 ──
   let side: React.ReactNode = null;
-  if (view.kind === 'queue' && queueIdx >= 0) {
+  if (view.kind === 'signups' && signupIdx >= 0) {
+    const r = signupRows[signupIdx];
+    side = <SignupPanel r={r} pos={signupIdx + 1} total={signupRows.length}
+      onNext={signupRows.length > 1 ? () => setSel(signupRows[(signupIdx + 1) % signupRows.length].id) : undefined}
+      onDone={() => { const next = signupRows[signupIdx + 1] ?? signupRows[signupIdx - 1]; setSel(next && next.id !== r.id ? next.id : null); refresh(); }}
+      onClose={() => setSel(null)} />;
+  } else if (view.kind === 'queue' && queueIdx >= 0) {
     const r = queueRows[queueIdx];
     side = <ReviewPanel item={r} pos={queueIdx + 1} total={queueRows.length} categories={categories}
       onNext={queueRows.length > 1 ? () => setSel(queueRows[(queueIdx + 1) % queueRows.length].id) : undefined}

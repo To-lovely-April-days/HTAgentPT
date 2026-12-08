@@ -5,10 +5,13 @@ import { randomUuid } from './id';
 export class ApiError extends Error {
   code: string;
   status: number;
-  constructor(code: string, message: string, status: number) {
+  /** 出错时服务端回的整个对象（比如登录时注册还在等审批，带着 signup） */
+  detail: unknown;
+  constructor(code: string, message: string, status: number, detail?: unknown) {
     super(message);
     this.code = code;
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -44,12 +47,14 @@ export function setSessionEndHandler(fn: typeof onSessionEnd) {
 async function parseError(resp: Response): Promise<ApiError> {
   let code = 'HTTP_' + resp.status;
   let message = `请求失败（HTTP ${resp.status}）`;
+  let detail: unknown;
   try {
     const body = await resp.json();
+    detail = body;
     if (body?.code) code = body.code;
     if (body?.message) message = body.message;
   } catch { /* 空体 */ }
-  return new ApiError(code, message, resp.status);
+  return new ApiError(code, message, resp.status, detail);
 }
 
 export async function api<T = unknown>(

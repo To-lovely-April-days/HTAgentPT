@@ -71,6 +71,8 @@ public static class DependencyInjection
         services.AddScoped<ICorpusReviewService, CorpusReviewService>();
         services.AddScoped<IDocAccess, DocAccess>();
         services.AddScoped<IDriveService, DriveService>();
+        services.AddScoped<ISignupService, SignupService>();
+        services.AddScoped<IPositionService, PositionService>();
         services.AddScoped<IOrgService, OrgService>();
         services.AddScoped<IMemoryService, MemoryService>();
         services.AddScoped<IPriceService, PriceService>();

@@ -2,6 +2,7 @@
 // 三条界面必须自己扛的需求：换向量化模型必须连带全量重建（哨兵行常驻页底）、
 // 阈值须以真实问题集标定（不是能照抄的数）、把「没备份什么」写在界面上（灰卡）。
 import React, { useState } from 'react';
+import OpenSwitches from './OpenSwitches';
 import ToolsTab from './ToolsTab';
 import { LevelsCard } from './LevelsCard';
 import { DelegateCard } from './DelegateCard';
@@ -83,7 +84,7 @@ export default function SettingsPage() {
         <span style={tabStyle(tab === 'tools')} onClick={() => setTab('tools')}>助手工具</span>
         <span style={tabStyle(tab === 'backup')} onClick={() => setTab('backup')}>备份与远程接入</span>
       </div>
-      {tab === 'params' ? <ParamsTab /> : tab === 'tools' ? <ToolsTab /> : <BackupTab />}
+      {tab === 'params' ? <><OpenSwitches /><ParamsTab /></> : tab === 'tools' ? <ToolsTab /> : <BackupTab />}
     </>
   );
 }
