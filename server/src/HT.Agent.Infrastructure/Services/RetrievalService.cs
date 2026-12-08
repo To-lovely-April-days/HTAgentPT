@@ -17,6 +17,7 @@ public class RetrievalService(
     IRerankClient reranker,
     IRuntimeConfig config,
     ICurrentUser me,
+    IDocAccess access,
     Microsoft.Extensions.Logging.ILogger<RetrievalService> logger) : IRetrievalService
 {
     public async Task<RetrievalResult> RetrieveAsync(RetrievalRequest req, CancellationToken ct = default)
@@ -150,6 +151,11 @@ public class RetrievalService(
               AND c.classification = ANY(@cls)
               AND d.parse_status = 'Parsed'
               AND NOT d.is_withdrawn
+              AND d.review = 'Approved'
+              -- 资料夹里的资料：只给本人和主管（或本部门）查
+              AND (d.visibility = 'Company'
+                   OR (d.visibility = 'Owner' AND d.uploaded_by_id = ANY(@owner_ok))
+                   OR (d.visibility = 'Department' AND d.uploaded_by_id = ANY(@dept_ok)))
               AND (c.kb_id IN (SELECT kb.id FROM knowledge_base kb
                                WHERE kb.is_active AND kb.tier = ANY(@tiers)
                                  AND (kb.tier = 'Shared' OR kb.company_id = @company)
@@ -188,6 +194,11 @@ public class RetrievalService(
               AND c.classification = ANY(@cls)
               AND d.parse_status = 'Parsed'
               AND NOT d.is_withdrawn
+              AND d.review = 'Approved'
+              -- 资料夹里的资料：只给本人和主管（或本部门）查
+              AND (d.visibility = 'Company'
+                   OR (d.visibility = 'Owner' AND d.uploaded_by_id = ANY(@owner_ok))
+                   OR (d.visibility = 'Department' AND d.uploaded_by_id = ANY(@dept_ok)))
               AND (c.kb_id IN (SELECT kb.id FROM knowledge_base kb
                                WHERE kb.is_active AND kb.tier = ANY(@tiers)
                                  AND (kb.tier = 'Shared' OR kb.company_id = @company)
@@ -212,8 +223,11 @@ public class RetrievalService(
         string sql, List<KnowledgeBaseTier> tiers, RetrievalRequest req, int limit,
         Action<List<NpgsqlParameter>> extra, CancellationToken ct)
     {
+        var viewer = await access.ViewerAsync(ct);
         var pars = new List<NpgsqlParameter>
         {
+            new("owner_ok", viewer.OwnerOk),
+            new("dept_ok", viewer.DeptOk),
             new("cls", me.Classifications.Select(c => c.ToString()).ToArray()),
             new("tiers", tiers.Select(t => t.ToString()).ToArray()),
             new("company", me.CompanyId),

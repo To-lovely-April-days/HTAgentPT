@@ -18,13 +18,13 @@ function navFor(roleCode: string, has: (p: string) => boolean): NavItem[] {
   switch (roleCode) {
     case 'admin':
       // 管理员默认能用问答（系统管理员角色自带内部、公开资料问答，在「角色与功能权限」里可以去掉）；开着问答等功能时，
-      // 这里跟着出入口。文件管理、价格库后台里已有，不重复摆。
+      // 这里跟着出入口。资料夹、价格库后台里已有，不重复摆。
       return [{ to: '/admin', label: '管理后台', icon: 'settings' },
         ...navFor('', has).filter((i) => i.to !== '/files' && i.to !== '/prices')
           .map((i) => (i.to === '/chat' ? { ...i, label: '问答', icon: 'chat' } : i))];
     case 'hq_reviewer':
       return [{ to: '/review', label: '审核台', icon: 'shield' }, { to: '/chat', label: '共享库问答', icon: 'chat' },
-        ...(has(Perm.CorpusUpload) ? [{ to: '/files', label: '文件管理', icon: 'upload' }] : [])];
+        ...(has(Perm.CorpusUpload) ? [{ to: '/files', label: '资料夹', icon: 'folderOpen' }] : [])];
     default: {
       const items: NavItem[] = [];
       if (has(Perm.QaInternal) || has(Perm.QaPublic) || has(Perm.CaseRead)) items.push({ to: '/chat', label: '首页', icon: 'home' });
@@ -32,7 +32,7 @@ function navFor(roleCode: string, has: (p: string) => boolean): NavItem[] {
       if (has(Perm.Generate)) items.push({ to: '/generate', label: '我的文档', icon: 'file' });
       if (has(Perm.CaseRead)) items.push({ to: '/cases', label: '故障案例', icon: 'wrench' });
       if (has(Perm.TicketHandle)) items.push({ to: '/tickets', label: '报修工单', icon: 'ticket' });
-      if (has(Perm.CorpusUpload)) items.push({ to: '/files', label: '文件管理', icon: 'upload' });
+      if (has(Perm.CorpusUpload)) items.push({ to: '/files', label: '资料夹', icon: 'folderOpen' });
       if (has(Perm.PriceView) || has(Perm.PriceManage)) items.push({ to: '/prices', label: '价格库', icon: 'ticket' });
       return items;
     }

@@ -8,7 +8,7 @@ namespace HT.Agent.Infrastructure.Services;
 
 /// <summary>项目台账（FR-3.3/3.4）。结构化查询、不经模型；
 /// 合同金额是字段级机密（表 4-6、3.4 第五条）——裁剪在服务层做，前端拿不到就是拿不到。</summary>
-public class ProjectService(AppDbContext db, IVocabService vocab, IAuditWriter audit, ICurrentUser me) : IProjectService
+public class ProjectService(AppDbContext db, IVocabService vocab, IAuditWriter audit, ICurrentUser me, IDocAccess access) : IProjectService
 {
     private bool AmountVisible => me.Classifications.Contains(Classification.Confidential);
 
@@ -86,7 +86,7 @@ public class ProjectService(AppDbContext db, IVocabService vocab, IAuditWriter a
         // 关联文档按调用者密级过滤：列表本身也不能暴露拿不到的机密文档存在
         var docs = await db.DocMetadatas.AsNoTracking()
             .Where(m => m.ProjectNo == projectNo)
-            .Join(db.Documents.AsNoTracking(), m => m.DocumentId, d => d.Id, (m, d) => new { m, d })
+            .Join(db.Documents.AsNoTracking().VisibleTo(await access.ViewerAsync(ct)), m => m.DocumentId, d => d.Id, (m, d) => new { m, d })
             .Where(x => me.Classifications.Contains(x.d.Classification))
             .OrderByDescending(x => x.d.UploadedAt)
             .Select(x => new ProjectDocRow(x.d.Id, x.d.Title, x.m.DocCategory, x.d.Classification,

@@ -6,6 +6,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HT.Agent.Infrastructure.Services;
 
+/// <summary>资料夹里换了新版本：新版本审核通过（或主管自己传、直接通过）时，旧版下架、不再显示，留着做记录。</summary>
+public static class DriveVersions
+{
+    public static async Task SupersedeAsync(AppDbContext db, IEnumerable<Document> approved, DateTimeOffset now, CancellationToken ct)
+    {
+        var olds = approved.Where(d => d.ReplacesId != null).Select(d => d.ReplacesId!.Value).Distinct().ToList();
+        if (olds.Count == 0) return;
+        foreach (var o in await db.Documents.Where(d => olds.Contains(d.Id) && d.SupersededAt == null).ToListAsync(ct))
+        {
+            o.SupersededAt = now;
+            o.IsWithdrawn = true;
+        }
+    }
+}
+
 /// <summary>员工上传 + 管理员审核。
 ///
 /// 规则：
@@ -94,11 +109,11 @@ public class CorpusReviewService(
     {
         var scope = await org.ScopeAsync(ct);
         if (!scope.IsApprover) throw new ForbiddenException("FORBIDDEN_APPROVAL", "你没有审批权限。本次请求已被记录。");
-        var list = await db.Documents.Where(d => docIds.Contains(d.Id) && d.Review == ReviewStatus.Pending).ToListAsync(ct);
+        var list = await db.Documents.Where(d => docIds.Contains(d.Id) && d.Review == ReviewStatus.Pending && d.DeletedAt == null).ToListAsync(ct);
         return list.Where(d => scope.Covers(d.UploadedById)).ToList();
     }
 
-    public async Task<int> ApproveAsync(IReadOnlyList<Guid> docIds, CancellationToken ct = default)
+    public async Task<int> ApproveAsync(IReadOnlyList<Guid> docIds, CancellationToken ct = default, DocVisibility? visibility = null)
     {
         var pending = await PendingInScopeAsync(docIds, ct);
         if (pending.Count == 0) return 0;
@@ -109,11 +124,13 @@ public class CorpusReviewService(
             d.ReviewNote = null;
             d.ReviewedById = me.UserId;
             d.ReviewedAt = now;
+            if (visibility is not null && d.InDrive) d.Visibility = visibility.Value;
         }
+        await DriveVersions.SupersedeAsync(db, pending, now, ct);
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(new AuditEntry("doc.approve", AuditResult.Success,
             UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
-            Detail: new { count = pending.Count, titles = pending.Select(d => d.Title).Take(20).ToArray() }), ct);
+            Detail: new { count = pending.Count, visibility = visibility?.ToString(), titles = pending.Select(d => d.Title).Take(20).ToArray() }), ct);
         // 通过即排队解析，不用再点一次
         await docs.QueueParseAsync(pending.Select(d => d.Id).ToList(), ct);
         return pending.Count;

@@ -50,9 +50,35 @@ public class Document
     public DateTimeOffset? ReviewedAt { get; set; }
     public DateTimeOffset? ParsedAt { get; set; }
     public DocMetadata? Metadata { get; set; }
+
+    // ── 资料夹（员工自己管的文件）──
+    /// <summary>是员工在资料夹里交的（后台上传、导入的不是）。</summary>
+    public bool InDrive { get; set; }
+    /// <summary>在上传人资料夹的哪个文件夹里；null = 最外层。</summary>
+    public Guid? FolderId { get; set; }
+    /// <summary>谁能查到。</summary>
+    public DocVisibility Visibility { get; set; } = DocVisibility.Company;
+    /// <summary>在资料夹里删了（进「最近删除」，同时下架）；30 天后彻底删掉。</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+    /// <summary>这是哪份文件的新版本；新版本审核通过后旧版下架。</summary>
+    public Guid? ReplacesId { get; set; }
+    /// <summary>第几版（资料夹里同一份文件换新版本时加 1）。</summary>
+    public int Version { get; set; } = 1;
+    /// <summary>被新版本替换下来的时间（旧版留着记录，不再显示、不再能查）。</summary>
+    public DateTimeOffset? SupersededAt { get; set; }
 }
 
 /// <summary>文档元数据（表 4-5），与 document 一对一；受控字段须校验取值合法性。</summary>
+/// <summary>资料夹里的文件夹：每个人自己的，可以一层层建。人本身就是最外层（不建记录）。</summary>
+public class DocFolder
+{
+    public Guid Id { get; set; }
+    public Guid OwnerId { get; set; }
+    public Guid? ParentId { get; set; }
+    public required string Name { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
 public class DocMetadata
 {
     public Guid DocumentId { get; set; }

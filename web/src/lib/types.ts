@@ -576,3 +576,21 @@ export interface MemoryState { globalOn: boolean; enabled: boolean; max: number;
 
 /** PPT 模板库里能选的一套（输入框「＋ → PPT 模板」）。 */
 export interface PptTemplateRow { id: string; name: string; tags: string[]; slides: number; types: string[]; previews: number; license: string }
+
+// ── 资料夹 ──────────────────────────────────────────
+/** 谁能在助手里查到：Company 按原来的规则；Department 上传人部门 + 主管；Owner 只有本人和主管。 */
+export type DocVisibility = 'Company' | 'Department' | 'Owner';
+export interface DrivePerson { id: string; name: string; pending: number }
+export interface DriveGroup { deptId: string | null; deptName: string; people: DrivePerson[] }
+export interface DrivePeople {
+  me: DrivePerson; myDept: string | null; autoApprove: boolean; approverName: string | null; canReview: boolean; groups: DriveGroup[];
+}
+export interface DriveFolderRow { id: string; parentId: string | null; name: string; files: number; pending: number }
+export interface DriveFileRow {
+  id: string; folderId: string | null; title: string; fileName: string; fileSize: number; uploadedAt: string;
+  docCategory: string | null; customerName: string | null; review: ReviewStatus; reviewNote: string | null;
+  reviewedAt: string | null; reviewerName: string | null; parseStatus: ParseStatus; parseError: string | null;
+  visibility: DocVisibility; classification: Classification; version: number; olderLive: boolean;
+  deletedAt: string | null; folderPath: string | null;
+}
+export interface DriveListing { ownerId: string; ownerName: string; mine: boolean; folders: DriveFolderRow[]; files: DriveFileRow[] }

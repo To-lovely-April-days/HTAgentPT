@@ -1015,6 +1015,39 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.ToTable("department");
                 });
 
+            modelBuilder.Entity("HT.Agent.Domain.Entities.DocFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_doc_folder");
+
+                    b.HasIndex("OwnerId", "ParentId")
+                        .HasDatabaseName("ix_doc_folder_owner_id_parent_id");
+
+                    b.ToTable("doc_folder");
+                });
+
             modelBuilder.Entity("HT.Agent.Domain.Entities.DocImage", b =>
                 {
                     b.Property<long>("Id")
@@ -1159,6 +1192,35 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("file_size");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("FolderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("folder_id");
+
+                    b.Property<bool>("InDrive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("in_drive");
+
+                    b.Property<Guid?>("ReplacesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_id");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("visibility");
+
                     b.Property<bool>("IsWithdrawn")
                         .HasColumnType("boolean")
                         .HasColumnName("is_withdrawn");
@@ -1223,6 +1285,9 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UploadedById")
                         .HasDatabaseName("ix_document_uploaded_by_id");
+
+                    b.HasIndex("InDrive", "UploadedById", "FolderId")
+                        .HasDatabaseName("ix_document_in_drive_uploaded_by_id_folder_id");
 
                     b.HasIndex("Review", "UploadedAt")
                         .HasDatabaseName("ix_document_review_uploaded_at");

@@ -179,6 +179,18 @@ public enum BackupKind
     RemoteFull
 }
 
+/// <summary>谁能在助手里查到这份资料（检索、下载、读原文都按它过滤）。
+/// 老数据和后台上传的都是 Company；员工在资料夹里交的默认 Owner，部门主管审核时可以放宽。</summary>
+public enum DocVisibility
+{
+    /// <summary>按密级和角色，公司里能查的人都能查（原来的规则）。</summary>
+    Company,
+    /// <summary>上传人所在部门的人，加上他的主管。</summary>
+    Department,
+    /// <summary>只有上传人和他的主管（本部门及上级部门的主管）。</summary>
+    Owner
+}
+
 /// <summary>上传审核（员工上传须管理员审核通过才能解析入库；管理员自己上传直接通过）。
 /// 老数据全部视为已通过。</summary>
 public enum ReviewStatus

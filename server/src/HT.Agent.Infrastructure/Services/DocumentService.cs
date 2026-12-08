@@ -24,7 +24,8 @@ public class DocumentService(
     IAuditWriter audit,
     ICurrentUser me,
     IOptions<NodeOptions> node,
-    IOrgService org) : IDocumentService
+    IOrgService org,
+    IDocAccess access) : IDocumentService
 {
     /// <summary>共享库写保护（FR-2.2：同步为单向覆盖，本地不得直接修改共享库内容）。
     /// 上传、分块编辑/删除/合并/拆分、重解析、提交解析、元数据修改全部经此校验。</summary>
@@ -152,7 +153,7 @@ public class DocumentService(
         var q = db.Documents.AsNoTracking().Include(d => d.Kb).Include(d => d.Metadata).AsQueryable();
         if (kbId is not null) q = q.Where(d => d.KbId == kbId || db.DocumentKbs.Any(x => x.DocumentId == d.Id && x.KbId == kbId));
         if (status is not null) q = q.Where(d => d.ParseStatus == status);
-        if (review is not null) q = q.Where(d => d.Review == review);
+        if (review is not null) q = q.Where(d => d.Review == review && d.DeletedAt == null);   // 资料夹里删了的不用再审
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(d => d.Title.Contains(search) || d.FileName.Contains(search));
         var rows = await q.OrderByDescending(d => d.UploadedAt).Take(500)
             .Select(d => new
@@ -522,7 +523,7 @@ public class DocumentService(
 
         // 下载口与检索 SQL 同一套过滤（FR-4.4：密级、公司归属与数据范围三项同过）：
         // 检索挡住的东西，换个接口不能就拿得到。
-        var deny = DownloadDenyReason(doc);
+        var deny = DownloadDenyReason(doc) ?? await VisibilityDenyAsync(doc, ct);
         if (deny is not null)
         {
             await audit.WriteAsync(new AuditEntry("doc.download", AuditResult.Denied,
@@ -597,12 +598,20 @@ public class DocumentService(
             ?? throw new DomainRuleException("DOC_NOT_FOUND", "文档不存在");
         var deny = DownloadDenyReason(doc);
         if (deny == "not_reviewed" && (await org.ScopeAsync(ct)).Covers(doc.UploadedById)) deny = null; // 审批人要看原文才能审
+        deny ??= await VisibilityDenyAsync(doc, ct);
         if (deny is null) return;
         await audit.WriteAsync(new AuditEntry(action, AuditResult.Denied,
             UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
             TargetType: "document", TargetId: docId.ToString(),
             Detail: new { reason = deny }), ct);
         throw new ForbiddenException("FORBIDDEN_DOCUMENT", "你没有查看该文档的权限。本次请求已被记录。");
+    }
+
+    /// <summary>资料夹里的资料：只有本人和主管（或本部门）能打开；资料管理员管资料要看，放行。</summary>
+    private async Task<string?> VisibilityDenyAsync(Document doc, CancellationToken ct)
+    {
+        if (doc.Visibility == DocVisibility.Company || me.Permissions.Contains(PermissionKeys.CorpusManage)) return null;
+        return (await access.ViewerAsync(ct)).CanSee(doc.Visibility, doc.UploadedById) ? null : "visibility";
     }
 
     /// <summary>下载拒绝原因（进审计详情）；null 为放行。对外消息统一模糊，不泄露文档属性。</summary>

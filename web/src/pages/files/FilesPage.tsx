@@ -1,244 +1,868 @@
-// 文件管理：员工把手里的资料交给知识库。只列当前账号自己上传的文件（服务端按上传人过滤）。
-// 流程：上传 → 管理员审核 → 通过即自动解析 → 同事能问到；驳回会写原因，这里看得到。
-import React, { useMemo, useState } from 'react';
+// 资料夹：员工自己管资料的地方（像网盘）。左边是文件夹树（我的资料夹、能看的同事、待我审核、最近删除），
+// 中间是文件和状态，右边是选中文件的进度和操作；部门主管选中待审核的文件，右边直接审。
+// 拖进来就上传（文件、整个文件夹都行），交部门主管审核，通过后自动解析入库；默认只有本人和主管能在助手里查到。
+// 改了文件当新版本重新审（通过前旧版照常能查）；删了进「最近删除」，库里同时下架，30 天内能找回（找回要重新审）。
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { del, download, get, ApiError } from '../../lib/api';
-import type { MyFileRow, MyFilesContext } from '../../lib/types';
+import { ApiError, del, download, get, patch, post } from '../../lib/api';
+import type { DocRow, DocVisibility, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, VocabRow } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
-import UploadModal from '../admin/UploadModal';
+import { DocPreviewModal } from '../chat/ResultCards';
+import { pickedFromDrop, uploadOne, type Picked } from './driveUpload';
+import '../../styles/drive.css';
 
-type Stage = 'pending' | 'rejected' | 'processing' | 'failed' | 'done';
-
-function stageOf(r: MyFileRow): Stage {
+// ── 小工具 ───────────────────────────────────────────
+type Stage = 'pending' | 'rejected' | 'parsing' | 'failed' | 'done';
+function stageOf(r: { review: string; parseStatus: string }): Stage {
   if (r.review === 'Pending') return 'pending';
   if (r.review === 'Rejected') return 'rejected';
   if (r.parseStatus === 'Parsed') return 'done';
   if (r.parseStatus === 'Failed') return 'failed';
-  return 'processing';
+  return 'parsing';
 }
-
-const STAGE: Record<Stage, { label: string; dot: string; fg: string }> = {
-  pending: { label: '待审核', dot: '#c98a12', fg: '#8a5a00' },
-  rejected: { label: '已驳回', dot: 'var(--brand)', fg: 'var(--brand-fg)' },
-  processing: { label: '解析中', dot: '#2f5ccc', fg: '#2a4a85' },
-  failed: { label: '解析失败', dot: 'var(--brand)', fg: 'var(--brand-fg)' },
-  done: { label: '已入库', dot: '#1c7c54', fg: '#1c6b45' },
+const STAGE: Record<Stage, [string, string]> = {
+  pending: ['待审核', '#D97706'], rejected: ['已驳回', 'var(--brand)'], parsing: ['解析中', '#2563EB'],
+  failed: ['解析没成功', 'var(--brand)'], done: ['已入库', '#15803D'],
 };
-
-const TABS: { key: 'all' | Stage; label: string }[] = [
+const CHIPS: { key: 'all' | Stage; label: string }[] = [
   { key: 'all', label: '全部' }, { key: 'pending', label: '待审核' }, { key: 'rejected', label: '已驳回' },
-  { key: 'processing', label: '解析中' }, { key: 'done', label: '已入库' },
+  { key: 'parsing', label: '解析中' }, { key: 'done', label: '已入库' },
 ];
-
-const EXT_COLOR: Record<string, [string, string]> = {
-  PDF: ['#fde8ea', '#a00d25'], DOCX: ['#e8eef8', '#2a4a85'], DOC: ['#e8eef8', '#2a4a85'],
-  XLSX: ['#e6f2ec', '#1c6b45'], XLS: ['#e6f2ec', '#1c6b45'], PPTX: ['#fbf0d9', '#8a5a00'],
+const VIS: Record<DocVisibility, [string, string]> = {
+  Owner: ['本人和主管', '只有上传的人和他的主管'],
+  Department: ['本部门', '上传人所在部门的人都能查'],
+  Company: ['全公司', '所有员工按密级都能查（客户门户看不到）'],
 };
-
-const FLOW = [
-  { n: 1, t: '上传', d: '填资料类型、客户/项目', cls: 'f1' },
-  { n: 2, t: '部门主管审核', d: '通过或写明原因驳回', cls: 'f2' },
-  { n: 3, t: '自动解析', d: '通过后排队，不用再点', cls: 'f3' },
-  { n: 4, t: '可检索', d: '同事提问能引用到', cls: 'f4' },
-];
-
+const EXT_COLOR: Record<string, [string, string]> = {
+  PDF: ['#FDECEE', '#A00D25'], DOCX: ['#EEF2FA', '#2A4A85'], DOC: ['#EEF2FA', '#2A4A85'],
+  XLSX: ['#E9F4EE', '#1C6B45'], XLS: ['#E9F4EE', '#1C6B45'], CSV: ['#E9F4EE', '#1C6B45'],
+  PPTX: ['#FBF2DF', '#8A5A00'], PPT: ['#FBF2DF', '#8A5A00'],
+};
+const extOf = (name: string) => (name.includes('.') ? (name.split('.').pop() ?? '') : '').toUpperCase().slice(0, 4);
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 function when(iso: string) {
   const t = new Date(iso);
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(new Date()) - day(t)) / 86400000);
   const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-  return diff === 0 ? `今天 ${hm}` : diff === 1 ? `昨天 ${hm}` : `${t.getMonth() + 1}/${t.getDate()} ${hm}`;
+  if (diff === 0) return `今天 ${hm}`;
+  if (diff === 1) return `昨天 ${hm}`;
+  return t.getFullYear() === new Date().getFullYear() ? `${t.getMonth() + 1}-${String(t.getDate()).padStart(2, '0')}` : `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`;
+}
+const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+
+function ExtBadge({ name, size = 30 }: { name: string; size?: number }) {
+  const ext = extOf(name);
+  const [bg, fg] = EXT_COLOR[ext] ?? ['#F4F4F5', '#52525B'];
+  return <span className="dv-ext" style={{ width: size, height: size, background: bg, color: fg, fontSize: size < 34 ? 9 : 11 }}>{ext || '文件'}</span>;
+}
+function StatusPill({ r }: { r: { review: string; parseStatus: string } }) {
+  const [label, dot] = STAGE[stageOf(r)];
+  return <span className="dv-pill"><i style={{ background: dot }} />{label}</span>;
 }
 
-/** 我提过的新增客户申请：待确认的、被驳回的（带原因）摆出来；通过的不用再提醒。 */
-function MyCustomerRequests() {
-  const q = useQuery({ queryKey: ['my-files-context'], queryFn: () => get<MyFilesContext>('/api/my-files/context') });
-  const rows = (q.data?.customerRequests ?? []).filter((r) => r.status !== 'Approved').slice(0, 5);
-  if (rows.length === 0) return null;
+/** 弹窗：标题、内容、按钮。Esc、点外面关。 */
+function Dialog({ title, children, actions, onClose, width = 380 }: {
+  title: string; children: React.ReactNode; actions: React.ReactNode; onClose: () => void; width?: number;
+}) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
   return (
-    <section className="dash-card" style={{ padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <b style={{ fontSize: 13.5, fontWeight: 600 }}>我申请的新客户</b>
-      {rows.map((r) => (
-        <span key={r.id} style={{ fontSize: 13 }}>
-          「{r.name}」{r.status === 'Pending'
-            ? <span style={{ color: '#8a5a00' }}>等{q.data?.approverName ?? '管理员'}确认</span>
-            : <span style={{ color: 'var(--brand-fg)' }}>已驳回：{r.reviewNote}</span>}
-        </span>
-      ))}
-    </section>
+    <div className="modal-mask" onClick={onClose}>
+      <div className="dv-dlg" style={{ width }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <b className="dv-dlg-t">{title}</b>
+        <div className="dv-dlg-b">{children}</div>
+        <div className="dv-dlg-a">{actions}</div>
+      </div>
+    </div>
   );
 }
 
-export default function FilesPage() {
-  const qc = useQueryClient();
-  const [tab, setTab] = useState<'all' | Stage>('all');
-  const [search, setSearch] = useState('');
-  const [uploading, setUploading] = useState<File[] | null>(null);
-  const [drag, setDrag] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const q = useQuery({
-    queryKey: ['my-files'],
-    queryFn: () => get<MyFileRow[]>('/api/my-files'),
-    // 有在审核或解析中的就定时刷新，状态变了不用手动刷
-    refetchInterval: (query) => ((query.state.data ?? []).some((r) => ['pending', 'processing'].includes(stageOf(r))) ? 8000 : false),
-  });
-  const rows = useMemo(() => q.data ?? [], [q.data]);
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { all: rows.length };
-    for (const r of rows) { const s = stageOf(r); const k = s === 'failed' ? 'processing' : s; c[k] = (c[k] ?? 0) + 1; }
-    return c;
-  }, [rows]);
-  const shown = rows.filter((r) => {
-    const s = stageOf(r);
-    if (tab !== 'all' && (s === 'failed' ? 'processing' : s) !== tab) return false;
-    const k = search.trim().toLowerCase();
-    return !k || r.title.toLowerCase().includes(k) || r.fileName.toLowerCase().includes(k);
-  });
-
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['my-files'] });
-  const withdraw = async (r: MyFileRow) => {
-    const verb = r.review === 'Rejected' ? '删除' : '撤回';
-    if (!window.confirm(`${verb}「${r.title}」？原件会一起删除。`)) return;
-    setError(null);
-    try { await del(`/api/my-files/${r.id}`); refresh(); }
-    catch (err) { setError(err instanceof ApiError ? err.message : `${verb}失败`); }
+/** 填一个名字的弹窗（新建文件夹、改名）。 */
+function NameDialog({ title, initial, ok, onOk, onClose }: { title: string; initial: string; ok: string; onOk: (v: string) => Promise<void>; onClose: () => void }) {
+  const [v, setV] = useState(initial);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    const dot = initial.lastIndexOf('.');
+    el.setSelectionRange(0, dot > 0 ? dot : initial.length);   // 改文件名时先选中不带扩展名的部分
+  }, [initial]);
+  const submit = async () => {
+    if (!v.trim()) return;
+    setBusy(true); setErr(null);
+    try { await onOk(v.trim()); onClose(); } catch (e) { setErr(errText(e, '没改成')); } finally { setBusy(false); }
   };
+  return (
+    <Dialog title={title} onClose={onClose} actions={<>
+      <button type="button" className="gbtn dv-b" onClick={onClose}>取消</button>
+      <button type="button" className="pbtn dv-b" disabled={busy || !v.trim()} onClick={() => void submit()}>{ok}</button>
+    </>}>
+      <input ref={ref} className="inp" style={{ width: '100%', height: 36 }} value={v} maxLength={160}
+        onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
+      {err && <div className="dv-err">{err}</div>}
+    </Dialog>
+  );
+}
 
-  const note = (r: MyFileRow): { text: string; warn?: boolean } => {
-    switch (stageOf(r)) {
-      case 'pending': return { text: '等管理员审核，通过后自动解析' };
-      case 'rejected': return { text: r.reviewNote ? `驳回原因：${r.reviewNote}` : '已驳回', warn: true };
-      case 'failed': return { text: r.parseError ? `审核已通过，解析没成功：${r.parseError}。管理员会处理` : '审核已通过，解析没成功，管理员会处理', warn: true };
-      case 'done': return { text: `已入库 · ${r.chunkCount} 个片段 · 同事提问能引用到` };
-      default: return { text: r.parseStatus === 'Waiting' ? '审核已通过 · 解析服务暂时不可用，恢复后自动继续' : '审核已通过 · 正在解析' };
+/** 挑一个文件夹（移动用）：我的资料夹整棵树摊开。 */
+function MoveDialog({ folders, current, exclude, onOk, onClose }: {
+  folders: DriveFolderRow[]; current: string | null; exclude?: string; onOk: (target: string | null) => Promise<void>; onClose: () => void;
+}) {
+  const [pick, setPick] = useState<string | null>(current);
+  const [err, setErr] = useState<string | null>(null);
+  const banned = useMemo(() => {
+    // 不能挪进自己或自己下面
+    const out = new Set<string>();
+    if (!exclude) return out;
+    out.add(exclude);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const f of folders) if (f.parentId && out.has(f.parentId) && !out.has(f.id)) { out.add(f.id); grew = true; }
+    }
+    return out;
+  }, [folders, exclude]);
+  const rows: React.ReactNode[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const f of folders.filter((x) => x.parentId === parent)) {
+      if (banned.has(f.id)) continue;
+      rows.push(
+        <button key={f.id} type="button" className={'dv-mv' + (pick === f.id ? ' on' : '')} style={{ paddingLeft: 10 + depth * 16 }} onClick={() => setPick(f.id)}>
+          <Icon name="folder" size={15} />{f.name}
+        </button>);
+      walk(f.id, depth + 1);
     }
   };
-
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDrag(false);
-    const fs = Array.from(e.dataTransfer.files ?? []);
-    if (fs.length) setUploading(fs);
-  };
-
+  walk(null, 1);
   return (
-    <div className="sc" style={{ flexGrow: 1, minHeight: 0, background: '#FAFAF9' }}
-      onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
-      <div className="dash-in">
-        <div className="dash-head">
-          <div>
-            <h1 className="dash-title">文件管理</h1>
-            <p className="dash-sub">这里是你用自己账号上传过的全部文件，别人上传的看不到。部门主管审核通过后自动解析，之后所有同事都能问到。</p>
-          </div>
-          <button className="pbtn dash-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }} onClick={() => setUploading([])}>
-            <Icon name="upload" size={16} stroke={2} />上传文件
-          </button>
-        </div>
+    <Dialog title="挪到哪个文件夹" width={400} onClose={onClose} actions={<>
+      <button type="button" className="gbtn dv-b" onClick={onClose}>取消</button>
+      <button type="button" className="pbtn dv-b" disabled={pick === current} onClick={() => void onOk(pick).then(onClose, (e) => setErr(errText(e, '没挪成')))}>挪到这里</button>
+    </>}>
+      <div className="dv-mv-list">
+        <button type="button" className={'dv-mv' + (pick === null ? ' on' : '')} onClick={() => setPick(null)}><Icon name="user" size={15} />我的资料夹（最外层）</button>
+        {rows}
+      </div>
+      {err && <div className="dv-err">{err}</div>}
+    </Dialog>
+  );
+}
 
-        <section style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
-          <button type="button" className={'fm-drop' + (drag ? ' on' : '')} onClick={() => setUploading([])}>
-            <span className="fm-drop-i" aria-hidden="true"><Icon name="upload" size={24} /></span>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, textAlign: 'left' }}>
-              <b>把文件拖到这里，或点击选择</b>
-              <span>PDF、Word、Excel、PPT、文本 · 一次最多 20 份 · 默认按「内部」密级</span>
-            </span>
-          </button>
-          <div className="dash-card fm-flow">
-            <span className="dash-muted" style={{ fontSize: 13 }}>一份文件的经历</span>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
-              {FLOW.map((f) => (
-                <div key={f.n} className="fm-step">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className={f.cls}>{f.n}</i><span className="fm-line" /></div>
-                  <b>{f.t}</b><span>{f.d}</span>
-                </div>
-              ))}
+// ── 上传进度 ─────────────────────────────────────────
+interface UpItem { key: string; name: string; pct: number; state: 'wait' | 'up' | 'done' | 'err'; msg?: string }
+
+function UploadToast({ items, approver, auto, onClose }: { items: UpItem[]; approver: string | null; auto: boolean; onClose: () => void }) {
+  const done = items.filter((i) => i.state === 'done').length;
+  const busy = items.some((i) => i.state === 'wait' || i.state === 'up');
+  return (
+    <div className="dv-toast" role="status">
+      <div className="dv-toast-h">
+        <b>{busy ? `正在上传 ${items.length} 个文件` : `传完了 ${done} / ${items.length} 个`}</b>
+        {!busy && <button type="button" className="dv-x" onClick={onClose} aria-label="关掉"><Icon name="x" size={14} /></button>}
+      </div>
+      <div className="dv-toast-list">
+        {items.map((i) => (
+          <div key={i.key} className="dv-up">
+            <ExtBadge name={i.name} size={28} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="dv-up-r">
+                <span className="dv-ell">{i.name}</span>
+                {i.state === 'done' ? <Icon name="check" size={15} stroke={2.6} style={{ color: '#15803D', flexShrink: 0 }} />
+                  : i.state === 'err' ? <span className="dv-up-err">没传上</span>
+                    : <span className="dv-up-p">{i.state === 'wait' ? '排队' : `${i.pct}%`}</span>}
+              </div>
+              {i.state === 'up' && <i className="dv-prog"><i style={{ width: `${i.pct}%` }} /></i>}
+              {i.state === 'err' && <span className="dv-up-msg">{i.msg}</span>}
             </div>
           </div>
-        </section>
+        ))}
+      </div>
+      <div className="dv-toast-f">
+        {auto ? '你是部门主管，传完直接通过、自动解析入库。'
+          : <>传完自动交给 <b>{approver ?? '系统管理员'}</b> 审核；资料类型按文件名先猜好了，选中文件能改。</>}
+      </div>
+    </div>
+  );
+}
 
-        {error && <ErrorBox message={error} />}
-        <MyCustomerRequests />
+// ── 右边：文件详情（自己的能改，别人的只看） ─────────────
+function Step({ label, sub, state }: { label: string; sub: string; state: 'done' | 'now' | 'todo' | 'bad' }) {
+  return (
+    <div className={'dv-step ' + state}>
+      <span className="dv-step-dot">{state === 'done' ? <Icon name="check" size={11} stroke={3} /> : state === 'bad' ? <Icon name="x" size={11} stroke={3} /> : <i />}</span>
+      <div><b>{label}</b><span>{sub}</span></div>
+    </div>
+  );
+}
 
-        <section className="dash-card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div className="fm-bar">
-            <div role="tablist" style={{ display: 'flex', gap: 24 }}>
-              {TABS.map((t) => (
-                <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={'fm-tab' + (tab === t.key ? ' on' : '')} onClick={() => setTab(t.key)}>
-                  {t.label}<span>{counts[t.key] ?? 0}</span>
+function FileDetail({ f, mine, approver, categories, folders, onPreview, onChanged, onClose, onDeleted, onNewVersion }: {
+  f: DriveFileRow; mine: boolean; approver: string | null; categories: string[]; folders: DriveFolderRow[];
+  onPreview: () => void; onChanged: () => void; onClose: () => void; onDeleted: () => void; onNewVersion: (file: File) => void;
+}) {
+  const [dlg, setDlg] = useState<'rename' | 'move' | 'delete' | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [customer, setCustomer] = useState(f.customerName ?? '');
+  useEffect(() => setCustomer(f.customerName ?? ''), [f.id, f.customerName]);
+  const verRef = useRef<HTMLInputElement>(null);
+  const st = stageOf(f);
+  const save = async (body: Record<string, unknown>) => {
+    setErr(null);
+    try { await patch(`/api/drive/files/${f.id}`, body); onChanged(); } catch (e) { setErr(errText(e, '没改成')); throw e; }
+  };
+  const reviewStep = st === 'pending'
+    ? <Step label="部门主管审核" sub={`${approver ?? '系统管理员'} · 已通知，等他看`} state="now" />
+    : st === 'rejected'
+      ? <Step label="部门主管驳回了" sub={f.reviewNote ?? '没写原因'} state="bad" />
+      : <Step label="部门主管审核" sub={f.reviewerName ? `${f.reviewerName} 通过${f.reviewedAt ? ' · ' + when(f.reviewedAt) : ''}` : '已通过'} state="done" />;
+  const parseStep = st === 'done' ? <Step label="解析入库" sub="已入库" state="done" />
+    : st === 'failed' ? <Step label="解析没成功" sub={f.parseError ?? '管理员会处理'} state="bad" />
+      : st === 'parsing' ? <Step label="解析入库" sub={f.parseStatus === 'Waiting' ? '解析服务暂时不可用，恢复后自动继续' : '正在解析'} state="now" />
+        : <Step label="解析入库" sub="通过后自动开始" state="todo" />;
+  return (
+    <aside className="dv-side">
+      <div className="dv-side-h"><span>文件详情</span><button type="button" className="dv-x" onClick={onClose} aria-label="关掉"><Icon name="x" size={15} /></button></div>
+      <button type="button" className="dv-thumb" onClick={onPreview} title="预览"><ExtBadge name={f.fileName} size={52} /></button>
+      <div className="dv-name">
+        <b>{f.fileName}</b>
+        <span>{fmtSize(f.fileSize)} · {when(f.uploadedAt)} 上传{f.version > 1 ? ` · 第 ${f.version} 版` : ''}</span>
+      </div>
+      <div className="dv-steps">
+        <Step label="上传" sub={when(f.uploadedAt)} state="done" />
+        {reviewStep}
+        {parseStep}
+        <Step label="在助手里能查到" sub={VIS[f.visibility][0]} state={st === 'done' ? 'done' : 'todo'} />
+      </div>
+      {f.olderLive && <div className="dv-note">这是新版本，审核通过前旧版照常能查。</div>}
+      <div className="dv-kv">
+        <span>资料类型</span>
+        {mine ? (
+          <select className="inp dv-sel" value={f.docCategory ?? ''} onChange={(e) => void save({ docCategory: e.target.value }).catch(() => undefined)}>
+            {f.docCategory && !categories.includes(f.docCategory) && <option value={f.docCategory}>{f.docCategory}</option>}
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        ) : <b>{f.docCategory ?? '—'}</b>}
+        {mine && <em>系统按文件名猜的，不对可以改</em>}
+      </div>
+      <div className="dv-kv">
+        <span>客户</span>
+        {mine ? (
+          <input className="inp dv-sel" value={customer} maxLength={100} onChange={(e) => setCustomer(e.target.value)}
+            onBlur={() => { if (customer.trim() && customer.trim() !== f.customerName) void save({ customerName: customer.trim() }).catch(() => undefined); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        ) : <b>{f.customerName ?? '—'}</b>}
+      </div>
+      <div className="dv-kv"><span>谁能查到</span><b className="dv-vis"><Icon name="lock" size={13} />{VIS[f.visibility][0]}</b></div>
+      {f.folderPath && <div className="dv-kv"><span>位置</span><b>{f.folderPath}</b></div>}
+      {err && <div className="dv-err">{err}</div>}
+      <div className="dv-acts">
+        <button type="button" className="gbtn dv-b" onClick={onPreview}><Icon name="eye" size={15} />预览</button>
+        <button type="button" className="gbtn dv-b" onClick={() => void download(`/api/files/${f.id}`, f.fileName).catch((e) => setErr(errText(e, '下载失败')))}><Icon name="download" size={15} />下载</button>
+        {mine && <>
+          <button type="button" className="gbtn dv-b" onClick={() => verRef.current?.click()}><Icon name="refresh" size={15} />换新版本</button>
+          <button type="button" className="gbtn dv-b" onClick={() => setDlg('move')}><Icon name="folderInput" size={15} />移动</button>
+          <button type="button" className="gbtn dv-b" onClick={() => setDlg('rename')}><Icon name="edit" size={15} />重命名</button>
+          <button type="button" className="gbtn dv-b dv-danger" onClick={() => setDlg('delete')}><Icon name="trash" size={15} />删除</button>
+        </>}
+      </div>
+      {mine && <span className="dv-foot">删除后库里也会下架；30 天内能在「最近删除」找回。</span>}
+      <input ref={verRef} type="file" hidden onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ''; if (x) onNewVersion(x); }} />
+      {dlg === 'rename' && <NameDialog title="重命名" initial={f.fileName} ok="改名" onOk={(v) => save({ name: v })} onClose={() => setDlg(null)} />}
+      {dlg === 'move' && <MoveDialog folders={folders} current={f.folderId} onClose={() => setDlg(null)}
+        onOk={(t) => save(t === null ? { toRoot: true } : { folderId: t })} />}
+      {dlg === 'delete' && (
+        <Dialog title={`删除「${f.fileName}」？`} onClose={() => setDlg(null)} actions={<>
+          <button type="button" className="gbtn dv-b" onClick={() => setDlg(null)}>取消</button>
+          <button type="button" className="pbtn dv-b dv-red" onClick={() => void del(`/api/drive/files/${f.id}`).then(() => { setDlg(null); onDeleted(); }, (e) => setErr(errText(e, '没删成')))}>
+            <Icon name="trash" size={15} />删除
+          </button>
+        </>}>
+          删除后<b>库里也会下架</b>，你和主管在助手里都查不到了。<br />30 天内能在「最近删除」找回，找回后重新交主管审核。
+        </Dialog>
+      )}
+    </aside>
+  );
+}
+
+// ── 右边：主管审核 ───────────────────────────────────
+interface ReviewItem { id: string; title: string; fileName: string; fileSize: number; uploadedAt: string; docCategory: string | null; customerName: string | null; uploaderName: string | null }
+
+function ReviewPanel({ item, pos, total, categories, onNext, onDone, onPreview, onClose }: {
+  item: ReviewItem; pos: number; total: number; categories: string[];
+  onNext?: () => void; onDone: () => void; onPreview: () => void; onClose: () => void;
+}) {
+  const [cat, setCat] = useState(item.docCategory ?? '');
+  const [customer, setCustomer] = useState(item.customerName ?? '');
+  const [vis, setVis] = useState<DocVisibility>('Owner');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { setCat(item.docCategory ?? ''); setCustomer(item.customerName ?? ''); setVis('Owner'); setReason(''); setErr(null); }, [item.id, item.docCategory, item.customerName]);
+  const who = item.uploaderName ?? '他';
+  const approve = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const changed: Record<string, string> = {};
+      if (cat && cat !== item.docCategory) changed.docCategory = cat;
+      if (customer.trim() && customer.trim() !== item.customerName) changed.customerName = customer.trim();
+      if (Object.keys(changed).length > 0) await patch(`/api/drive/files/${item.id}`, changed);
+      await post('/api/approvals/files/approve', { docIds: [item.id], visibility: vis });
+      onDone();
+    } catch (e) { setErr(errText(e, '没通过成')); } finally { setBusy(false); }
+  };
+  const reject = async () => {
+    if (!reason.trim()) { setErr(`驳回要写原因，${who}能看到`); return; }
+    setBusy(true); setErr(null);
+    try { await post('/api/approvals/files/reject', { docIds: [item.id], reason: reason.trim() }); onDone(); }
+    catch (e) { setErr(errText(e, '没驳回成')); } finally { setBusy(false); }
+  };
+  return (
+    <aside className="dv-side review">
+      <div className="dv-side-h">
+        <b>审核{total > 0 ? ` · ${pos} / ${total}` : ''}</b>
+        <span style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}>
+          {onNext && <button type="button" className="dv-link" onClick={onNext}>下一份 ›</button>}
+          <button type="button" className="dv-x" onClick={onClose} aria-label="关掉"><Icon name="x" size={15} /></button>
+        </span>
+      </div>
+      <button type="button" className="dv-thumb" onClick={onPreview} title="打开看全文"><ExtBadge name={item.fileName} size={52} /></button>
+      <div className="dv-name">
+        <b>{item.fileName}</b>
+        <span>{who} · {when(item.uploadedAt)} · {fmtSize(item.fileSize)} · <button type="button" className="dv-link u" onClick={onPreview}>打开看全文</button></span>
+      </div>
+      <div className="dv-two">
+        <label><span>资料类型</span>
+          <select className="inp dv-sel" value={cat} onChange={(e) => setCat(e.target.value)}>
+            {cat && !categories.includes(cat) && <option value={cat}>{cat}</option>}
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label><span>客户</span><input className="inp dv-sel" value={customer} maxLength={100} onChange={(e) => setCustomer(e.target.value)} /></label>
+      </div>
+      <div className="dv-radios">
+        <span>谁能在助手里查到</span>
+        {(['Owner', 'Department', 'Company'] as DocVisibility[]).map((v) => (
+          <button key={v} type="button" className={'dv-radio' + (vis === v ? ' on' : '')} onClick={() => setVis(v)}>
+            <i /><span><b>{VIS[v][0]}{v === 'Owner' ? '（默认）' : ''}</b><em>{v === 'Owner' ? `只有${who}和你（及上级主管）` : VIS[v][1]}</em></span>
+          </button>
+        ))}
+      </div>
+      <label className="dv-reason"><span>驳回时写原因（会显示给{who}）</span>
+        <textarea className="inp" rows={2} value={reason} maxLength={500} placeholder="比如：客户名写错了，应为……" onChange={(e) => setReason(e.target.value)} />
+      </label>
+      {err && <div className="dv-err">{err}</div>}
+      <div className="dv-review-a">
+        <button type="button" className="gbtn dv-b" disabled={busy} onClick={() => void reject()}><Icon name="x" size={15} />驳回</button>
+        <button type="button" className="pbtn dv-b dv-go" disabled={busy} onClick={() => void approve()}><Icon name="check" size={15} stroke={2.4} />通过并入库</button>
+      </div>
+    </aside>
+  );
+}
+
+// ── 左边：文件夹树 ───────────────────────────────────
+function FolderBranch({ folders, parent, depth, active, open, onToggle, onOpen }: {
+  folders: DriveFolderRow[]; parent: string | null; depth: number; active: string | null;
+  open: Set<string>; onToggle: (id: string) => void; onOpen: (id: string) => void;
+}) {
+  return (
+    <>
+      {folders.filter((f) => f.parentId === parent).map((f) => {
+        const kids = folders.some((x) => x.parentId === f.id);
+        const isOpen = open.has(f.id);
+        return (
+          <React.Fragment key={f.id}>
+            <div className={'dv-tr' + (active === f.id ? ' on' : '')} style={{ paddingLeft: 6 + depth * 16 }}>
+              <button type="button" className="dv-caret" onClick={() => kids && onToggle(f.id)} aria-label={isOpen ? '收起' : '展开'} disabled={!kids}>
+                {kids && <Icon name={isOpen ? 'down' : 'right'} size={13} />}
+              </button>
+              <button type="button" className="dv-tr-b" onClick={() => onOpen(f.id)}>
+                <Icon name={active === f.id ? 'folderOpen' : 'folder'} size={15} /><span className="dv-ell">{f.name}</span>
+                {f.pending > 0 ? <i className="dv-red">{f.pending}</i> : f.files > 0 ? <em>{f.files}</em> : null}
+              </button>
+            </div>
+            {kids && isOpen && <FolderBranch folders={folders} parent={f.id} depth={depth + 1} active={active} open={open} onToggle={onToggle} onOpen={onOpen} />}
+          </React.Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+// ── 页面 ─────────────────────────────────────────────
+type View = { kind: 'drive'; owner: string | null; folder: string | null } | { kind: 'trash' } | { kind: 'queue' };
+
+export default function FilesPage() {
+  const qc = useQueryClient();
+  const people = useQuery({ queryKey: ['drive-people'], queryFn: () => get<DrivePeople>('/api/drive/people') });
+  const meId = people.data?.me.id ?? null;
+  const [view, setView] = useState<View>({ kind: 'drive', owner: null, folder: null });
+  const owner = view.kind === 'drive' ? view.owner ?? meId : meId;
+  const viewingMine = view.kind === 'drive' && owner === meId;
+  const [search, setSearch] = useState('');
+  const [dq, setDq] = useState('');
+  useEffect(() => { const t = setTimeout(() => setDq(search.trim()), 300); return () => clearTimeout(t); }, [search]);
+  const [chip, setChip] = useState<'all' | Stage>('all');
+  const [sel, setSel] = useState<string | null>(null);
+  const [layout, setLayout] = useState<'list' | 'grid'>(() => { try { return localStorage.getItem('drive-layout') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } });
+  useEffect(() => { try { localStorage.setItem('drive-layout', layout); } catch { /* 无痕模式 */ } }, [layout]);
+  const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const [myOpen, setMyOpen] = useState(true);
+  const [dlg, setDlg] = useState<null | { kind: 'newFolder' } | { kind: 'renameFolder' | 'moveFolder' | 'deleteFolder'; f: DriveFolderRow }>(null);
+  const [conflict, setConflict] = useState<null | { name: string; existing: DriveFileRow; resolve: (c: 'version' | 'copy' | 'skip') => void }>(null);
+  const [ups, setUps] = useState<UpItem[] | null>(null);
+  const [preview, setPreview] = useState<{ id: string; name: string } | null>(null);
+  const [drag, setDrag] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const folderId = view.kind === 'drive' ? view.folder : null;
+  const items = useQuery({
+    queryKey: ['drive-items', owner, folderId, dq],
+    enabled: view.kind === 'drive' && !!owner,
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      if (folderId) qs.set('folderId', folderId);
+      if (dq) qs.set('q', dq);
+      return get<DriveListing>(`/api/drive/${owner}/items?${qs}`);
+    },
+    refetchInterval: (q) => ((q.state.data?.files ?? []).some((f) => ['pending', 'parsing'].includes(stageOf(f))) ? 8000 : false),
+  });
+  const myFolders = useQuery({ queryKey: ['drive-folders', meId], enabled: !!meId, queryFn: () => get<DriveFolderRow[]>(`/api/drive/${meId}/folders`) });
+  const otherFolders = useQuery({ queryKey: ['drive-folders', owner], enabled: !!owner && owner !== meId, queryFn: () => get<DriveFolderRow[]>(`/api/drive/${owner}/folders`) });
+  const trash = useQuery({ queryKey: ['drive-trash'], enabled: view.kind === 'trash', queryFn: () => get<DriveFileRow[]>('/api/drive/trash') });
+  const canReview = !!people.data?.canReview;
+  const queue = useQuery({ queryKey: ['approvals-files'], enabled: canReview, queryFn: () => get<DocRow[]>('/api/approvals/files'), refetchInterval: 30_000 });
+  const cats = useQuery({ queryKey: ['vocab', 'doc_category'], queryFn: () => get<VocabRow[]>('/api/vocab/doc_category'), staleTime: 60_000 });
+  const categories = useMemo(() => (cats.data ?? []).filter((v) => v.isActive).map((v) => v.value), [cats.data]);
+
+  const refresh = () => {
+    for (const k of ['drive-items', 'drive-folders', 'drive-people', 'drive-trash', 'approvals-files', 'approvals-summary']) void qc.invalidateQueries({ queryKey: [k] });
+  };
+
+  const listing = items.data;
+  const folders = viewingMine ? myFolders.data ?? [] : otherFolders.data ?? [];
+  const files = useMemo(() => listing?.files ?? [], [listing]);
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: files.length };
+    for (const f of files) { const s = stageOf(f); const k = s === 'failed' ? 'parsing' : s; c[k] = (c[k] ?? 0) + 1; }
+    return c;
+  }, [files]);
+  const shownFiles = files.filter((f) => { const s = stageOf(f); return chip === 'all' || (s === 'failed' ? 'parsing' : s) === chip; });
+  const selFile = files.find((f) => f.id === sel) ?? null;
+  const queueRows = queue.data ?? [];
+  const queueIdx = queueRows.findIndex((r) => r.id === sel);
+
+  // 当前文件夹的上级都展开
+  useEffect(() => {
+    if (!folderId) return;
+    const byId = new Map(folders.map((f) => [f.id, f]));
+    setOpenFolders((s) => {
+      const n = new Set(s);
+      for (let p = byId.get(folderId)?.parentId ?? null; p; p = byId.get(p)?.parentId ?? null) n.add(p);
+      return n;
+    });
+  }, [folderId, folders]);
+
+  const go = (v: View) => { setView(v); setSel(null); setChip('all'); setSearch(''); setDq(''); };
+  const crumbs = useMemo(() => {
+    const byId = new Map(folders.map((f) => [f.id, f]));
+    const out: { id: string | null; name: string }[] = [];
+    for (let p = folderId; p; p = byId.get(p)?.parentId ?? null) { const f = byId.get(p); if (!f) break; out.unshift({ id: f.id, name: f.name }); }
+    return [{ id: null, name: viewingMine ? '我的资料夹' : listing?.ownerName ?? '' }, ...out];
+  }, [folders, folderId, viewingMine, listing?.ownerName]);
+
+  // ── 上传 ──
+  const ask = (name: string, existing: DriveFileRow) => new Promise<'version' | 'copy' | 'skip'>((resolve) => setConflict({ name, existing, resolve }));
+  const startUpload = async (picked: Picked[], replaceId?: string) => {
+    if (picked.length === 0 || !meId) return;
+    setError(null);
+    const base = viewingMine ? folderId : null;
+    const list: UpItem[] = picked.map((p, i) => ({ key: `${Date.now()}-${i}`, name: [...p.dirs, p.file.name].join(' / '), pct: 0, state: 'wait' }));
+    setUps(list);
+    const set = (i: number, p: Partial<UpItem>) => setUps((u) => (u ? u.map((x, j) => (j === i ? { ...x, ...p } : x)) : u));
+    // 拖进来的文件夹：在当前位置建同名文件夹（已有就用已有的）
+    const known = [...(myFolders.data ?? [])];
+    const dirIds = new Map<string, string | null>([['', base]]);
+    const folderFor = async (dirs: string[]): Promise<string | null> => {
+      let parent = base;
+      for (let d = 1; d <= dirs.length; d++) {
+        const key = dirs.slice(0, d).join('/');
+        if (dirIds.has(key)) { parent = dirIds.get(key) ?? null; continue; }
+        const name = dirs[d - 1];
+        const hit = known.find((f) => f.parentId === parent && f.name.toLowerCase() === name.toLowerCase());
+        const id = hit ? hit.id : (await post<DriveFolderRow>('/api/drive/folders', { name, parentId: parent })).id;
+        if (!hit) known.push({ id, parentId: parent, name, files: 0, pending: 0 });
+        dirIds.set(key, id);
+        parent = id;
+      }
+      return parent;
+    };
+    for (let i = 0; i < picked.length; i++) {
+      const p = picked[i];
+      try {
+        const target = p.dirs.length > 0 ? await folderFor(p.dirs) : base;
+        let opts: { folderId: string | null; replaceId?: string; asCopy?: boolean } = { folderId: target, replaceId };
+        // 直接拖进当前文件夹的、和已有文件同名：问一句当新版本还是另存一份；文件夹里带进来的重名就另存一份
+        const same = !replaceId && target === base ? files.find((f) => f.fileName.toLowerCase() === p.file.name.toLowerCase()) : undefined;
+        if (same) {
+          const c = await ask(p.file.name, same);
+          if (c === 'skip') { set(i, { state: 'err', msg: '跳过了' }); continue; }
+          opts = c === 'version' ? { folderId: target, replaceId: same.id } : { folderId: target, asCopy: true };
+        } else if (!replaceId && p.dirs.length > 0) opts = { ...opts, asCopy: true };
+        set(i, { state: 'up' });
+        await uploadOne(p.file, opts, (pct) => set(i, { pct }));
+        set(i, { state: 'done', pct: 100 });
+      } catch (e) {
+        set(i, { state: 'err', msg: errText(e, '没传上去') });
+      }
+      if (i % 5 === 4) refresh();
+    }
+    refresh();
+  };
+  const onDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setDrag(false);
+    if (!viewingMine) return;
+    try { await startUpload(await pickedFromDrop(e.dataTransfer)); } catch { setError('读不了拖进来的文件，换成点「上传」选文件试试'); }
+  };
+
+  // ── 渲染：左边 ──
+  const p = people.data;
+  const queueCount = queueRows.length;
+  const byPerson = new Map<string, number>();
+  for (const r of queueRows) byPerson.set(r.uploaderName ?? '', (byPerson.get(r.uploaderName ?? '') ?? 0) + 1);
+  const tree = (
+    <nav className="dv-tree sc" aria-label="文件夹">
+      <div className="dv-tl">我的资料夹</div>
+      <div className={'dv-tr' + (viewingMine && !folderId ? ' on' : '')}>
+        <button type="button" className="dv-caret" onClick={() => setMyOpen(!myOpen)} aria-label={myOpen ? '收起' : '展开'}><Icon name={myOpen ? 'down' : 'right'} size={13} /></button>
+        <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'drive', owner: null, folder: null })}>
+          <Icon name="user" size={15} /><span className="dv-ell">{p?.me.name ?? '我'}</span>{p?.myDept && <small>{p.myDept}</small>}
+          {(p?.me.pending ?? 0) > 0 && <em>{p?.me.pending} 待审</em>}
+        </button>
+      </div>
+      {myOpen && <FolderBranch folders={myFolders.data ?? []} parent={null} depth={1} active={viewingMine ? folderId : null} open={openFolders}
+        onToggle={(id) => setOpenFolders((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
+        onOpen={(id) => go({ kind: 'drive', owner: null, folder: id })} />}
+      {canReview && (
+        <>
+          <div className="dv-tl">审核</div>
+          <div className={'dv-tr' + (view.kind === 'queue' ? ' on' : '')}>
+            <span className="dv-caret" />
+            <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'queue' })}>
+              <Icon name="shield" size={15} /><span className="dv-ell">待我审核</span>{queueCount > 0 ? <i className="dv-red">{queueCount}</i> : <em>0</em>}
+            </button>
+          </div>
+        </>
+      )}
+      {(p?.groups.length ?? 0) > 0 && <div className="dv-tl">同事的资料夹</div>}
+      {p?.groups.map((g) => {
+        const gk = g.deptId ?? 'none';
+        const gOpen = openGroups.has(gk) || g.people.some((x) => x.id === owner);
+        const gPending = g.people.reduce((n, x) => n + x.pending, 0);
+        return (
+          <React.Fragment key={gk}>
+            <div className="dv-tr">
+              <button type="button" className="dv-caret" onClick={() => setOpenGroups((s) => { const n = new Set(s); if (n.has(gk)) n.delete(gk); else n.add(gk); return n; })}>
+                <Icon name={gOpen ? 'down' : 'right'} size={13} />
+              </button>
+              <button type="button" className="dv-tr-b" onClick={() => setOpenGroups((s) => new Set(s).add(gk))}>
+                <Icon name="building" size={15} /><span className="dv-ell">{g.deptName}</span>
+                {gPending > 0 && !gOpen ? <i className="dv-red">{gPending}</i> : <em>{g.people.length} 人</em>}
+              </button>
+            </div>
+            {gOpen && g.people.map((x) => {
+              const on = view.kind === 'drive' && owner === x.id;
+              return (
+                <React.Fragment key={x.id}>
+                  <div className={'dv-tr' + (on && !folderId ? ' on' : '')} style={{ paddingLeft: 22 }}>
+                    <span className="dv-caret" />
+                    <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'drive', owner: x.id, folder: null })}>
+                      <Icon name="user" size={15} /><span className="dv-ell">{x.name}</span>{x.pending > 0 && <i className="dv-red">{x.pending}</i>}
+                    </button>
+                  </div>
+                  {on && <FolderBranch folders={otherFolders.data ?? []} parent={null} depth={2} active={folderId} open={openFolders}
+                    onToggle={(id) => setOpenFolders((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
+                    onOpen={(id) => go({ kind: 'drive', owner: x.id, folder: id })} />}
+                </React.Fragment>
+              );
+            })}
+          </React.Fragment>
+        );
+      })}
+      <div className="dv-sep" />
+      <div className={'dv-tr' + (view.kind === 'trash' ? ' on' : '')}>
+        <span className="dv-caret" />
+        <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'trash' })}><Icon name="trash" size={15} /><span className="dv-ell">最近删除</span></button>
+      </div>
+      <div className="dv-hint">
+        <b><Icon name="lock" size={13} />谁能查到</b>
+        {p?.autoApprove
+          ? '你是部门主管，自己交的直接通过、自动入库；默认只有你和你的上级主管能在助手里查到。'
+          : <>放进来的资料由<b>{p?.approverName ?? '系统管理员'}</b>{p?.approverName ? '（部门主管）' : ''}审核，通过后只有你和主管能在助手里查到。</>}
+      </div>
+    </nav>
+  );
+
+  // ── 渲染：中间 ──
+  const head = (
+    <div className="dv-head">
+      <div className="dv-head-t">
+        <h1>资料夹</h1>
+        <span>{viewingMine || view.kind !== 'drive' ? '自己的资料放这里：拖进来就上传，部门主管审核通过后入库' : `${listing?.ownerName ?? ''} 的资料夹 · 只能看，不能改`}</span>
+      </div>
+      <div className="dv-head-a">
+        {view.kind === 'drive' && (
+          <label className="dv-search"><Icon name="search" size={15} />
+            <input placeholder={viewingMine ? '在资料夹里找文件' : '在他的资料夹里找'} value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+        )}
+        {view.kind === 'drive' && (
+          <span className="dv-toggle">
+            <button type="button" className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} aria-label="列表"><Icon name="list" size={15} /></button>
+            <button type="button" className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} aria-label="大图标"><Icon name="grid" size={15} /></button>
+          </span>
+        )}
+        {viewingMine && <button type="button" className="gbtn dv-b" onClick={() => setDlg({ kind: 'newFolder' })}><Icon name="folderPlus" size={15} />新建文件夹</button>}
+        <button type="button" className="pbtn dv-b" onClick={() => { if (!viewingMine) go({ kind: 'drive', owner: null, folder: null }); fileRef.current?.click(); }}>
+          <Icon name="upload" size={15} />{viewingMine ? '上传' : '上传到我的'}
+        </button>
+      </div>
+    </div>
+  );
+
+  const banner = canReview && queueCount > 0 && view.kind !== 'queue' && (
+    <div className="dv-banner">
+      <span className="dv-banner-i"><Icon name="shield" size={16} /></span>
+      <div>
+        <b>有 {queueCount} 份资料等你审核</b>
+        <span>{[...byPerson.entries()].slice(0, 4).map(([n, c]) => `${n || '同事'} ${c} 份`).join(' · ')}</span>
+      </div>
+      <button type="button" className="pbtn dv-b dv-red" onClick={() => { go({ kind: 'queue' }); setSel(queueRows[0]?.id ?? null); }}>一份份审<Icon name="right" size={14} /></button>
+    </div>
+  );
+
+  const folderRows = view.kind === 'drive' ? listing?.folders ?? [] : [];
+  const row = (f: DriveFileRow, note?: React.ReactNode) => {
+    const st = stageOf(f);
+    const sub = note ?? (st === 'rejected' ? <span className="dv-bad">驳回：{f.reviewNote}</span>
+      : st === 'pending' ? (viewingMine ? `等${p?.approverName ?? '管理员'}审核` : `${listing?.ownerName ?? ''} 交的`)
+        : st === 'failed' ? <span className="dv-bad">解析没成功，管理员会处理</span>
+          : st === 'parsing' ? '审核通过，正在解析' : f.folderPath ?? '');
+    return (
+      <div key={f.id} className={'dv-row' + (sel === f.id ? ' on' : '')} onClick={() => setSel(f.id)} onDoubleClick={() => setPreview({ id: f.id, name: f.fileName })}>
+        <div className="dv-c-name">
+          <ExtBadge name={f.fileName} />
+          <div className="dv-c-t">
+            <span className="dv-c-n"><span className="dv-ell">{f.fileName}</span>
+              {f.version > 1 && <span className="dv-tag">第 {f.version} 版</span>}
+              {f.classification === 'Confidential' && <Icon name="lock" size={12} style={{ color: 'var(--ink-3)', flexShrink: 0 }} />}
+            </span>
+            {sub && <span className="dv-sub dv-ell">{sub}</span>}
+          </div>
+        </div>
+        <span><StatusPill r={f} /></span>
+        <span className="dv-m">{f.docCategory ?? '—'}</span>
+        <span className="dv-m">{when(f.uploadedAt)}</span>
+        <span className="dv-m">{fmtSize(f.fileSize)}</span>
+      </div>
+    );
+  };
+  const folderRow = (f: DriveFolderRow) => (
+    <div key={f.id} className="dv-row" onClick={() => go({ kind: 'drive', owner: view.kind === 'drive' ? view.owner : null, folder: f.id })}>
+      <div className="dv-c-name">
+        <span className="dv-fold"><Icon name="folder" size={16} /></span>
+        <div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{f.name}</span></span><span className="dv-sub">{f.files} 个文件{f.pending > 0 ? ` · ${f.pending} 份待审核` : ''}</span></div>
+      </div>
+      <span /><span /><span />
+      <span className="dv-fold-a" onClick={(e) => e.stopPropagation()}>
+        {viewingMine && <>
+          <button type="button" title="重命名" onClick={() => setDlg({ kind: 'renameFolder', f })}><Icon name="edit" size={14} /></button>
+          <button type="button" title="移动" onClick={() => setDlg({ kind: 'moveFolder', f })}><Icon name="folderInput" size={14} /></button>
+          <button type="button" title="删除" onClick={() => setDlg({ kind: 'deleteFolder', f })}><Icon name="trash" size={14} /></button>
+        </>}
+      </span>
+    </div>
+  );
+
+  let middle: React.ReactNode;
+  if (view.kind === 'trash') {
+    const rows = trash.data ?? [];
+    middle = (
+      <div className="dv-mid">
+        <div className="dv-bar"><b className="dv-crumb-last">最近删除</b><span className="dv-muted">删除 30 天后自动彻底删掉；找回的文件要重新交主管审核</span></div>
+        {trash.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : rows.length === 0 ? <div className="dv-empty">没有删掉的文件。</div> : (
+          <div className="dv-list sc">
+            {rows.map((f) => (
+              <div key={f.id} className="dv-row trash">
+                <div className="dv-c-name"><ExtBadge name={f.fileName} /><div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{f.fileName}</span></span>
+                  <span className="dv-sub">{f.deletedAt ? `${when(f.deletedAt)} 删的` : ''}</span></div></div>
+                <span className="dv-m">{f.docCategory ?? '—'}</span>
+                <span className="dv-m">{fmtSize(f.fileSize)}</span>
+                <span className="dv-trash-a">
+                  <button type="button" className="gbtn dv-b sm" onClick={() => void post(`/api/drive/trash/${f.id}/restore`).then(refresh, (e) => setError(errText(e, '没找回来')))}><Icon name="undo" size={14} />找回</button>
+                  <button type="button" className="gbtn dv-b sm dv-danger" onClick={() => {
+                    if (window.confirm(`彻底删除「${f.fileName}」？删了就找不回来了。`)) void del(`/api/drive/trash/${f.id}`).then(refresh, (e) => setError(errText(e, '没删成')));
+                  }}>彻底删除</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  } else if (view.kind === 'queue') {
+    middle = (
+      <div className="dv-mid">
+        <div className="dv-bar"><b className="dv-crumb-last">待我审核</b><span className="dv-muted">本部门（含下级部门）同事交上来的资料；选中一份，右边审</span></div>
+        {queue.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : queueRows.length === 0 ? <div className="dv-empty">都审完了。</div> : (
+          <div className="dv-list sc">
+            {queueRows.map((r) => (
+              <div key={r.id} className={'dv-row' + (sel === r.id ? ' on' : '')} onClick={() => setSel(r.id)} onDoubleClick={() => setPreview({ id: r.id, name: r.fileName })}>
+                <div className="dv-c-name"><ExtBadge name={r.fileName} /><div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{r.fileName}</span></span>
+                  <span className="dv-sub dv-ell">{r.uploaderName ?? '同事'} 交的{r.reviewHint ? ` · ${r.reviewHint}` : ''}</span></div></div>
+                <span><StatusPill r={r} /></span>
+                <span className="dv-m">{r.docCategory ?? '—'}</span>
+                <span className="dv-m">{when(r.uploadedAt)}</span>
+                <span className="dv-m">{fmtSize(r.fileSize)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  } else {
+    const empty = folderRows.length === 0 && shownFiles.length === 0;
+    middle = (
+      <div className={'dv-mid' + (drag ? ' drag' : '')}
+        onDragOver={(e) => { if (viewingMine) { e.preventDefault(); setDrag(true); } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}
+        onDrop={(e) => void onDrop(e)}>
+        {banner}
+        <div className="dv-bar">
+          {dq ? <b className="dv-crumb-last">找「{dq}」</b> : (
+            <span className="dv-crumbs">
+              {crumbs.map((c, i) => (
+                <React.Fragment key={c.id ?? 'root'}>
+                  {i > 0 && <Icon name="right" size={13} style={{ color: 'var(--ink-3)' }} />}
+                  {i === crumbs.length - 1 ? <b className="dv-crumb-last">{c.name}</b>
+                    : <button type="button" onClick={() => go({ kind: 'drive', owner: view.owner, folder: c.id })}>{c.name}</button>}
+                </React.Fragment>
+              ))}
+            </span>
+          )}
+          <span className="dv-chips">
+            {CHIPS.map((c) => (counts[c.key] ?? 0) > 0 || c.key === 'all' ? (
+              <button key={c.key} type="button" className={chip === c.key ? 'on' : ''} onClick={() => setChip(c.key)}>{c.label}<b>{counts[c.key] ?? 0}</b></button>
+            ) : null)}
+          </span>
+        </div>
+        {items.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : items.isError ? <div className="dv-pad"><ErrorBox message={(items.error as Error).message} /></div>
+          : empty ? (
+            <div className="dv-empty">{dq ? '没找到。' : viewingMine ? '这里还是空的。手册、方案、图纸、技术协议都可以拖进来。' : '这里还是空的。'}</div>
+          ) : layout === 'list' ? (
+            <div className="dv-list sc">
+              <div className="dv-row dv-hd"><span>名称</span><span>状态</span><span>资料类型</span><span>更新</span><span>大小</span></div>
+              {chip === 'all' && folderRows.map(folderRow)}
+              {shownFiles.map((f) => row(f))}
+            </div>
+          ) : (
+            <div className="dv-grid sc">
+              {chip === 'all' && folderRows.map((f) => (
+                <button key={f.id} type="button" className="dv-card" onClick={() => go({ kind: 'drive', owner: view.owner, folder: f.id })}>
+                  <span className="dv-fold big"><Icon name="folder" size={26} /></span><b className="dv-ell">{f.name}</b><span className="dv-sub">{f.files} 个文件</span>
+                </button>
+              ))}
+              {shownFiles.map((f) => (
+                <button key={f.id} type="button" className={'dv-card' + (sel === f.id ? ' on' : '')} onClick={() => setSel(f.id)} onDoubleClick={() => setPreview({ id: f.id, name: f.fileName })}>
+                  <ExtBadge name={f.fileName} size={48} /><b className="dv-ell2">{f.fileName}</b><StatusPill r={f} />
                 </button>
               ))}
             </div>
-            <div style={{ flexGrow: 1 }} />
-            <input className="inp" style={{ width: 220, height: 34 }} placeholder="搜索文件名" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
-          {q.isLoading && <div style={{ padding: 24 }}><Spinner text="载入…" /></div>}
-          {q.isError && <div style={{ padding: 24 }}><ErrorBox message={(q.error as Error).message} /></div>}
-          {!q.isLoading && !q.isError && (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="us-tbl fm-tbl">
-                <thead>
-                  <tr><th>文件</th><th>资料类型</th><th>客户 / 项目</th><th>上传时间</th><th style={{ width: '32%' }}>状态</th><th style={{ textAlign: 'right' }}>操作</th></tr>
-                </thead>
-                <tbody>
-                  {shown.map((r) => {
-                    const s = STAGE[stageOf(r)];
-                    const n = note(r);
-                    const ext = (r.fileName.split('.').pop() ?? '').toUpperCase().slice(0, 4);
-                    const [bg, fg] = EXT_COLOR[ext] ?? ['#f1f1ef', '#4a4a4a'];
-                    return (
-                      <tr key={r.id}>
-                        <td>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span className="fm-ext" style={{ background: bg, color: fg }} aria-hidden="true">{ext}</span>
-                            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                              <b style={{ fontWeight: 600, whiteSpace: 'normal' }}>{r.title}</b>
-                              <span className="dash-muted" style={{ fontSize: 12 }}>{fmtSize(r.fileSize)} · {(r.kbNames?.length ? r.kbNames : [r.kbName]).join('、')}</span>
-                            </span>
-                          </span>
-                        </td>
-                        <td>{r.docCategory ?? '—'}</td>
-                        <td style={{ color: 'var(--ink-2)' }}>{[r.customerName, r.projectNo].filter(Boolean).join(' · ') || '—'}</td>
-                        <td style={{ color: 'var(--ink-3)' }}>{when(r.uploadedAt)}</td>
-                        <td style={{ whiteSpace: 'normal' }}>
-                          <span style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 600, color: s.fg }}>
-                              <i style={{ width: 8, height: 8, borderRadius: '50%', background: s.dot }} />{s.label}
-                            </span>
-                            <span style={{ fontSize: 12, lineHeight: 1.5, color: n.warn ? 'var(--brand-fg)' : 'var(--ink-3)' }}>{n.text}</span>
-                          </span>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <span style={{ display: 'inline-flex', gap: 14 }}>
-                            {r.review === 'Rejected' && <button type="button" className="fm-act" onClick={() => setUploading([])}>重新上传</button>}
-                            {r.review !== 'Approved' && <button type="button" className="fm-act" onClick={() => void withdraw(r)}>{r.review === 'Rejected' ? '删除' : '撤回'}</button>}
-                            {r.review === 'Approved' && (
-                              <button type="button" className="fm-act" onClick={() => void download(`/api/files/${r.id}`, r.fileName)
-                                .catch((err) => setError(err instanceof ApiError ? err.message : '下载失败'))}>下载</button>
-                            )}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {shown.length === 0 && (
-                    <tr><td colSpan={6} className="dash-empty" style={{ padding: '28px 24px' }}>
-                      {rows.length === 0 ? '还没有上传过文件。手册、方案、图纸、作业指导书都可以交上来。' : '这一栏没有文件。'}
-                    </td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
           )}
-        </section>
+        {viewingMine && (
+          <button type="button" className="dv-drop" onClick={() => fileRef.current?.click()}>
+            <Icon name="cloudUpload" size={18} />把文件或整个文件夹拖到这里上传<span>· PDF、Word、Excel、PPT，可以一次拖很多个</span>
+          </button>
+        )}
       </div>
+    );
+  }
 
-      {uploading && (
-        <UploadModal mode="staff" initialFiles={uploading}
-          onClose={() => setUploading(null)}
-          onUploaded={() => { setUploading(null); setTab('all'); refresh(); void qc.invalidateQueries({ queryKey: ['my-files-context'] }); }} />
+  // ── 渲染：右边 ──
+  let side: React.ReactNode = null;
+  if (view.kind === 'queue' && queueIdx >= 0) {
+    const r = queueRows[queueIdx];
+    side = <ReviewPanel item={r} pos={queueIdx + 1} total={queueRows.length} categories={categories}
+      onNext={queueRows.length > 1 ? () => setSel(queueRows[(queueIdx + 1) % queueRows.length].id) : undefined}
+      onDone={() => { const next = queueRows[queueIdx + 1] ?? queueRows[queueIdx - 1]; setSel(next && next.id !== r.id ? next.id : null); refresh(); }}
+      onPreview={() => setPreview({ id: r.id, name: r.fileName })} onClose={() => setSel(null)} />;
+  } else if (view.kind === 'drive' && selFile) {
+    const reviewable = !viewingMine && canReview && selFile.review === 'Pending';
+    side = reviewable
+      ? <ReviewPanel item={{ ...selFile, uploaderName: listing?.ownerName ?? null }} pos={0} total={0} categories={categories}
+        onDone={() => { setSel(null); refresh(); }} onPreview={() => setPreview({ id: selFile.id, name: selFile.fileName })} onClose={() => setSel(null)} />
+      : <FileDetail f={selFile} mine={viewingMine} approver={p?.approverName ?? null} categories={categories} folders={myFolders.data ?? []}
+        onPreview={() => setPreview({ id: selFile.id, name: selFile.fileName })} onChanged={refresh} onClose={() => setSel(null)}
+        onDeleted={() => { setSel(null); refresh(); }}
+        onNewVersion={(file) => void startUpload([{ file, dirs: [] }], selFile.id)} />;
+  }
+
+  return (
+    <div className="dv">
+      {head}
+      {error && <div style={{ padding: '10px 24px 0' }}><ErrorBox message={error} /></div>}
+      <div className="dv-body">
+        {tree}
+        {middle}
+        {side}
+      </div>
+      <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
+        const list = Array.from(e.target.files ?? []); e.target.value = '';
+        void startUpload(list.map((file) => ({ file, dirs: [] })));
+      }} />
+      {ups && <UploadToast items={ups} approver={p?.approverName ?? null} auto={!!p?.autoApprove} onClose={() => setUps(null)} />}
+      {preview && <DocPreviewModal src={`/api/files/${preview.id}`} fileName={preview.name} onClose={() => setPreview(null)} />}
+      {conflict && (
+        <Dialog title="已经有同名文件" onClose={() => { conflict.resolve('skip'); setConflict(null); }} actions={<>
+          <button type="button" className="gbtn dv-b" onClick={() => { conflict.resolve('skip'); setConflict(null); }}>跳过</button>
+          <button type="button" className="gbtn dv-b" onClick={() => { conflict.resolve('copy'); setConflict(null); }}>另存一份</button>
+          <button type="button" className="pbtn dv-b" onClick={() => { conflict.resolve('version'); setConflict(null); }}>作为新版本</button>
+        </>}>
+          「{conflict.name}」在这个文件夹里已经有了（{STAGE[stageOf(conflict.existing)][0]}）。
+          <ul className="dv-ul">
+            <li><b>作为新版本</b>：重新交主管审；通过前旧版照常能查。</li>
+            <li><b>另存一份</b>：名字后面加 (2)，两份都留着。</li>
+          </ul>
+        </Dialog>
+      )}
+      {dlg?.kind === 'newFolder' && <NameDialog title="新建文件夹" initial="" ok="建好" onClose={() => setDlg(null)}
+        onOk={async (name) => { await post('/api/drive/folders', { name, parentId: viewingMine ? folderId : null }); refresh(); }} />}
+      {dlg?.kind === 'renameFolder' && <NameDialog title="文件夹改名" initial={dlg.f.name} ok="改名" onClose={() => setDlg(null)}
+        onOk={async (name) => { await patch(`/api/drive/folders/${dlg.f.id}`, { name }); refresh(); }} />}
+      {dlg?.kind === 'moveFolder' && <MoveDialog folders={myFolders.data ?? []} current={dlg.f.parentId} exclude={dlg.f.id} onClose={() => setDlg(null)}
+        onOk={async (t) => { await patch(`/api/drive/folders/${dlg.f.id}`, t === null ? { toRoot: true } : { parentId: t }); refresh(); }} />}
+      {dlg?.kind === 'deleteFolder' && (
+        <Dialog title={`删除文件夹「${dlg.f.name}」？`} onClose={() => setDlg(null)} actions={<>
+          <button type="button" className="gbtn dv-b" onClick={() => setDlg(null)}>取消</button>
+          <button type="button" className="pbtn dv-b dv-red" onClick={() => {
+            const f = dlg.f;
+            void del<{ trashed: number }>(`/api/drive/folders/${f.id}`).then(() => {
+              setDlg(null);
+              if (folderId === f.id) go({ kind: 'drive', owner: null, folder: f.parentId });
+              refresh();
+            }, (e) => setError(errText(e, '没删成')));
+          }}><Icon name="trash" size={15} />删除</button>
+        </>}>
+          里面的文件（连同子文件夹里的）都会进「最近删除」，<b>库里同时下架</b>；30 天内能找回。
+        </Dialog>
       )}
     </div>
   );

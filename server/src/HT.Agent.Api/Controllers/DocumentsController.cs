@@ -74,7 +74,7 @@ public class DocumentsController(
     /// <summary>待审核数（后台首页待办、页签角标）。</summary>
     [HttpGet("review/count")]
     public async Task<IActionResult> PendingCount(CancellationToken ct)
-        => Ok(new { pending = await db.Documents.CountAsync(d => d.Review == ReviewStatus.Pending, ct) });
+        => Ok(new { pending = await db.Documents.CountAsync(d => d.Review == ReviewStatus.Pending && d.DeletedAt == null, ct) });
 
     public record ApproveBody(List<Guid> DocIds);
     public record RejectBody(List<Guid> DocIds, string Reason);

@@ -41,7 +41,7 @@ export default function ApprovalsPage() {
         <CorpusReviewTab api={HEAD_REVIEW_API} onChanged={refresh} title="审批 · 待审文件"
           sub={s?.isAdmin
             ? '你是系统管理员，能看到全部待审文件。部门主管只看得到自己部门（含下级部门）的。'
-            : '本部门（含下级部门）同事上传的文件。通过后自动解析入库；驳回要写原因，上传人在「文件管理」里看得到。'} />
+            : '本部门（含下级部门）同事上传的文件。通过后自动解析入库；驳回要写原因，上传人在「资料夹」里看得到。'} />
       )}
       {tab === 'customers' && <CustomerRequests onChanged={refresh} />}
       {tab === 'history' && <History />}

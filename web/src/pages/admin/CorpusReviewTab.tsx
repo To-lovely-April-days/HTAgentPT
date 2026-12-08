@@ -63,7 +63,7 @@ export default function CorpusReviewTab({ onChanged, api = ADMIN_REVIEW_API, tit
     setBusy(true); setError(null); setDone(null);
     try {
       const r = await post<{ rejected: number }>(api.reject, { docIds: ids, reason: fullReason });
-      setDone(`已驳回 ${r.rejected} 份，上传人在「文件管理」里能看到原因`);
+      setDone(`已驳回 ${r.rejected} 份，上传人在「资料夹」里能看到原因`);
       setSelected(new Set()); setRejecting(false); setChips(new Set()); setReason('');
       refresh();
     } catch (err) { setError(err instanceof ApiError ? err.message : '驳回失败'); }
@@ -80,7 +80,7 @@ export default function CorpusReviewTab({ onChanged, api = ADMIN_REVIEW_API, tit
         <div className="dash-head">
           <div>
             <h1 className="dash-title" style={{ fontSize: 24 }}>{title}</h1>
-            <p className="dash-sub">{subtitle ?? '同事上传的文件，通过后自动排队解析；驳回要写原因，上传人在「文件管理」里看得到。'}</p>
+            <p className="dash-sub">{subtitle ?? '同事上传的文件，通过后自动排队解析；驳回要写原因，上传人在「资料夹」里看得到。'}</p>
           </div>
           {extra}
         </div>
@@ -202,7 +202,7 @@ export default function CorpusReviewTab({ onChanged, api = ADMIN_REVIEW_API, tit
                     ))}
                   </div>
                   <textarea className="rv-reason" placeholder="补充说明（可选），比如：含第三方报价，请走合同归档" value={reason} onChange={(e) => setReason(e.target.value)} />
-                  <span className="dash-muted" style={{ fontSize: 12 }}>上传人在「文件管理」里会看到这段原因。</span>
+                  <span className="dash-muted" style={{ fontSize: 12 }}>上传人在「资料夹」里会看到这段原因。</span>
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                     <button type="button" className="gbtn" style={{ height: 36, padding: '0 14px' }} onClick={() => setRejecting(false)}>取消</button>
                     <button type="button" className="pbtn" style={{ height: 36, padding: '0 14px', background: 'var(--brand)', borderColor: 'var(--brand)' }}

@@ -58,6 +58,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
     public DbSet<BackupRun> BackupRuns => Set<BackupRun>();
     public DbSet<KnowledgeBase> KnowledgeBases => Set<KnowledgeBase>();
     public DbSet<Document> Documents => Set<Document>();
+    public DbSet<DocFolder> DocFolders => Set<DocFolder>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<DocumentKb> DocumentKbs => Set<DocumentKb>();
     public DbSet<CustomerRequest> CustomerRequests => Set<CustomerRequest>();
@@ -161,10 +162,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
             e.HasIndex(x => new { x.KbId, x.Classification, x.ParseStatus });
             e.HasIndex(x => new { x.Review, x.UploadedAt });
             e.HasIndex(x => x.UploadedById);
+            e.HasIndex(x => new { x.InDrive, x.UploadedById, x.FolderId });
             e.HasOne(x => x.Metadata).WithOne(m => m.Document!)
                 .HasForeignKey<DocMetadata>(m => m.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        b.Entity<DocFolder>(e => e.HasIndex(x => new { x.OwnerId, x.ParentId }));
         b.Entity<Department>(e =>
         {
             e.HasIndex(x => new { x.CompanyId, x.ParentId });

@@ -11,7 +11,7 @@ import { ErrorBox } from '../../components/Common';
 import { KbMultiSelect } from '../../components/KbMultiSelect';
 import type { KbChoice } from '../../components/KbMultiSelect';
 
-/** staff：员工在「文件管理」里上传——不选知识库和密级（系统定：内部资料库、内部），可一次传多份
+/** staff：员工在「资料夹」里上传——不选知识库和密级（系统定：内部资料库、内部），可一次传多份
  * （共用同一组元数据），也不能顺手登记台账；传完待管理员审核。admin：后台语料管理，原样。 */
 export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'admin', initialFiles }: {
   kbs?: KbRow[];
