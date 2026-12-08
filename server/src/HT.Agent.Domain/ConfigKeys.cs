@@ -165,7 +165,7 @@ public static class ConfigKeys
     public const string DwsimFilesDir = "assistant.dwsim_files_dir";
     /// <summary>每次运行最长秒数。</summary>
     public const string SandboxTimeout = "assistant.sandbox_timeout";
-    /// <summary>只开资料夹（on/off）：员工登录后只有资料夹，对话等功能先不开放（接口也拦）；系统管理员、客户门户不受影响。</summary>
+    /// <summary>只开资料夹（on/off，默认 on）：员工登录后只有资料夹，对话等功能先不开放（接口也拦）；系统管理员、客户门户不受影响。</summary>
     public const string DriveOnly = "app.drive_only";
     /// <summary>允许员工自己注册（on/off）：登录页显示「注册账号」，选职位后交审批。</summary>
     public const string SelfSignup = "auth.self_signup";

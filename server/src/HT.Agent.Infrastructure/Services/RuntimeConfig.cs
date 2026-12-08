@@ -84,7 +84,7 @@ public class RuntimeConfig(IServiceScopeFactory scopeFactory, IMemoryCache cache
         [ConfigKeys.DwsimUrl] = "http://dwsim:5901",
         [ConfigKeys.DwsimFilesDir] = "/dwsim-files",
         [ConfigKeys.SandboxTimeout] = "30",
-        [ConfigKeys.DriveOnly] = "off",
+        [ConfigKeys.DriveOnly] = "on",     // 现阶段默认只开资料夹（系统管理员不受影响）；要开放聊天在系统设置里关掉
         [ConfigKeys.SelfSignup] = "off",
         [ConfigKeys.SandboxAutoFix] = "2",
         [ConfigKeys.SearxUrl] = "http://searxng:8080",
