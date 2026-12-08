@@ -59,6 +59,8 @@ public class AppUser
     /// <summary>不做自助改密（决策 2）：口令只能由管理员重置，重置本身入审计。</summary>
     public DateTimeOffset? PasswordResetAt { get; set; }
     public Guid? PasswordResetBy { get; set; }
+    /// <summary>登录后必须先改口令（批量开的默认口令、管理员重置过的）：改之前除了改口令什么都做不了。</summary>
+    public bool MustChangePassword { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 

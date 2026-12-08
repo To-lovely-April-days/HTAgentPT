@@ -117,6 +117,7 @@ public class UserAdminService(
         user.PasswordResetAt = DateTimeOffset.UtcNow;
         user.PasswordResetBy = me.UserId;
         user.ActiveSessionId = null; // 旧会话作废
+        user.MustChangePassword = true; // 重置的口令管理员知道，本人登录后先改掉
         await db.SaveChangesAsync(ct);
         await Log("user.reset_password", user, null, ct);
     }

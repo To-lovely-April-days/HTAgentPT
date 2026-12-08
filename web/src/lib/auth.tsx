@@ -11,6 +11,8 @@ interface AuthState {
   login: (username: string, password: string) => Promise<LoginResponse>;
   logout: () => Promise<void>;
   has: (perm: string) => boolean;
+  /** 改完口令后换上服务端回的新身份（不再要求先改口令）。 */
+  setProfile: (p: UserProfile) => void;
 }
 
 const Ctx = createContext<AuthState>(null!);
@@ -56,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const has = useCallback((perm: string) => profile?.permissions.includes(perm) ?? false, [profile]);
 
-  const value = useMemo(() => ({ profile, booting, endedReason, login, logout, has }),
+  const value = useMemo(() => ({ profile, booting, endedReason, login, logout, has, setProfile }),
     [profile, booting, endedReason, login, logout, has]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -57,6 +57,13 @@ public class SessionGuardMiddleware(RequestDelegate next)
             return;
         }
 
+        // 必须先改口令：改之前只放行看自己、改口令、退出
+        if (user.MustChangePassword && !MustChangeAllowed(ctx.Request.Path))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await ctx.Response.WriteAsJsonAsync(new { code = "PASSWORD_CHANGE_REQUIRED", message = "请先改掉默认口令" });
+            return;
+        }
         // 只开资料夹：员工只留上传资料和后台管理的权限，对话这些接口一并拦住
         var driveOnly = DriveOnlyMode.Applies(await config.GetStringAsync(ConfigKeys.DriveOnly, "off", ctx.RequestAborted) == "on", user.Role.Code, user.Kind);
         holder.Populate(
@@ -66,6 +73,9 @@ public class SessionGuardMiddleware(RequestDelegate next)
             ctx.Request.Headers["X-Terminal-Id"].FirstOrDefault());
         await next(ctx);
     }
+
+    private static bool MustChangeAllowed(PathString path)
+        => path.StartsWithSegments("/api/auth/me") || path.StartsWithSegments("/api/auth/logout") || path.StartsWithSegments("/api/auth/change-password");
 
     private static async Task Reject(HttpContext ctx, string code, string message)
     {

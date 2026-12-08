@@ -44,3 +44,16 @@ public record ApproverInfo(bool AutoApprove, string? ApproverName);
 public record CustomerRequestRow(Guid Id, string Name, string? Reason, Guid RequestedById, string RequesterName, string? RequesterDept,
     DateTimeOffset RequestedAt, CustomerRequestStatus Status, string? FinalName, string? ReviewNote, DateTimeOffset? ReviewedAt,
     IReadOnlyList<string> Similar);
+
+/// <summary>整批导入组织架构（钉钉导出转成的 org.json）：部门树、主管、每个人的账号（默认口令，登录后必须先改）。
+/// 同名同上级的部门、已有的账号名照旧用，不重复建；dryRun 只算不存，先看一眼再导。</summary>
+public interface IOrgImportService
+{
+    Task<OrgImportReport> ImportAsync(OrgImportData data, string defaultPassword, bool dryRun, CancellationToken ct = default);
+}
+
+public record OrgImportDept(string Key, string Name, string? ParentKey, string? HeadKey);
+public record OrgImportUser(string Key, string Username, string DisplayName, string? DeptKey);
+public record OrgImportData(string? Company, IReadOnlyList<OrgImportDept> Departments, IReadOnlyList<OrgImportUser> Users);
+public record OrgImportReport(bool DryRun, int DeptsCreated, int DeptsExisting, int UsersCreated, IReadOnlyList<string> UsersExisting,
+    int HeadsSet, string RoleName, bool RoleCreated, IReadOnlyList<string> Problems);

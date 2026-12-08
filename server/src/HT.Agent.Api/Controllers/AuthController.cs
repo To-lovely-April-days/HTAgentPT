@@ -44,6 +44,17 @@ public class AuthController(IAuthService auth, ISignupService signups, ICurrentU
         => Ok(await signups.SubmitAsync(new SignupRequest(b.DisplayName, b.Username, b.Password, b.EmployeeNo, b.PositionId,
             HttpContext.Connection.RemoteIpAddress?.ToString()), ct));
 
+    public record ChangePasswordBody(string OldPassword, string NewPassword);
+
+    /// <summary>登录后必须先改口令时用（默认口令、被管理员重置过的）。</summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordBody b, CancellationToken ct)
+    {
+        await auth.ChangePasswordAsync(me.UserId, b.OldPassword, b.NewPassword, ct);
+        return Ok(await auth.ProfileAsync(me.UserId, ct));
+    }
+
     [HttpPost("logout")]
     [Authorize]
     public async Task<IActionResult> Logout(CancellationToken ct)

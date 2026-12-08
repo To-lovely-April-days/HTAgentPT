@@ -10,6 +10,8 @@ public interface IAuthService
 
     /// <summary>当前用户完整档案——与登录返回的 Profile 同构，前端刷新后凭令牌恢复工作台用。</summary>
     Task<UserProfile?> ProfileAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>自己改口令：只在必须先改口令（默认口令、被重置过）时开放；改完就能正常用。</summary>
+    Task ChangePasswordAsync(Guid userId, string oldPassword, string newPassword, CancellationToken ct = default);
 }
 
 public record LoginRequest(string Username, string Password, string TerminalId, string? TerminalName, string? Ip);
@@ -57,7 +59,9 @@ public record UserProfile(
     IReadOnlyList<string> Permissions,
     string? CustomerNo,
     /// <summary>只开资料夹对这个人生效（权限已经收掉了聊天这些，前端只摆资料夹）。</summary>
-    bool DriveOnly = false);
+    bool DriveOnly = false,
+    /// <summary>要先改口令（默认口令、被重置过的）。</summary>
+    bool MustChangePassword = false);
 
 /// <summary>用户管理（FR-7.1/7.5、决策 2）。全部动作入审计。</summary>
 public interface IUserAdminService

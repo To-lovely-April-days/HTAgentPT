@@ -16,6 +16,8 @@ export interface UserProfile {
   customerNo: string | null;
   /** 只开资料夹对这个人生效：只摆资料夹（权限服务端已经收好） */
   driveOnly?: boolean;
+  /** 默认口令、被重置过：先改口令才能用 */
+  mustChangePassword?: boolean;
 }
 
 export interface LoginResponse {

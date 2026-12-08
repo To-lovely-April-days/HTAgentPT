@@ -53,3 +53,19 @@ public static class DriveOnlyMode
 
     public static IReadOnlyList<string> Filter(IEnumerable<string> permissions) => permissions.Where(Kept.Contains).ToList();
 }
+
+/// <summary>自己定的口令够不够：至少 8 位、字母和数字都要有、不能和原口令或账号名一样。</summary>
+public static class PasswordRules
+{
+    public static string? Problem(string? password, string? old, string username)
+    {
+        var p = password ?? "";
+        if (p.Length < 8) return "新口令至少 8 位";
+        if (p.Length > 128) return "新口令太长了";
+        if (!p.Any(char.IsLetter) || !p.Any(char.IsDigit)) return "新口令要有字母也要有数字";
+        if (p == old) return "新口令不能和原来的一样";
+        if (string.Equals(p, username, StringComparison.OrdinalIgnoreCase) || p.Contains(username, StringComparison.OrdinalIgnoreCase))
+            return "新口令里不要带账号名";
+        return null;
+    }
+}

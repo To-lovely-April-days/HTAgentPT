@@ -115,7 +115,26 @@ public class AuthService(
         return new UserProfile(
             user.Id, user.Username, user.DisplayName, role.Code, role.Name,
             user.CompanyId, user.Company?.Name ?? "-",
-            role.Classifications, driveOnly ? DriveOnlyMode.Filter(role.Permissions) : role.Permissions, user.CustomerNo, driveOnly);
+            role.Classifications, driveOnly ? DriveOnlyMode.Filter(role.Permissions) : role.Permissions, user.CustomerNo, driveOnly,
+            user.MustChangePassword);
+    }
+
+    public async Task ChangePasswordAsync(Guid userId, string oldPassword, string newPassword, CancellationToken ct = default)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                   ?? throw new DomainRuleException("USER_NOT_FOUND", "账号不存在");
+        // 决策 2 不做自助改密；只有「必须先改口令」的（默认口令、被管理员重置过）在这里改一次
+        if (!user.MustChangePassword)
+            throw new ForbiddenException("PASSWORD_CHANGE_NOT_ALLOWED", "口令只能由系统管理员重置。");
+        if (!hasher.Verify(oldPassword ?? "", user.PasswordHash))
+            throw new DomainRuleException("PASSWORD_WRONG", "原口令不对");
+        var problem = PasswordRules.Problem(newPassword, oldPassword, user.Username);
+        if (problem is not null) throw new DomainRuleException("PASSWORD_WEAK", problem);
+        user.PasswordHash = hasher.Hash(newPassword);
+        user.MustChangePassword = false;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(new AuditEntry("auth.change_password", AuditResult.Success, UserId: user.Id, Username: user.Username,
+            CompanyId: user.CompanyId), ct);
     }
 
     public async Task LogoutAsync(Guid userId, CancellationToken ct = default)

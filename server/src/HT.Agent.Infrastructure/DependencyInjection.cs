@@ -73,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<IDriveService, DriveService>();
         services.AddScoped<ISignupService, SignupService>();
         services.AddScoped<IPositionService, PositionService>();
+        services.AddScoped<IOrgImportService, OrgImportService>();
         services.AddScoped<IOrgService, OrgService>();
         services.AddScoped<IMemoryService, MemoryService>();
         services.AddScoped<IPriceService, PriceService>();

@@ -175,6 +175,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("memory_off");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean")
+                        .HasColumnName("must_change_password");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text")

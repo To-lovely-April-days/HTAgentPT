@@ -18,6 +18,13 @@ public class DepartmentsController(IOrgService org) : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Tree(CancellationToken ct) => Ok(await org.TreeAsync(ct));
 
+    /// <summary>整批导入组织架构（deploy/org-import/import_org.py 调）：部门树、主管、账号（默认口令，登录后必须先改）。
+    /// dryRun=true 只算不存。</summary>
+    public record ImportBody(OrgImportData Data, string Password);
+    [HttpPost("import")]
+    public async Task<IActionResult> Import([FromBody] ImportBody b, [FromQuery] bool dryRun, [FromServices] IOrgImportService import, CancellationToken ct)
+        => Ok(await import.ImportAsync(b.Data, b.Password, dryRun, ct));
+
     public record CreateBody(string Name, Guid? ParentId);
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateBody b, CancellationToken ct) => Ok(await org.CreateAsync(b.Name, b.ParentId, ct));

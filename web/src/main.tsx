@@ -12,6 +12,7 @@ import { Spinner } from './components/Common'
 import LoginPage from './pages/Login'
 import RegisterPage from './pages/Register'
 import DriveShell from './DriveShell'
+import ChangePasswordPage from './pages/ChangePassword'
 import Shell from './Shell'
 import ChatPage from './pages/chat/ChatPage'
 import QaPage from './pages/qa/QaPage'
@@ -59,6 +60,8 @@ function Guarded({ children, loginPath = '/login' }: { children: React.ReactNode
     )
   }
   if (!profile) return <Navigate to={loginPath} replace />
+  // 默认口令、被重置过：先改口令，改完才进得去
+  if (profile.mustChangePassword) return <ChangePasswordPage drive={loginPath.startsWith('/drive')} />
   return <>{children}</>
 }
 
