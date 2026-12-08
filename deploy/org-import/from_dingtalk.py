@@ -12,7 +12,7 @@
 - 名字里带的手机号、公司前缀去掉（「广州霍桐张三」→ 张三）；括号里的说明留在显示名里（同名的两个人靠它区分）；
 - 名字里带「测试」的当测试账号跳过；
 - 一个人在几个部门：他当主管的那个部门优先，否则取第一个；
-- 每个部门的主管取钉钉里标的第一个主管。
+- 每个部门的主管取钉钉里标的第一个主管；公司本身是最上面一层部门，各分公司挂在它下面。
 """
 import csv
 import json
@@ -87,7 +87,8 @@ def main(src, outdir):
         if not re.fullmatch(r'[一-鿿（）()]{2,12}', x['displayName']):
             x['note'] = (x['note'] + '；' if x['note'] else '') + '名字不是常规中文名，请核对'
 
-    out_depts = [{'key': x['id'], 'name': x['name'], 'parentKey': None if str(x['parent']) == d['meta']['root'] else str(x['parent']),
+    # 公司本身也在部门列表里（最上面那层，没有上级）：照钉钉的样子，各分公司挂在它下面
+    out_depts = [{'key': x['id'], 'name': x['name'], 'parentKey': None if x['parent'] in (None, '') else str(x['parent']),
                   'headKey': by_name.get(x['managers'][0]) if x['managers'] else None} for x in depts]
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, 'org.json'), 'w', encoding='utf-8') as f:
