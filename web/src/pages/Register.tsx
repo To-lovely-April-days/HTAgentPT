@@ -10,7 +10,8 @@ import { AuthFrame, SignupCard, useSignupOptions } from './AuthFrame';
 const lab: React.CSSProperties = { fontSize: 13, color: 'var(--ink-2)', marginBottom: 6, display: 'block' };
 const box: React.CSSProperties = { height: 40, fontSize: 14, borderRadius: 10, width: '100%', boxSizing: 'border-box' };
 
-export default function Register() {
+/** drive：资料夹的独立入口（/drive/register），回登录回到 /drive/login。 */
+export default function Register({ drive = false }: { drive?: boolean }) {
   const nav = useNavigate();
   const prefill = (useLocation().state ?? {}) as { username?: string; displayName?: string };
   const opts = useSignupOptions();
@@ -48,17 +49,18 @@ export default function Register() {
   };
 
   const frame = (children: React.ReactNode) => (
-    <AuthFrame driveOnly={opts.driveOnly} note="提交后等审批，通过就能登录" wide>{children}</AuthFrame>
+    <AuthFrame driveOnly={drive || opts.driveOnly} note="提交后等审批，通过就能登录" wide>{children}</AuthFrame>
   );
 
-  if (done) return frame(<SignupCard s={done} onBack={() => nav('/login')} />);
+  const loginPath = drive ? '/drive/login' : '/login';
+  if (done) return frame(<SignupCard s={done} onBack={() => nav(loginPath)} />);
   if (positions === null) return frame(<Spinner text="载入…" />);
   if (positions.length === 0) {
     return frame(
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <b style={{ fontSize: 16, fontWeight: 600 }}>现在不开放自己注册</b>
         <span style={{ fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.7 }}>请找系统管理员开账号。</span>
-        <Link to="/login" className="gbtn" style={{ height: 38, justifyContent: 'center', borderRadius: 9 }}>回到登录</Link>
+        <Link to={loginPath} className="gbtn" style={{ height: 38, justifyContent: 'center', borderRadius: 9 }}>回到登录</Link>
       </div>,
     );
   }
@@ -67,7 +69,7 @@ export default function Register() {
     <form onSubmit={(e) => void submit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <b style={{ fontSize: 17, fontWeight: 600 }}>注册账号</b>
-        <Link to="/login" style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>已有账号，去登录</Link>
+        <Link to={loginPath} style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>已有账号，去登录</Link>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <label><span style={lab}>姓名</span><input className="inp" style={box} value={name} maxLength={20} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="name" /></label>

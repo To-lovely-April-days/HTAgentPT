@@ -3,7 +3,7 @@ import { createContext, Fragment, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from './lib/api';
 import type { ApprovalSummary } from './lib/types';
-import { ADMIN_PERMS, adminNavFor, canEnterAdmin } from './pages/admin/AdminLayout';
+import { adminNavFor, canEnterAdmin } from './pages/admin/AdminLayout';
 import { useAuth } from './lib/auth';
 import { ClsBadge } from './components/Common';
 import { BrandLockup, LogoMark } from './components/BrandLogo';
@@ -95,31 +95,8 @@ export default function Shell() {
   // 在管理后台里：侧栏直接换成后台的分组菜单
   const inAdmin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
 
-  // 只开资料夹：没有侧栏和聊天，顶上一条（标志、管理后台入口、名字、退出），下面就是资料夹。
-  // 主管在资料夹里审，不另给后台入口；有后台管理权限的（资料管理员等）留「管理后台」。
-  if (profile.driveOnly && !inAdmin) {
-    if (location.pathname !== '/files' && !location.pathname.startsWith('/profile')) return <Navigate to="/files" replace />;
-    return (
-      <div className="dshell">
-        <header className="dshell-top">
-          <NavLink to="/files" className="dshell-brand" aria-label="资料夹"><BrandLockup size={24} sub="资料夹" /></NavLink>
-          <span className="dshell-r">
-            {ADMIN_PERMS.some(has) && <NavLink to="/admin" className="dshell-a"><Icon name="settings" size={15} />管理后台</NavLink>}
-            <NavLink to="/profile" className="dshell-me" title="个人中心">
-              <span className="dshell-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</span>
-              <span className="dshell-me-t"><b>{profile.displayName}</b><small>{profile.roleName}</small></span>
-            </NavLink>
-            <button type="button" className="dshell-a" onClick={() => { void logout().then(() => nav('/login')); }}><Icon name="logout" size={15} />退出</button>
-          </span>
-        </header>
-        <main className="dshell-main">
-          <SideSlotCtx.Provider value={null}>
-            <Outlet />
-          </SideSlotCtx.Provider>
-        </main>
-      </div>
-    );
-  }
+  // 只开资料夹：员工打开主界面也转到资料夹的独立入口（/drive）；后台照常进
+  if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
 
   return (
     <div className="shell">

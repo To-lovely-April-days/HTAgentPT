@@ -8,7 +8,8 @@ import { AuthFrame, SignupCard, useSignupOptions } from './AuthFrame';
 
 /** C1 登录。异常态按原因码给对应的话（prototype-c1c4）：
  * 凭据错 / 账号停用 / 未指派角色 / 终端未绑定；被顶下线的一端回到这里时看到明确原因（决策 4）。 */
-export default function Login() {
+/** drive：资料夹的独立入口（/drive/login），标志下写「资料夹」，登录后进 /drive。 */
+export default function Login({ drive = false }: { drive?: boolean }) {
   const { login, endedReason } = useAuth();
   const nav = useNavigate();
   const [username, setUsername] = useState('');
@@ -20,7 +21,7 @@ export default function Login() {
   const opts = useSignupOptions();
   // 普通函数、不当组件用：当组件的话每次输入都会整个重挂，输入框丢焦点
   const frame = (children: React.ReactNode) => (
-    <AuthFrame driveOnly={opts.driveOnly} note={opts.signup ? '内部系统，没有账号可以自己注册' : '内部系统，账号由管理员开通'}>{children}</AuthFrame>
+    <AuthFrame driveOnly={drive || opts.driveOnly} note={opts.signup ? '内部系统，没有账号可以自己注册' : '内部系统，账号由管理员开通'}>{children}</AuthFrame>
   );
 
   async function submit(e: React.FormEvent) {
@@ -29,7 +30,7 @@ export default function Login() {
     try {
       const resp = await login(username.trim(), password);
       if (resp.supersededOther) setSuperseded(true); // 提示后再进入，让人知道另一处被顶掉了
-      else nav('/', { replace: true });
+      else nav(drive ? '/drive' : '/', { replace: true });
     } catch (err) {
       const st = err instanceof ApiError ? (err.detail as { signup?: SignupState } | undefined)?.signup : undefined;
       if (st && (err as ApiError).code.startsWith('SIGNUP_')) setSignup(st);
@@ -42,7 +43,7 @@ export default function Login() {
     return frame(
       <>
         <SignupCard s={signup} onBack={() => { setSignup(null); setPassword(''); }}
-          onRetry={() => nav('/register', { state: { username: signup.username, displayName: signup.displayName } })} />
+          onRetry={() => nav(drive ? '/drive/register' : '/register', { state: { username: signup.username, displayName: signup.displayName } })} />
       </>
     );
   }
@@ -54,7 +55,7 @@ export default function Login() {
           登录成功。你的账号在另一处的会话已被终止——同一账号同一时刻只允许一处在线。
         </InfoBox>
         <button className="pbtn" style={{ width: '100%', height: 36, marginTop: 14 }}
-          onClick={() => nav('/', { replace: true })}>进入工作台</button>
+          onClick={() => nav(drive ? '/drive' : '/', { replace: true })}>{drive ? '进入资料夹' : '进入工作台'}</button>
       </>
     );
   }
@@ -83,7 +84,7 @@ export default function Login() {
         </button>
         {opts.signup && (
           <div style={{ display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--ink-2)', marginTop: 16 }}>
-            还没有账号？<Link to="/register" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>注册账号</Link>
+            还没有账号？<Link to={drive ? '/drive/register' : '/register'} style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>注册账号</Link>
           </div>
         )}
       </form>

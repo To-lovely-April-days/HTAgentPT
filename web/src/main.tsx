@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from './lib/auth'
 import { Spinner } from './components/Common'
 import LoginPage from './pages/Login'
 import RegisterPage from './pages/Register'
+import DriveShell from './DriveShell'
 import Shell from './Shell'
 import ChatPage from './pages/chat/ChatPage'
 import QaPage from './pages/qa/QaPage'
@@ -48,7 +49,7 @@ const queryClient = new QueryClient({
   },
 })
 
-function Guarded({ children }: { children: React.ReactNode }) {
+function Guarded({ children, loginPath = '/login' }: { children: React.ReactNode; loginPath?: string }) {
   const { profile, booting } = useAuth()
   if (booting) {
     return (
@@ -57,7 +58,7 @@ function Guarded({ children }: { children: React.ReactNode }) {
       </div>
     )
   }
-  if (!profile) return <Navigate to="/login" replace />
+  if (!profile) return <Navigate to={loginPath} replace />
   return <>{children}</>
 }
 
@@ -65,7 +66,7 @@ function Guarded({ children }: { children: React.ReactNode }) {
 function HomeRedirect() {
   const { profile } = useAuth()
   // 只开资料夹：员工一进来就是资料夹
-  if (profile?.driveOnly) return <Navigate to="/files" replace />
+  if (profile?.driveOnly) return <Navigate to="/drive" replace />
   const has = (p: string) => !!profile?.permissions.includes(p)
   // 只管后台、不用问答的人（比如只看统计的管理层）直接进后台
   const chatless = !has('qa.internal') && !has('qa.public') && !has('case.read') && ADMIN_PERMS.some(has)
@@ -78,6 +79,14 @@ function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      {/* 资料夹的独立入口：员工用这个链接，登录、注册、资料夹都在 /drive 下 */}
+      <Route path="/drive/login" element={<LoginPage drive />} />
+      <Route path="/drive/register" element={<RegisterPage drive />} />
+      <Route path="/drive" element={<Guarded loginPath="/drive/login"><DriveShell /></Guarded>}>
+        <Route index element={<FilesPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="*" element={<Navigate to="/drive" replace />} />
+      </Route>
       <Route
         path="/"
         element={
