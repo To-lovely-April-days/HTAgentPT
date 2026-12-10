@@ -10,6 +10,7 @@ import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
 import { FileTile } from '../../components/FileTypeIcon';
 import { DocPreviewModal } from '../chat/ResultCards';
+import { FileView } from '../../components/FileView';
 import { pickedFromDrop, uploadOne, type Picked } from './driveUpload';
 import '../../styles/drive.css';
 
@@ -422,6 +423,74 @@ function ScopeDialog({ title, value, depts, myDeptId, myDeptName, onOk, onClose 
   );
 }
 
+/** 上传前的弹窗（设计稿 DriveUpload2）：每个文件一行（资料类型能先选，不选就让系统按文件名猜）；选传上去后谁能查到；底下写交给谁审。 */
+function UploadDialog({ picked, dest, categories, value, depts, myDeptId, myDeptName, approver, auto, onOk, onClose }: {
+  picked: Picked[]; dest: string; categories: string[]; value: Share; depts: DriveDept[]; myDeptId: string | null; myDeptName: string | null;
+  approver: string | null; auto: boolean; onOk: (share: Share, cats: string[]) => void; onClose: () => void;
+}) {
+  const [cats, setCats] = useState<string[]>(() => picked.map(() => ''));
+  const [v, setV] = useState<DocVisibility>(value.v);
+  const [ids, setIds] = useState<string[]>(value.ids);
+  const [picking, setPicking] = useState(false);
+  const names = ids.map((id) => depts.find((d) => d.id === id)?.name ?? '').filter((n) => n);
+  const opts: [DocVisibility, string, string][] = [
+    ['Owner', '本人和主管', approver ? `只有你和${approver}能查到` : '只有你和你的部门主管'],
+    ['Department', '本部门', `${myDeptName ?? '你所在部门'}（含下级部门）的同事`],
+    ['Departments', '指定部门', '勾几个部门；勾上级就是它下面所有部门'],
+    ['Company', '全公司', '公司所有人都能查到'],
+  ];
+  const ok = () => {
+    if (v === 'Departments' && ids.length === 0) { setPicking(true); return; }
+    onOk({ v, ids: v === 'Departments' ? ids : [], names: v === 'Departments' ? names : [] }, cats);
+  };
+  const n = picked.length;
+  return (
+    <>
+      <Dialog title={`上传 ${n} 个文件`} width={620} onClose={onClose} actions={<>
+        <span className="up-who">
+          {auto
+            ? <>你是部门主管，传完直接入库</>
+            : <><span className="dv-ava">{(approver ?? '管').slice(0, 1)}</span>传完交给<b>{approver ?? '系统管理员'}</b>{approver ? '（部门主管）' : ''}审核</>}
+        </span>
+        <button type="button" className="gbtn dv-b" onClick={onClose}>取消</button>
+        <button type="button" className="pbtn dv-b" onClick={ok}><Icon name="upload" size={15} />上传 {n} 个文件</button>
+      </>}>
+        <div className="up-dest">到「{dest}」</div>
+        <div className="up-files sc">
+          {picked.map((f, i) => (
+            <div key={i} className="up-f">
+              <FileTile name={f.file.name} size={26} />
+              <span className="up-f-t"><b title={[...f.dirs, f.file.name].join(' / ')}>{[...f.dirs, f.file.name].join(' / ')}</b><small className="m">{fmtSize(f.file.size)}</small></span>
+              <select className="inp up-cat" value={cats[i]} aria-label="资料类型" onChange={(e) => setCats((c) => c.map((x, j) => (j === i ? e.target.value : x)))}>
+                <option value="">系统按文件名猜</option>
+                {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          ))}
+        </div>
+        <div className="dv-hintline">资料类型不选就让系统按文件名猜；不对的话，传完在文件详情里也能改。</div>
+        <div className="up-sec">传上去后谁能查到</div>
+        <div className="dv-radios up-radios">
+          {opts.map(([k, t, sub]) => (
+            <button key={k} type="button" className={'dv-radio' + (v === k ? ' on' : '')} onClick={() => { setV(k); if (k === 'Departments' && ids.length === 0) setPicking(true); }}>
+              <i /><span><b className="dv-radio-t"><Icon name={SCOPE_ICON[k]} size={14} />{t}</b><em>{sub}</em></span>
+            </button>
+          ))}
+        </div>
+        {v === 'Departments' && (
+          <div className="dv-chips-row" style={{ marginTop: 10 }}>
+            {names.map((x) => <span key={x} className="dv-chip">{x}</span>)}
+            <button type="button" className="dv-link u" onClick={() => setPicking(true)}>{ids.length > 0 ? '+ 改选部门' : '+ 选部门'}</button>
+          </div>
+        )}
+        <div className="dv-hintline">分享不用审；以后在文件详情里随时能改，改了立刻生效。下次上传默认还是这个范围。</div>
+      </Dialog>
+      {picking && <DeptPicker depts={depts} value={ids} myDeptId={myDeptId} onClose={() => setPicking(false)}
+        onOk={(x) => { setIds(x); setV('Departments'); setPicking(false); }} />}
+    </>
+  );
+}
+
 /** 别人分享给我的一份：谁分享的、什么时候、分享给谁、谁审核通过的；只能看和下载。 */
 function SharedDetail({ f, myDeptName, onPreview, onClose }: { f: SharedFileRow; myDeptName: string | null; onPreview: () => void; onClose: () => void }) {
   const [err, setErr] = useState<string | null>(null);
@@ -631,6 +700,8 @@ export default function FilesPage() {
   const [dlg, setDlg] = useState<null | { kind: 'newFolder' } | { kind: 'renameFolder' | 'moveFolder' | 'deleteFolder'; f: DriveFolderRow }>(null);
   const [conflict, setConflict] = useState<null | { name: string; existing: DriveFileRow; resolve: (c: 'version' | 'copy' | 'skip') => void }>(null);
   const [ups, setUps] = useState<UpItem[] | null>(null);
+  // 选了 / 拖进来的文件：先弹窗选资料类型和谁能查到，确定了才传
+  const [toUpload, setToUpload] = useState<Picked[] | null>(null);
   const [preview, setPreview] = useState<{ id: string; name: string } | null>(null);
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -725,7 +796,8 @@ export default function FilesPage() {
 
   // ── 上传 ──
   const ask = (name: string, existing: DriveFileRow) => new Promise<'version' | 'copy' | 'skip'>((resolve) => setConflict({ name, existing, resolve }));
-  const startUpload = async (picked: Picked[], replaceId?: string) => {
+  /** 传文件。scope 不给就用上次选的范围；cats[i] 是第 i 个文件自己选的资料类型（空就让系统按文件名猜）。 */
+  const startUpload = async (picked: Picked[], replaceId?: string, scope: Share = share, cats: string[] = []) => {
     if (picked.length === 0 || !meId) return;
     setError(null);
     const base = viewingMine ? folderId : null;
@@ -761,9 +833,11 @@ export default function FilesPage() {
           if (c === 'skip') { set(i, { state: 'err', msg: '跳过了' }); continue; }
           opts = c === 'version' ? { folderId: target, replaceId: same.id } : { folderId: target, asCopy: true };
         } else if (!replaceId && p.dirs.length > 0) opts = { ...opts, asCopy: true };
-        const withScope = opts.replaceId ? opts : { ...opts, visibility: share.v, shareDeptIds: share.v === 'Departments' ? share.ids : undefined };
+        const withScope = opts.replaceId ? opts : { ...opts, visibility: scope.v, shareDeptIds: scope.v === 'Departments' ? scope.ids : undefined };
         set(i, { state: 'up' });
-        await uploadOne(p.file, withScope, (pct) => set(i, { pct }));
+        const row = await uploadOne(p.file, withScope, (pct) => set(i, { pct }));
+        // 上传时自己选了资料类型、和系统猜的不一样：传完马上改过来
+        if (cats[i] && row.docCategory !== cats[i]) await patch(`/api/drive/files/${row.id}`, { docCategory: cats[i] });
         set(i, { state: 'done', pct: 100 });
       } catch (e) {
         set(i, { state: 'err', msg: errText(e, '没传上去') });
@@ -776,7 +850,7 @@ export default function FilesPage() {
     e.preventDefault();
     setDrag(false);
     if (!viewingMine) return;
-    try { await startUpload(await pickedFromDrop(e.dataTransfer)); } catch { setError('读不了拖进来的文件，换成点「上传」选文件试试'); }
+    try { const got = await pickedFromDrop(e.dataTransfer); if (got.length > 0) setToUpload(got); } catch { setError('读不了拖进来的文件，换成点「上传」选文件试试'); }
   };
 
   // ── 渲染：左边 ──
@@ -1035,7 +1109,28 @@ export default function FilesPage() {
     middle = (
       <div className="dv-mid">
         <div className="dv-bar"><b className="dv-crumb-last">待我审核</b><span className="dv-muted">本部门（含下级部门）同事交上来的资料；选中一份，右边审</span></div>
-        {queue.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : queueRows.length === 0 ? <div className="dv-empty">都审完了。</div> : (
+        {queue.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : queueRows.length === 0 ? <div className="dv-empty">都审完了。</div> : queueIdx >= 0 ? (
+          // 选中一份：左边一份份、中间直接看原文（设计稿 DriveReview2），右边审
+          <div className="rv-split">
+            <div className="rv-list sc">
+              {queueRows.map((r) => (
+                <button key={r.id} type="button" className={'rv-it' + (sel === r.id ? ' on' : '')} onClick={() => setSel(r.id)}>
+                  <FileTile name={r.fileName} size={22} />
+                  <span className="rv-it-t"><b title={r.fileName}>{r.fileName}</b><small>{r.uploaderName ?? '同事'} · {when(r.uploadedAt)}</small></span>
+                </button>
+              ))}
+            </div>
+            <div className="rv-doc">
+              <div className="rv-doc-h">
+                <FileTile name={queueRows[queueIdx].fileName} size={22} />
+                <b className="dv-ell">{queueRows[queueIdx].fileName}</b>
+                <button type="button" className="gbtn dv-b sm" onClick={() => void download(`/api/files/${queueRows[queueIdx].id}`, queueRows[queueIdx].fileName).catch((e) => setError(errText(e, '下载失败')))}><Icon name="download" size={14} />下载原件</button>
+                <button type="button" className="gbtn dv-b sm" onClick={() => setPreview({ id: queueRows[queueIdx].id, name: queueRows[queueIdx].fileName })}><Icon name="eye" size={14} />打开看全文</button>
+              </div>
+              <div className="rv-doc-b sc"><FileView key={queueRows[queueIdx].id} src={`/api/files/${queueRows[queueIdx].id}`} fileName={queueRows[queueIdx].fileName} /></div>
+            </div>
+          </div>
+        ) : (
           <div className="dv-list sc">
             {queueRows.map((r) => (
               <div key={r.id} className={'dv-row' + (sel === r.id ? ' on' : '')} onClick={() => setSel(r.id)} onDoubleClick={() => setPreview({ id: r.id, name: r.fileName })}>
@@ -1154,9 +1249,16 @@ export default function FilesPage() {
       </div>
       <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
         const list = Array.from(e.target.files ?? []); e.target.value = '';
-        void startUpload(list.map((file) => ({ file, dirs: [] })));
+        if (list.length > 0) setToUpload(list.map((file) => ({ file, dirs: [] })));
       }} />
       {ups && <UploadToast items={ups} approver={p?.approverName ?? null} auto={!!p?.autoApprove} scope={scopeSentence(share.v, share.names, p?.myDept ?? null)} onClose={() => setUps(null)} />}
+      {toUpload && (
+        <UploadDialog picked={toUpload} dest={crumbs.map((c) => c.name).join(' / ')} categories={categories} value={share}
+          depts={depts.data ?? []} myDeptId={p?.myDeptId ?? null} myDeptName={p?.myDept ?? null}
+          approver={p?.approverName ?? null} auto={!!p?.autoApprove}
+          onClose={() => setToUpload(null)}
+          onOk={(sc, cats) => { const list = toUpload; setToUpload(null); saveShare(sc); void startUpload(list, undefined, sc, cats); }} />
+      )}
       {scopeDlg && <ScopeDialog title="传上去后谁能查到" value={share} depts={depts.data ?? []} myDeptId={p?.myDeptId ?? null} myDeptName={p?.myDept ?? null}
         onOk={(s) => saveShare(s)} onClose={() => setScopeDlg(false)} />}
       {preview && <DocPreviewModal src={`/api/files/${preview.id}`} fileName={preview.name} onClose={() => setPreview(null)} />}

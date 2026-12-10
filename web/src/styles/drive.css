@@ -358,3 +358,37 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 @media (max-width: 760px) {
   .dv-tree, .dv-side, .dv-side.review { border: 1px solid var(--line); }
 }
+
+/* 上传弹窗（设计稿 DriveUpload2）：每个文件一行，资料类型能先选；四种范围两列摆；底下写交给谁审 */
+.up-dest { margin-top: -6px; font-size: 12.5px; color: var(--ink-3); }
+.up-files { max-height: 230px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.up-f { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); }
+.up-f:last-child { border-bottom: 0; }
+.up-f-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.up-f-t b { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-f-t small { font-size: 11px; color: var(--ink-3); }
+.up-cat { width: 150px; height: 30px; flex-shrink: 0; font-size: 12.5px; }
+.up-sec { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.up-radios { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dv-radio.on { border-color: var(--accent); background: var(--accent-bg); }
+.dv-radio.on > i { border: 4.5px solid var(--accent); }
+.up-who { margin-right: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+.up-who b { color: var(--ink); font-weight: 600; }
+.up-who .dv-ava { width: 24px; height: 24px; font-size: 11px; }
+@media (max-width: 560px) { .up-radios { grid-template-columns: 1fr; } .up-cat { width: 110px; } }
+
+/* 主管审核（设计稿 DriveReview2）：选中一份后，中间左边一份份、右边直接看原文 */
+.rv-split { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
+.rv-list { width: 240px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--line); padding: 6px; box-sizing: border-box; }
+.rv-it { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; text-align: left; font: inherit; cursor: pointer; }
+.rv-it:hover { background: var(--bg-soft); }
+.rv-it.on { background: var(--accent-bg); }
+.rv-it-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rv-it-t b { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-it-t small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rv-doc-h { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.rv-doc-h b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
+.rv-doc-b { flex: 1; min-height: 0; overflow: auto; background: var(--bg-soft); }
+@media (max-width: 1100px) { .rv-list { width: 190px; } }
+@media (max-width: 760px) { .rv-split { flex-direction: column; } .rv-list { width: auto; max-height: 160px; border-right: 0; border-bottom: 1px solid var(--line); } .rv-doc-b { min-height: 360px; } }
