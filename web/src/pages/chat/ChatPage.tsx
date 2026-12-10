@@ -19,7 +19,7 @@ import { ApiError, download, get, post, put, sse } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { Perm, unwrapLedgerTable } from '../../lib/types';
 import type {
-  CaseDetailData, CaseRow, ChatAttachment, GenChatPayload, GenChatTurnResult, KbRow, LedgerTable, QaSessionRow, VocabRow,
+  CaseDetailData, CaseRow, ChatAttachment, GenChatPayload, GenChatTurnResult, KbRow, LedgerTable, LitTaskRow, QaSessionRow, VocabRow,
   QaTemplateRec, QaTimeline, SessionRowT, SessionView, Source, TextTranslationResult, TicketRow,
   AssistantStep, EvidenceCard as EvidenceRef, VerifyReport, AskSpec, ToolArtifact, AgentsCardData, PlanState, PptTemplateRow, WrapData,
 } from '../../lib/types';
@@ -28,6 +28,7 @@ import { PlanCard } from './PlanCard';
 import { WrapCard } from './WrapCard';
 import { RefPanel, StepsCard, VerifyBar } from './AssistantParts';
 import { UsedPanel } from './UsedPanel';
+import { LitSessionCtx } from './LitCards';
 import type { UsedCond } from './UsedPanel';
 import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
@@ -601,6 +602,13 @@ export default function ChatPage() {
   const fresh = (location.state as { fresh?: number } | null)?.fresh;
   useEffect(() => { if (fresh) newChat(); }, [fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // 后台「回答质量」里点「重问」：带着原来的问题过来，开一条新对话直接问
+  // 顶栏「文献任务做完了」点过来：打开那条对话
+  const openReq = (location.state as { open?: string } | null)?.open;
+  useEffect(() => {
+    if (!openReq) return;
+    const t = setTimeout(() => { window.history.replaceState({}, ''); void openSession(openReq); }, 0);
+    return () => clearTimeout(t);
+  }, [openReq]); // eslint-disable-line react-hooks/exhaustive-deps
   const reask = (location.state as { ask?: string } | null)?.ask;
   useEffect(() => {
     if (!reask) return;
@@ -632,6 +640,17 @@ export default function ChatPage() {
     sendText: (t: string) => void send(t), openPreview,
     deepOk, deepAgain: (q: string) => void send(q, 'deep'),
   }), [byId, busy, focusSource, pickTemplate, genTurn, correctIntent, genSessionId, refs, showRefs, send, openPreview, deepOk]);
+  // 文献任务的卡片要的：这条对话、做完后重新载入（结果是后台加的一条回答）、发一句话
+  const litCtx = useMemo(() => ({
+    sessionId: qaSessionId,
+    reload: () => { if (qaSessionId) void openSession(qaSessionId); },
+    send: (t: string) => void send(t),
+  }), [qaSessionId, openSession, send]);
+  // 这条对话里开过的文献任务（右侧「这次用到的」最上面列）
+  const litTasks = useQuery({
+    queryKey: ['lit-tasks', 'session', qaSessionId], enabled: !!qaSessionId, refetchInterval: 15_000,
+    queryFn: () => get<LitTaskRow[]>(`/api/lit-tasks?sessionId=${qaSessionId}`),
+  });
   const thinkPicker = canPickLevel ? <ThinkPicker value={level} onChange={setLevel} deepOk={deepOk} /> : null;
 
   // 放进项目 / 移出项目：对话已经有了就马上改；还没开始就记着，第一问建对话时带上
@@ -718,6 +737,7 @@ export default function ChatPage() {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <MsgCtx.Provider value={ctx}>
+        <LitSessionCtx.Provider value={litCtx}>
         <PreviewCtx.Provider value={openPreview}>
         <div className="chat-shell">
         {/* 最近的对话放进外框侧栏（导航下面），状态仍在这一页 */}
@@ -866,7 +886,7 @@ export default function ChatPage() {
             onOpenWeb={(n) => { const it = webItem(refMsg.evidence!.used, n); if (it) openPreview(it); }} />
         )}
         {!sideBusy && usedOpen && msgs.length > 0 && (
-          <UsedPanel sources={usedSources} conds={usedConds} onOpen={(msgId, n) => setRefs({ msgId, focus: n })} onClose={() => toggleUsed(false)} />
+          <UsedPanel sources={usedSources} conds={usedConds} lit={litTasks.data ?? []} onOpen={(msgId, n) => setRefs({ msgId, focus: n })} onClose={() => toggleUsed(false)} />
         )}
         {pptPick && <PptPicker value={ppt} onPick={setPpt} onClose={() => setPptPick(false)} skillName={skill?.ppt ? skill.name : undefined} />}
         {projectDlg && (
@@ -883,6 +903,7 @@ export default function ChatPage() {
         )}
         </div>
         </PreviewCtx.Provider>
+        </LitSessionCtx.Provider>
       </MsgCtx.Provider>
     </AssistantRuntimeProvider>
   );
@@ -1092,7 +1113,7 @@ function AssistantMessage() {
           </>}
         {m.agents?.map((c) => <AgentsCard key={c.id} card={c} live={!!m.streaming} />)}
         {/* 条件（conds）只在右侧「这次用到的」里列，回答里不单独出卡片 */}
-        {m.artifacts && m.artifacts.some((x) => x.kind !== 'conds') && <ArtifactCards items={m.artifacts} onSend={active ? sendText : undefined} />}
+        {m.artifacts && m.artifacts.some((x) => x.kind !== 'conds') && <ArtifactCards items={m.artifacts} onSend={active ? sendText : undefined} messageId={m.messageId} />}
         {m.text && <Prose text={m.text} live={m.streaming}
           flags={m.verify?.issues.map((i) => i.value)}
           focus={refs?.msgId === id ? refs.focus : null}

@@ -2,7 +2,7 @@ import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-route
 import { createContext, Fragment, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from './lib/api';
-import type { ApprovalSummary } from './lib/types';
+import type { ApprovalSummary, LitTaskRow } from './lib/types';
 import { adminNavFor, canEnterAdmin } from './pages/admin/AdminLayout';
 import { useAuth } from './lib/auth';
 import { ClsBadge } from './components/Common';
@@ -142,6 +142,7 @@ export default function Shell() {
           </nav>
         )}
         <span className="app-top-r">
+          {!inAdmin && canChat && <LitNotice />}
           {inAdmin && m && (
             <span className={'app-status' + (m.online ? '' : ' bad')} title={m.name}>
               <i />{m.mode === 'stub' ? '演示应答' : m.online ? '对话模型在线' : '对话模型不在线'}
@@ -228,3 +229,27 @@ const TOP_LABEL: Record<string, string> = {
 };
 const TOP_ORDER = ['/review', '/chat', '/files', '/projects', '/cases', '/prices', '/generate', '/tickets', '/approvals'];
 const order = (to: string) => { const i = TOP_ORDER.indexOf(to); return i < 0 ? 99 : i; };
+
+/** 顶栏的文献任务提醒：有在跑的写「文献任务在跑」；做完了（最近 1 小时、还没点开看过）写「文献任务做完了」，点了打开那条对话。 */
+function LitNotice() {
+  const nav = useNavigate();
+  const q = useQuery({ queryKey: ['lit-tasks', 'active'], refetchInterval: 20_000, retry: false, queryFn: () => get<LitTaskRow[]>('/api/lit-tasks?active=true') });
+  const [seen, setSeen] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('htlab.lit.seen') ?? '[]') as string[]; } catch { return []; }
+  });
+  const rows = q.data ?? [];
+  const running = rows.filter((t) => t.status === 'Queued' || t.status === 'Running' || t.status === 'Stopping');
+  const done = rows.filter((t) => t.status === 'Done' && !seen.includes(t.id));
+  if (running.length === 0 && done.length === 0) return null;
+  const open = (t: LitTaskRow) => {
+    if (t.status === 'Done') {
+      const next = [...seen, t.id].slice(-50);
+      setSeen(next);
+      try { localStorage.setItem('htlab.lit.seen', JSON.stringify(next)); } catch { /* 存不了就只在本页生效 */ }
+    }
+    nav('/chat', { state: { open: t.sessionId } });
+  };
+  return done.length > 0
+    ? <button type="button" className="app-lit done" title={done[0].title} onClick={() => open(done[0])}><i />文献任务做完了{done.length > 1 ? ` · ${done.length} 个` : ''}</button>
+    : <button type="button" className="app-lit" title={running[0].title} onClick={() => open(running[0])}><span className="comet sm" aria-hidden="true" />文献任务在跑{running.length > 1 ? ` · ${running.length} 个` : ''}</button>;
+}

@@ -1,7 +1,7 @@
 // 对话右侧「这次用到的」：最上面是「条件」——你话里说的（后台摘出来、对过原话）、计算书里用的参数、你在确认卡上定的、按常见做法定的假设；
 // 下面是整段对话里回答引用过的资料，按文件归在一起（公司资料、标准规范、项目、价格、网页），每份写用到了哪几页。点一下就打开那条回答的参考资料、跳到那段原文。首页没有这一栏，只在对话里出现；可以收起，收没收记在这台电脑上。
 import { useMemo } from 'react';
-import type { EvidenceCard } from '../../lib/types';
+import type { EvidenceCard, LitTaskRow } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { FileGlyph } from '../../components/FileTypeIcon';
 
@@ -34,9 +34,11 @@ function hostOf(url: string | null | undefined): string {
   try { return url ? new URL(url).hostname : ''; } catch { return ''; }
 }
 
-export function UsedPanel({ sources, conds, onOpen, onClose }: {
+export function UsedPanel({ sources, conds, lit, onOpen, onClose }: {
   sources: UsedSource[];
   conds: UsedCond[];
+  /** 这条对话里开过的文献任务（后台跑的） */
+  lit: LitTaskRow[];
   /** 打开某条回答的参考资料，跳到第 n 段 */
   onOpen: (msgId: string, n: number) => void;
   onClose: () => void;
@@ -75,6 +77,17 @@ export function UsedPanel({ sources, conds, onOpen, onClose }: {
         <button type="button" className="used-x" title="收起右边" aria-label="收起右边" onClick={onClose}><Icon name="panelR" size={16} /></button>
       </div>
       <div className="used-body sc">
+        {lit.length > 0 && (
+          <section>
+            <div className="used-sec">文献任务<span>{lit.length}</span></div>
+            {lit.map((t) => (
+              <div key={t.id} className={'used-lit ' + t.status.toLowerCase()}>
+                <b>{t.title}</b>
+                <small>{LIT_STATUS(t)}</small>
+              </div>
+            ))}
+          </section>
+        )}
         <section>
           <div className="used-sec">条件{conds.length > 0 && <span>{conds.length}</span>}</div>
           {conds.length === 0 && <div className="used-empty">你话里给的参数、计算用的参数、你确认过的、按常见做法定的假设会列在这里。</div>}
@@ -109,4 +122,17 @@ export function UsedPanel({ sources, conds, onOpen, onClose }: {
       </div>
     </aside>
   );
+}
+
+/** 右侧列表里一个文献任务的一句话状态。 */
+function LIT_STATUS(t: LitTaskRow): string {
+  const p = t.progress;
+  switch (t.status) {
+    case 'Queued': return '排着，前面的做完就开始';
+    case 'Running': return p.stage === 'read' ? `读全文 ${p.read} / ${Math.max(p.downloaded, p.read)}` : p.stage === 'download' ? `下全文 ${p.downloaded} / ${p.fullWanted}`
+      : p.stage === 'screen' ? `筛选 · 检索到 ${p.found} 篇` : p.stage === 'organize' ? '整理对比表和报告' : `检索 · ${p.found} 篇`;
+    case 'Stopping': return '在停：先整理已读的';
+    case 'Done': return `做完了 · 读全文 ${p.read} 篇`;
+    default: return `没做成${t.error ? '：' + t.error : ''}`;
+  }
 }

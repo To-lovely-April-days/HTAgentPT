@@ -523,6 +523,12 @@ export type ToolArtifact =
   | { kind: 'memory'; saved: string[]; removed: string[] }
   /** 从用户这句话里摘的条件（后台对过原话，界面在右侧「这次用到的」里列，回答里不单独显示） */
   | { kind: 'conds'; items: { label: string; value: string }[] }
+  /** 「要不要开文献任务」的卡：范围用户确认（能改）了才开；开过的带 taskId */
+  | { kind: 'lit_offer'; spec: LitSpec; why: string; patentsReady: boolean; taskId: string | null }
+  /** 文献任务做完：对比表（每篇一行，标读了全文还是只读了摘要）和统计 */
+  | { kind: 'lit_result'; taskId: string; title: string; fields: string[]; stopped: boolean; notes: string[];
+      rows: { n: number; kind: string; year: string; title: string; url: string; full: boolean; values: Record<string, string>; page: string | null }[];
+      stats: { found: number; relevant: number; full: number; abstractOnly: number; minutes: number } }
   | { kind: 'hazard'; processes: HazardProcessCard[]; chemicals: HazardChemCard[] }
   | { kind: 'sim'; title: string; package: string; compounds: string[]; seconds: number; notes: string; fileUrl: string | null; imageUrl: string | null;
       streams: { id: string; label: string; from: string | null; to: string | null; T: number; P: number; mass: number; mole: number; vf: number; comp: Record<string, number> }[];
@@ -624,4 +630,25 @@ export interface SignupRow {
 export interface PositionRow {
   id: string; name: string; departmentId: string; departmentName: string; isManager: boolean; roleId: string; roleName: string;
   isActive: boolean; sortOrder: number; members: number; pending: number;
+}
+
+// ── 文献任务（后台跑的） ─────────────────────────────────────
+export interface LitSpec {
+  topic: string; keywords: string[]; papers: boolean; patents: boolean;
+  maxPapers: number; maxFull: number; minutes: number; fields: string[]; purpose: string;
+}
+export type LitStatus = 'Queued' | 'Running' | 'Stopping' | 'Done' | 'Failed';
+export interface LitItemRow {
+  n: number; kind: string; title: string; year: string; url: string; full: boolean; read: boolean; why: string | null; note: string | null;
+  rows: Record<string, string>[];
+}
+export interface LitTaskRow {
+  id: string; sessionId: string; title: string; status: LitStatus; error: string | null;
+  createdAt: string; startedAt: string | null; finishedAt: string | null; resultMessageId: string | null;
+  spec: LitSpec;
+  progress: {
+    stage: 'search' | 'screen' | 'download' | 'read' | 'organize' | 'done';
+    found: number; relevant: number; fullWanted: number; downloaded: number; read: number; bytes: number; sandbox: boolean;
+    notes: string[]; logs: { at: string; text: string; detail: string | null }[]; items: LitItemRow[];
+  };
 }

@@ -12,7 +12,7 @@ public static class SkillFiles
     /// <summary>助手现有的工具名。技能正文里提到别的「工具名」（比如开源技能里的 bash、web_fetch）会被标出来。</summary>
     public static readonly string[] KnownTools =
     [
-        "use_skill", "ask_user", "remember", "forget", "inquiry_form", "search_standards", "search_literature", "view_image", "ocr_image",
+        "use_skill", "ask_user", "remember", "forget", "inquiry_form", "search_standards", "search_literature", "propose_lit_task", "view_image", "ocr_image",
         "translate_file", "search_prices", "cost_estimate", "show_table", "note_correction", "show_block", "run_python", "chemical_info",
         "web_search", "fetch_url", "compare_documents", "search_documents", "read_document", "query_projects", "list_catalog",
         "read_attachments", "calculate", "convert_unit", "hazard_lookup", "process_sim", "make_ppt",

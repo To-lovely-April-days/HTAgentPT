@@ -111,6 +111,9 @@ public static class DependencyInjection
         services.AddHttpClient("browser-stream", c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient("webfetch", c => c.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(WebFetcher.CreateHandler);
+        // 文献任务下全文：同样连接前拦内网地址，PDF 大，超时放宽
+        services.AddHttpClient("litfetch", c => c.Timeout = TimeSpan.FromSeconds(90))
+            .ConfigurePrimaryHttpMessageHandler(WebFetcher.CreateHandler);
         services.AddSingleton<SandboxClient>();
         services.AddSingleton<OfficeCheckClient>();
         services.AddSingleton<BrowserClient>();
@@ -133,6 +136,7 @@ public static class DependencyInjection
         services.AddHostedService<BackupWorker>();
         services.AddHostedService<MadeFileCleanupWorker>();
         services.AddHostedService<PptTemplateImportWorker>();
+        services.AddHostedService<LitTaskWorker>();
         return services;
     }
 }

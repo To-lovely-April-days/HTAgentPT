@@ -464,6 +464,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         "inquiry_form" => "询价缺项单",
         "search_standards" => "查标准规范",
         "search_literature" => "文献检索",
+        "propose_lit_task" => "建议开文献任务",
         "view_image" => "看图",
         "ocr_image" => "识别文字",
         "translate_file" => "整份翻译",

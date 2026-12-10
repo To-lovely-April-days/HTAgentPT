@@ -1023,145 +1023,6 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.ToTable("department");
                 });
 
-            modelBuilder.Entity("HT.Agent.Domain.Entities.Position", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("CompanyId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("company_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid>("DepartmentId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("department_id");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_active");
-
-                    b.Property<bool>("IsManager")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_manager");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("name");
-
-                    b.Property<Guid>("RoleId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("role_id");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer")
-                        .HasColumnName("sort_order");
-
-                    b.HasKey("Id")
-                        .HasName("pk_position");
-
-                    b.HasIndex("CompanyId", "DepartmentId")
-                        .HasDatabaseName("ix_position_company_id_department_id");
-
-                    b.ToTable("position");
-                });
-
-            modelBuilder.Entity("HT.Agent.Domain.Entities.Signup", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("CompanyId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("company_id");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("display_name");
-
-                    b.Property<string>("EmployeeNo")
-                        .HasColumnType("text")
-                        .HasColumnName("employee_no");
-
-                    b.Property<string>("Note")
-                        .HasColumnType("text")
-                        .HasColumnName("note");
-
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("password_hash");
-
-                    b.Property<Guid>("PositionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("position_id");
-
-                    b.Property<DateTimeOffset?>("ReviewedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("reviewed_at");
-
-                    b.Property<Guid?>("ReviewedById")
-                        .HasColumnType("uuid")
-                        .HasColumnName("reviewed_by_id");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("status");
-
-                    b.Property<DateTimeOffset>("SubmittedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("submitted_at");
-
-                    b.Property<Guid?>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<string>("Username")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("username");
-
-                    b.HasKey("Id")
-                        .HasName("pk_signup");
-
-                    b.HasIndex("Username")
-                        .HasDatabaseName("ix_signup_username");
-
-                    b.HasIndex("CompanyId", "Status")
-                        .HasDatabaseName("ix_signup_company_id_status");
-
-                    b.ToTable("signup");
-                });
-
-            modelBuilder.Entity("HT.Agent.Domain.Entities.DocShare", b =>
-                {
-                    b.Property<Guid>("DocumentId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("document_id");
-
-                    b.Property<Guid>("DepartmentId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("department_id");
-
-                    b.HasKey("DocumentId", "DepartmentId")
-                        .HasName("pk_doc_share");
-
-                    b.HasIndex("DepartmentId")
-                        .HasDatabaseName("ix_doc_share_department_id");
-
-                    b.ToTable("doc_share");
-                });
-
             modelBuilder.Entity("HT.Agent.Domain.Entities.DocFolder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1304,6 +1165,25 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.ToTable("doc_metadata");
                 });
 
+            modelBuilder.Entity("HT.Agent.Domain.Entities.DocShare", b =>
+                {
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.HasKey("DocumentId", "DepartmentId")
+                        .HasName("pk_doc_share");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_doc_share_department_id");
+
+                    b.ToTable("doc_share");
+                });
+
             modelBuilder.Entity("HT.Agent.Domain.Entities.Document", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1325,6 +1205,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("content_type");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
                     b.Property<string>("FileKey")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1339,10 +1223,6 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("file_size");
 
-                    b.Property<DateTimeOffset?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("deleted_at");
-
                     b.Property<Guid?>("FolderId")
                         .HasColumnType("uuid")
                         .HasColumnName("folder_id");
@@ -1350,23 +1230,6 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.Property<bool>("InDrive")
                         .HasColumnType("boolean")
                         .HasColumnName("in_drive");
-
-                    b.Property<Guid?>("ReplacesId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("replaces_id");
-
-                    b.Property<DateTimeOffset?>("SupersededAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("superseded_at");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("integer")
-                        .HasColumnName("version");
-
-                    b.Property<string>("Visibility")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("visibility");
 
                     b.Property<bool>("IsWithdrawn")
                         .HasColumnType("boolean")
@@ -1393,14 +1256,14 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("parsed_at");
 
+                    b.Property<Guid?>("ReplacesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_id");
+
                     b.Property<string>("Review")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("review");
-
-                    b.Property<DateTimeOffset?>("ScopeChangedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("scope_changed_at");
 
                     b.Property<string>("ReviewNote")
                         .HasColumnType("text")
@@ -1414,9 +1277,17 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("reviewed_by_id");
 
+                    b.Property<DateTimeOffset?>("ScopeChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scope_changed_at");
+
                     b.Property<string>("Sha256")
                         .HasColumnType("text")
                         .HasColumnName("sha256");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1431,17 +1302,26 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("uploaded_by_id");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("visibility");
+
                     b.HasKey("Id")
                         .HasName("pk_document");
 
                     b.HasIndex("UploadedById")
                         .HasDatabaseName("ix_document_uploaded_by_id");
 
-                    b.HasIndex("InDrive", "UploadedById", "FolderId")
-                        .HasDatabaseName("ix_document_in_drive_uploaded_by_id_folder_id");
-
                     b.HasIndex("Review", "UploadedAt")
                         .HasDatabaseName("ix_document_review_uploaded_at");
+
+                    b.HasIndex("InDrive", "UploadedById", "FolderId")
+                        .HasDatabaseName("ix_document_in_drive_uploaded_by_id_folder_id");
 
                     b.HasIndex("KbId", "Classification", "ParseStatus")
                         .HasDatabaseName("ix_document_kb_id_classification_parse_status");
@@ -2102,6 +1982,85 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.ToTable("knowledge_base");
                 });
 
+            modelBuilder.Entity("HT.Agent.Domain.Entities.LitTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<Guid?>("OfferMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("offer_message_id");
+
+                    b.Property<string>("Progress")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("progress");
+
+                    b.Property<Guid?>("ResultMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("result_message_id");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("Spec")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("spec");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lit_task");
+
+                    b.HasIndex("SessionId")
+                        .HasDatabaseName("ix_lit_task_session_id");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_lit_task_status_created_at");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_lit_task_user_id_created_at");
+
+                    b.ToTable("lit_task");
+                });
+
             modelBuilder.Entity("HT.Agent.Domain.Entities.MadeFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2239,6 +2198,55 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_parse_job_status_queued_at");
 
                     b.ToTable("parse_job");
+                });
+
+            modelBuilder.Entity("HT.Agent.Domain.Entities.Position", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsManager")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_manager");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id")
+                        .HasName("pk_position");
+
+                    b.HasIndex("CompanyId", "DepartmentId")
+                        .HasDatabaseName("ix_position_company_id_department_id");
+
+                    b.ToTable("position");
                 });
 
             modelBuilder.Entity("HT.Agent.Domain.Entities.PptTemplate", b =>
@@ -2841,6 +2849,77 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_role_code");
 
                     b.ToTable("role");
+                });
+
+            modelBuilder.Entity("HT.Agent.Domain.Entities.Signup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("EmployeeNo")
+                        .HasColumnType("text")
+                        .HasColumnName("employee_no");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
+
+                    b.Property<Guid>("PositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("position_id");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("username");
+
+                    b.HasKey("Id")
+                        .HasName("pk_signup");
+
+                    b.HasIndex("Username")
+                        .HasDatabaseName("ix_signup_username");
+
+                    b.HasIndex("CompanyId", "Status")
+                        .HasDatabaseName("ix_signup_company_id_status");
+
+                    b.ToTable("signup");
                 });
 
             modelBuilder.Entity("HT.Agent.Domain.Entities.SkillUse", b =>
@@ -3453,6 +3532,16 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.Navigation("Document");
                 });
 
+            modelBuilder.Entity("HT.Agent.Domain.Entities.DocShare", b =>
+                {
+                    b.HasOne("HT.Agent.Domain.Entities.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_doc_share__documents_document_id");
+                });
+
             modelBuilder.Entity("HT.Agent.Domain.Entities.Document", b =>
                 {
                     b.HasOne("HT.Agent.Domain.Entities.KnowledgeBase", "Kb")
@@ -3463,16 +3552,6 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_document__knowledge_bases_kb_id");
 
                     b.Navigation("Kb");
-                });
-
-            modelBuilder.Entity("HT.Agent.Domain.Entities.DocShare", b =>
-                {
-                    b.HasOne("HT.Agent.Domain.Entities.Document", null)
-                        .WithMany()
-                        .HasForeignKey("DocumentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_doc_share__documents_document_id");
                 });
 
             modelBuilder.Entity("HT.Agent.Domain.Entities.DocumentKb", b =>

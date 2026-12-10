@@ -874,7 +874,8 @@ public sealed class AssistantService(
         var list = new List<AgentMessage>();
         foreach (var h in history)
         {
-            list.Add(new AgentMessage("user", Clip(h.Question, 800)));
+            // 后台文献任务做完加的那条回答没有问题：给模型补一句，免得发出空的一句
+            list.Add(new AgentMessage("user", h.Question.Length > 0 ? Clip(h.Question, 800) : "（后台文献任务做完了，下面是整理的结果）"));
             var said = Regex.Replace(h.Answer ?? "", @"\[\d{1,3}(?:\s*[,，、]\s*\d{1,3})*\]", "");
             list.Add(new AgentMessage("assistant", said.Trim().Length > 0 ? Clip(said, 1500) : "（这一轮做到一半中断了，没写出回答）"));
         }
@@ -995,6 +996,23 @@ public sealed class AssistantService(
                     ["kind"] = new Dictionary<string, object> { ["type"] = "string", ["enum"] = new[] { "both", "paper", "patent" }, ["description"] = "查论文、专利还是都查（默认都查）" },
                     ["full_text_only"] = new Dictionary<string, object> { ["type"] = "boolean", ["description"] = "只要有开放全文的论文（要读具体实验条件时用；默认 false）" },
                 }, "query")));
+        if (enabled.Contains("search_literature"))
+            list.Add(new ToolSpec("propose_lit_task",
+                "要汇总很多篇论文、专利才说得准的问题（「一般在什么条件下做」「有哪些工艺路线」「选型参考」「调研一下」），在对话里一次查不完：用这个给用户一张「要不要开文献任务」的卡，"
+                + "用户点了才在后台单独跑（检索几十篇 → 筛选 → 读全文 → 出对比表和报告，二三十分钟）。只问一两篇、查个定义的，直接用 search_literature，不用开任务。"
+                + "调用后这一轮只用一两句话说明为什么建议开任务，不要再检索。",
+                Obj(new()
+                {
+                    ["topic"] = Str("查什么，一句话，如「尼龙 66 连续缩聚的温度、压力、停留时间，预缩聚段和后缩聚段分开看」"),
+                    ["keywords"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = new Dictionary<string, object> { ["type"] = "string" }, ["description"] = "检索关键词 2–5 个，英文为主、再加一个中文，如 nylon 66 continuous polycondensation" },
+                    ["fields"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = new Dictionary<string, object> { ["type"] = "string" }, ["description"] = "对比表的几列（每篇摘这几项），3–5 个，如 工段、温度、压力、停留时间" },
+                    ["purpose"] = Str("交什么、给谁用，如「5 m³ 预缩聚釜选型参考」"),
+                    ["sources"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = new Dictionary<string, object> { ["type"] = "string", ["enum"] = new[] { "paper", "patent" } }, ["description"] = "去哪查：论文、专利（默认都查）" },
+                    ["max_papers"] = new Dictionary<string, object> { ["type"] = "integer", ["description"] = "最多检索多少篇（10–60，默认 40）" },
+                    ["max_full"] = new Dictionary<string, object> { ["type"] = "integer", ["description"] = "最多读多少篇全文（0–20，默认 15）" },
+                    ["minutes"] = new Dictionary<string, object> { ["type"] = "integer", ["description"] = "时间上限（分钟，10–60，默认 30）" },
+                    ["why"] = Str("为什么建议开任务，一句话，如「问的是一般条件，要看很多篇才能说范围；选型要读全文里的具体数」"),
+                }, "topic", "keywords", "fields")));
         if (enabled.Contains("view_image"))
         {
             list.Add(new ToolSpec("view_image",
@@ -1334,9 +1352,9 @@ public sealed class AssistantService(
         if (run.OnDemand && ToolCatalog.GroupOf(call.Name) is { } callGroup && !run.Loaded.Contains(callGroup.Code) && run.AllTools.Any(t => t.Name == call.Name))
             LoadGroups(run, [callGroup.Code]);
         if (call.Name is "ask_user" or "plan" or "make_ppt" or "run_python" or "chemical_info" or "hazard_lookup" or "process_sim" or "web_search" or "fetch_url" or "compare_documents"
-            or "search_literature" or "view_image" or "ocr_image" or "translate_file" or "inquiry_form" or "remember" or "forget"
+            or "search_literature" or "propose_lit_task" or "view_image" or "ocr_image" or "translate_file" or "inquiry_form" or "remember" or "forget"
             or "search_prices" or "cost_estimate" or "show_table" or "show_block" or "browser_open" or "browser_read" or "browser_act" or "browser_look"
-            && !enabled.Contains(call.Name switch { "ocr_image" => "view_image", "forget" => "remember", "cost_estimate" => "search_prices",
+            && !enabled.Contains(call.Name switch { "ocr_image" => "view_image", "forget" => "remember", "cost_estimate" => "search_prices", "propose_lit_task" => "search_literature",
                 "browser_open" or "browser_read" or "browser_act" => "browser", _ => call.Name }))
             return new ToolOutcome("这个工具现在没有开启。", "未开启", AssistantLoop.ToolLabel(call.Name), "", "未开启");
         JsonObject a;
@@ -1803,6 +1821,31 @@ public sealed class AssistantService(
                 await emit(new QaEvent("artifact", card));
                 return new ToolOutcome(sb.ToString(), "（较早的文献检索结果）\n" + compact, label, q, $"专利 {card.patents} · 论文 {card.papers}");
             }
+            case "propose_lit_task":
+            {
+                // 「要不要开文献任务」的卡：范围写在卡上，用户点「开始」才在后台跑（LitTaskWorker）；这里不检索
+                var topic = (S("topic") ?? "").Trim();
+                if (topic.Length == 0) return new ToolOutcome("topic 要写查什么。", "缺参数", label, "", "缺参数");
+                List<string> Arr(string k) => a[k] is JsonArray ja
+                    ? ja.Select(x => x?.ToString() ?? "").Where(x => x.Trim().Length > 0).ToList()
+                    : S(k) is { Length: > 0 } one ? [.. one.Split(['、', ',', '，', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)] : [];
+                var sources = Arr("sources");
+                var litSpec = new LitPlan.Spec
+                {
+                    Topic = topic, Keywords = Arr("keywords"), Fields = Arr("fields"), Purpose = S("purpose") ?? "",
+                    Papers = sources.Count == 0 || sources.Contains("paper"), Patents = sources.Count == 0 || sources.Contains("patent"),
+                    MaxPapers = I("max_papers") ?? 40, MaxFull = I("max_full") ?? 15, Minutes = I("minutes") ?? 30,
+                }.Clamp();
+                var patentsReady = (await config.GetStringAsync(ConfigKeys.EpoKey, "", ct)).Trim().Length > 0
+                                   && (await config.GetStringAsync(ConfigKeys.EpoSecret, "", ct)).Trim().Length > 0;
+                var offer = new { kind = "lit_offer", spec = litSpec, why = Clip(S("why") ?? "", 200), patentsReady, taskId = (string?)null };
+                run.Artifacts.Add(offer);
+                await emit(new QaEvent("artifact", offer));
+                return new ToolOutcome(
+                    "已经给用户看了「要不要开文献任务」的卡（查什么、关键词、去哪查、查多少、交什么），用户点「开始」后在后台单独跑。"
+                    + "这一轮用一两句话说明为什么建议开任务（为什么在对话里一次查不完）就结束；不要再调用检索工具，也不要自己编文献里的结论。",
+                    "（建议开文献任务：" + Clip(topic, 40) + "）", label, topic, "等你确认");
+            }
             case "view_image":
             case "ocr_image":
             {
@@ -2184,7 +2227,7 @@ public sealed class AssistantService(
         if (enabled.Contains("run_python")) c.Add("写代码计算、作图");
         if (fileKinds.Count > 0) c.Add("做文件（" + string.Join("、", fileKinds.Select(k => k switch { "xlsx" => "Excel", "docx" => "Word", "pptx" => "PPT", "pdf" => "PDF", _ => k })) + "）");
         if (enabled.Contains("process_sim")) c.Add("流程模拟");
-        if (enabled.Contains("search_literature")) c.Add("查文献和专利");
+        if (enabled.Contains("search_literature")) c.Add("查文献和专利（要汇总很多篇的可以开后台文献任务）");
         if (enabled.Contains("browser")) c.Add("用浏览器操作网页");
         if (enabled.Contains("search_prices")) c.Add("查价格");
         if (enabled.Contains("delegate")) c.Add("分头查");

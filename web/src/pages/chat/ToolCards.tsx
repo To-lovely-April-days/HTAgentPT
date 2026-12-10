@@ -5,6 +5,7 @@ import type { AskQuestion, AskSpec, EvidenceCard, HazardChemCard, HazardProcessC
 import { EstimateCard, TableCard } from './DataCards';
 import { FileGlyph, FileTile } from '../../components/FileTypeIcon';
 import { BlockCard } from './blocks/BlockCard';
+import { LitOfferCard, LitResultCard } from './LitCards';
 import { SimCard } from './SimCard';
 import { PptPages, Restyle } from './PptTemplates';
 import { usePreview } from '../../components/code/preview';
@@ -447,7 +448,7 @@ function PptFileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>
   );
 }
 
-export function ArtifactCards({ items, onSend }: { items: ToolArtifact[]; onSend?: (text: string) => void }) {
+export function ArtifactCards({ items, onSend, messageId }: { items: ToolArtifact[]; onSend?: (text: string) => void; messageId?: string }) {
   // 跑的几段代码并成一张「计算过程」，放在第一段的位置
   const calcs = items.filter((a): a is CalcRun => a.kind === 'calc');
   const firstCalc = items.findIndex((a) => a.kind === 'calc');
@@ -469,6 +470,8 @@ export function ArtifactCards({ items, onSend }: { items: ToolArtifact[]; onSend
           case 'table': return <TableCard key={i} a={a} />;
           case 'block': return <BlockCard key={i} a={a} />;
           case 'webpage': return <WebPageCard key={i} a={a} />;
+          case 'lit_offer': return <LitOfferCard key={i} a={a} messageId={messageId} />;
+          case 'lit_result': return <LitResultCard key={i} a={a} />;
           default: return null;
         }
       })}

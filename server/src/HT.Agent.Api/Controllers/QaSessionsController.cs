@@ -93,7 +93,8 @@ public class QaSessionsController(AppDbContext db, ICurrentUser me) : Controller
         var turns = new List<Turn>();
         foreach (var m in qa)
         {
-            turns.Add(new Turn("qa", $"q{m.Id}", "user", m.Question, null, null, null, null, m.At));
+            // 后台文献任务做完加的那条回答没有问题（不画用户的那一句）
+            if (m.Question.Length > 0) turns.Add(new Turn("qa", $"q{m.Id}", "user", m.Question, null, null, null, null, m.At));
             turns.Add(new Turn("qa", $"a{m.Id}", "assistant", m.Answer ?? "", m.Sources, ForClient(m.Payload), null, null, m.At, m.Intent,
                 m.Id, m.Helpful, m.FeedbackReason));
         }
