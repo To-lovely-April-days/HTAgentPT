@@ -37,6 +37,7 @@ export default function PricesPage() {
   });
   const [drawer, setDrawer] = useState<{ table: PriceTableRow | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sel, setSel] = useState<number | null>(null);
 
   if (overview.isLoading) return <div style={{ padding: 40 }}><Spinner text="载入…" /></div>;
   if (overview.error) return <div style={{ padding: 40 }}><ErrorBox message={overview.error instanceof ApiError ? overview.error.message : '载入失败'} /></div>;
@@ -52,145 +53,146 @@ export default function PricesPage() {
     catch (err) { setError(err instanceof ApiError ? err.message : '删除失败'); }
   };
 
+  // 右边「需要你看一下的」：各张表导入时发现的数据问题，按类归在一起
+  const issueKinds = new Map<string, { label: string; count: number; tables: string[]; message: string }>();
+  for (const t of o.tables) for (const i of t.issues) {
+    if (INFO.has(i.kind)) continue;
+    const g = issueKinds.get(i.kind) ?? { label: i.label, count: 0, tables: [], message: i.message };
+    g.count += i.count; g.tables.push(t.name); issueKinds.set(i.kind, g);
+  }
+  const latest = o.tables.map((t) => t.versionDate).filter((d): d is string => !!d).sort().pop();
+  const hits = search.data ?? [];
+  const cur = hits.find((h) => h.id === sel) ?? null;
+
   return (
-    <div className="pl-page">
-      <div className="pl-main sc">
-        <div className="pl-head">
-          <div>
-            <h1 className="dash-title" style={{ fontSize: 24 }}>价格库</h1>
-            <p className="dash-sub">采购价格表导入后，助手估算材料成本时按这里查价。只有有「查看采购价格」权限的人看得到；采购负责上传和更新。</p>
+    <div className="pl-page pr">
+      <section className="pr-main">
+        <header className="pj-head">
+          <div className="pj-head-t">
+            <h1>价格库</h1>
+            <p>{latest ? <>最近一版 <span className="m">{latest}</span> · </> : ''}<span className="m">{o.totalItems.toLocaleString()}</span> 条 · {o.tables.length} 张价格表 · 近 30 天助手查了 <span className="m">{o.queries30d}</span> 次{stale > 0 && <> · <span className="pr-warn">{stale} 张超过 {o.staleMonths} 个月没更新</span></>}</p>
           </div>
-          {canManage && <button type="button" className="pbtn" onClick={() => setDrawer({ table: null })}>上传价格表</button>}
-        </div>
-        {error && <ErrorBox message={error} />}
+          <label className="pj-search pr-q"><Icon name="search" size={14} /><input placeholder="物料代码、名称、规格，如「C276 管」" value={q} onChange={(e) => setQ(e.target.value)} aria-label="查价格" /></label>
+          {canManage && <button type="button" className="pbtn cs-new" onClick={() => setDrawer({ table: null })}><Icon name="upload" size={14} />上传价格表</button>}
+        </header>
+        {error && <div style={{ padding: '10px 18px 0' }}><ErrorBox message={error} /></div>}
 
-        <section className="us-sum" aria-label="概况">
-          <div className="us-sum-c"><span className="dash-kpi-l">价格条数</span><span className="us-sum-v">{o.totalItems.toLocaleString()}</span></div>
-          <div className="us-sum-c"><span className="dash-kpi-l">价格表</span><span className="us-sum-v">{o.tables.length}<small>张</small></span></div>
-          <div className="us-sum-c"><span className="dash-kpi-l">近 30 天被助手查询</span><span className="us-sum-v">{o.queries30d}<small>次</small></span></div>
-          <div className="us-sum-c"><span className="dash-kpi-l">超过 {o.staleMonths} 个月没更新</span><span className="us-sum-v" style={{ color: stale ? 'var(--dc-warn)' : undefined }}>{stale}<small>张</small></span></div>
-        </section>
-
-        <section className="dc-card">
-          <div className="dc-scroll">
-            <table className="dc-table pl-tables">
-              <thead><tr><th>价格表</th><th className="num">价格条数</th><th>当前版本 · 新鲜度</th><th>数据问题</th><th>更新人</th><th /></tr></thead>
-              <tbody>
-                {o.tables.length === 0 && <tr><td colSpan={6} className="muted" style={{ padding: 24 }}>还没有价格表。{canManage ? '点右上角「上传价格表」。' : '请采购上传。'}</td></tr>}
-                {o.tables.map((t) => {
-                  const fresh = Math.max(4, 100 - (t.ageMonths / Math.max(1, o.staleMonths * 1.2)) * 100);
-                  return (
-                    <tr key={t.id}>
-                      <td>
-                        <span className="pl-file">
-                          <span className="pl-ext" aria-hidden="true">XLSX</span>
-                          <span style={{ minWidth: 0 }}><span className="cell-main">{t.name}</span><span className="cell-sub">{t.description ?? `${t.issues.some((i) => i.kind === 'ledger') ? '采购记录 · ' : ''}${t.versions} 个版本`}</span></span>
-                        </span>
-                      </td>
-                      <td className="num strong">{t.itemCount.toLocaleString()}</td>
-                      <td>
-                        <span className="pl-fresh">
-                          <span className="pl-fresh-t"><span className="tnum">{t.versionDate ?? '—'}</span>
-                            <b className={t.stale ? 'warn' : 'ok'}>{t.ageMonths === 0 ? '本月' : `${t.ageMonths} 个月`}{t.stale ? ' · 可能过时' : ''}</b></span>
-                          <span className="bar"><i className={t.stale ? 'warn' : 'ok'} style={{ width: `${fresh}%` }} /></span>
-                        </span>
-                      </td>
-                      <td>
-                        <span className="pl-issues">
-                          {t.issues.filter((i) => !INFO.has(i.kind)).length === 0 ? <span className="st-pill ok">无问题</span>
-                            : t.issues.filter((i) => !INFO.has(i.kind)).slice(0, 3).map((i) => <span key={i.kind} className={'st-pill ' + (i.kind === 'unit' || i.kind === 'missing' ? 'mid' : 'gray')} title={i.message}>{i.label} {i.count}</span>)}
-                        </span>
-                      </td>
-                      <td className="muted">{t.uploadedBy ?? '—'}</td>
-                      <td className="pl-acts">
-                        <button type="button" className="gbtn sm" onClick={() => { setTable(t.id); setQ(''); }}>查看</button>
-                        {canManage && <button type="button" className="pbtn sm" onClick={() => setDrawer({ table: t })}>上传新版</button>}
-                        {canManage && <button type="button" className="fm-act" aria-label={`删除 ${t.name}`} onClick={() => void remove(t)}>删除</button>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="dc-card">
-          <div className="pl-search">
-            <b>查价格</b>
-            <input className="inp" placeholder="材质、品名、规格，如「C276 管」「1/4 卡套」" value={q} onChange={(e) => setQ(e.target.value)} aria-label="查价格" />
-            <select className="inp" value={table} onChange={(e) => setTable(e.target.value)} aria-label="价格表">
-              <option value="">全部价格表</option>{o.tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-            <select className="inp" value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="材质">
+        {/* 按价格表切换；材质、供应商在右边细筛 */}
+        <div className="pr-tabs" role="tablist" aria-label="价格表">
+          <button type="button" role="tab" aria-selected={table === ''} className={table === '' ? 'on' : ''} onClick={() => setTable('')}>全部</button>
+          {o.tables.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={table === t.id} className={table === t.id ? 'on' : ''} onClick={() => setTable(t.id)} title={t.stale ? '可能过时' : undefined}>
+              {t.name}{t.stale && <i className="pr-dot" aria-label="可能过时" />}
+            </button>
+          ))}
+          <span className="pr-f">
+            <select value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="材质">
               <option value="">全部材质</option>{o.materials.map((m) => <option key={m}>{m}</option>)}
             </select>
-            <select className="inp" value={supplier} onChange={(e) => setSupplier(e.target.value)} aria-label="供应商">
+            <select value={supplier} onChange={(e) => setSupplier(e.target.value)} aria-label="供应商">
               <option value="">全部供应商</option>{o.suppliers.map((m) => <option key={m}>{m}</option>)}
             </select>
-            <span className="muted">{search.data ? `${search.data.length} 条${search.data.length >= 60 ? '（只显示前 60 条）' : ''}` : ''}</span>
-          </div>
-          <div className="dc-scroll">
-            <table className="dc-table pl-hits">
-              <thead><tr><th>名称</th><th>规格</th><th>供应商 · 型号</th><th>计价单位</th><th className="num">含税单价（元）</th><th>历次</th><th className="num">来源</th></tr></thead>
-              <tbody>
-                {search.isLoading && <tr><td colSpan={7}><Spinner text="查找…" /></td></tr>}
-                {search.data?.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20 }}>没有查到。换个说法试试（材质 + 品名）。</td></tr>}
-                {search.data?.map((h) => <HitRow key={h.id} h={h} />)}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+          </span>
+        </div>
+        <div className="pr-note">金额都是元；只写了未税价的按税率推含税价，标「按未税推算」。{hits.length >= 60 ? ' 只显示前 60 条，换个说法或细筛能找得更准。' : ''}</div>
+
+        <div className="pr-list sc">
+          <table className="pj-table pr-table">
+            <thead><tr><th>物料代码</th><th>名称</th><th>规格</th><th>供应商</th><th>单位</th><th className="r">含税单价</th><th className="r">未税单价</th><th>货期</th><th>采购</th></tr></thead>
+            <tbody>
+              {search.isLoading && <tr><td colSpan={9}><Spinner text="查找…" /></td></tr>}
+              {!search.isLoading && hits.length === 0 && <tr><td colSpan={9} className="pj-mute" style={{ height: 64 }}>{o.tables.length === 0 ? (canManage ? '还没有价格表，点右上角「上传价格表」。' : '还没有价格表，请采购上传。') : '没有查到。换个说法试试（材质 + 品名）。'}</td></tr>}
+              {hits.map((h) => {
+                const up = (h.changePct ?? 0) > 0, down = (h.changePct ?? 0) < 0;
+                return (
+                  <tr key={h.id} className={sel === h.id ? 'on' : ''} onClick={() => setSel(sel === h.id ? null : h.id)}>
+                    <td className="m pj-mute">{h.code ?? '—'}</td>
+                    <td className="pj-strong">{h.name}{h.stale && <span className="pr-tag">可能过时</span>}</td>
+                    <td className="m">{h.spec ?? '—'}</td>
+                    <td>{h.supplier ?? '—'}{h.model && <span className="m pj-mute"> · {h.model}</span>}</td>
+                    <td>{h.priceUnit ?? h.unit ?? '—'}</td>
+                    <td className="m r">
+                      {h.taxLow == null ? <span className="pj-mute">—</span> : price(h.taxLow, h.taxHigh)}
+                      {h.changePct != null && (up || down) && <span className={'pr-chg ' + (up ? 'up' : 'down')}>{up ? '↑' : '↓'}{Math.abs(h.changePct)}%</span>}
+                      {h.taxDerived && <span className="pr-sub">按未税推算</span>}
+                    </td>
+                    <td className="m r">{price(h.netLow, h.netHigh)}</td>
+                    <td className="pj-mute">{h.leadTime ?? '—'}</td>
+                    <td className="pj-mute">{h.priceDate ? <>{h.purchases} 次 · <span className="m">{h.priceDate}</span></> : `${h.versions} 个版本`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 右：选中一条看这版和上一版；没选时是「需要你看一下的」和各张价格表 */}
+      <aside className="pr-side sc">
+        {cur ? <ItemPanel h={cur} staleMonths={o.staleMonths} onClose={() => setSel(null)} /> : (
+          <>
+            <div className="cs-side-h"><span>需要你看一下的{issueKinds.size > 0 ? `（${issueKinds.size} 类）` : ''}</span></div>
+            {issueKinds.size === 0 && <p className="cp-tip" style={{ marginTop: 0 }}>导入时没发现数据问题。</p>}
+            {[...issueKinds.values()].map((g) => (
+              <div key={g.label} className="pr-issue" title={g.message}>
+                <b>{g.label}</b>
+                <span><span className="m">{g.count}</span> 条 · {g.tables.slice(0, 2).join('、')}{g.tables.length > 2 ? ` 等 ${g.tables.length} 张` : ''}</span>
+                <small>{g.message}</small>
+              </div>
+            ))}
+            <div className="cs-sec" style={{ marginTop: 20 }}>价格表</div>
+            {o.tables.map((t) => (
+              <div key={t.id} className="pr-tb">
+                <span className="pr-tb-t"><b>{t.name}</b><small><span className="m">{t.versionDate ?? '—'}</span> · <span className="m">{t.itemCount.toLocaleString()}</span> 条 · {t.versions} 版{t.uploadedBy ? ` · ${t.uploadedBy}` : ''}</small></span>
+                <span className={'pj-st pr-age' + (t.stale ? ' warn' : '')}><i />{t.ageMonths === 0 ? '本月' : `${t.ageMonths} 个月`}</span>
+                {canManage && (
+                  <span className="pr-tb-a">
+                    <button type="button" className="dv-link" onClick={() => setDrawer({ table: t })}>上传新版</button>
+                    <button type="button" className="dv-link pr-del" onClick={() => void remove(t)}>删除</button>
+                  </span>
+                )}
+              </div>
+            ))}
+            {o.tables.length === 0 && <p className="cp-tip" style={{ marginTop: 0 }}>还没有价格表。</p>}
+          </>
+        )}
+      </aside>
+
       {drawer && <ImportDrawer table={drawer.table} onClose={() => setDrawer(null)}
         onDone={() => { setDrawer(null); void qc.invalidateQueries({ queryKey: ['prices'] }); void qc.invalidateQueries({ queryKey: ['price-search'] }); }} />}
     </div>
   );
 }
 
-function HitRow({ h }: { h: PriceHit }) {
-  const [open, setOpen] = useState(false);
+/** 右边：一条价格的这版、上一版、最近一次采购，历次价格一行一个。 */
+function ItemPanel({ h, staleMonths, onClose }: { h: PriceHit; staleMonths: number; onClose: () => void }) {
   const hist = useQuery({
-    queryKey: ['price-history', h.id], enabled: open,
+    queryKey: ['price-history', h.id],
     queryFn: () => get<{ versionDate: string; taxLow: number | null; taxHigh: number | null; fileName: string }[]>(`/api/prices/items/${h.id}/history`),
   });
-  const up = (h.changePct ?? 0) > 0, down = (h.changePct ?? 0) < 0;
+  const rows = [...(hist.data ?? [])].sort((a, b) => b.versionDate.localeCompare(a.versionDate));
+  const prev = rows[1];
+  const unit = h.priceUnit ?? h.unit ?? '';
   return (
     <>
-      <tr className="clickable" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <td><span className="cell-main">{h.name}</span>{h.group && <span className="cell-sub">{h.group}</span>}</td>
-        <td className="tnum">{h.spec ?? '—'}</td>
-        <td><span className="cell-main" style={{ fontWeight: 400 }}>{h.supplier ?? '—'}</span>{h.model && <span className="cell-sub mono">{h.model}</span>}</td>
-        <td>{h.priceUnit ? <span className="unit-chip">{h.priceUnit}</span> : <span className="muted">—</span>}</td>
-        <td className="num">
-          <b className="tnum">{h.taxLow == null ? <span className="muted">没有价格</span> : price(h.taxLow, h.taxHigh)}</b>
-          <span className={'cell-sub ' + (up ? 'd-up' : down ? 'd-down' : '')}>
-            {h.changePct != null ? <>{(up || down) && <Icon name={up ? 'trendUp' : 'trendDown'} size={12} className="gi l" />}{Math.abs(h.changePct)}%</> : h.taxLow != null && h.taxHigh !== h.taxLow ? '区间价' : h.taxDerived ? '按未税推算' : ''}
-          </span>
-          {h.priceDate && h.purchases > 1 && h.minTax != null && <span className="cell-sub">历次 {price(h.minTax, h.maxTax)}</span>}
-        </td>
-        <td className="muted">
-          {h.priceDate
-            ? <><span className="cell-main" style={{ fontWeight: 400 }}>采购 {h.purchases} 次</span><span className="cell-sub tnum">最近 {h.priceDate}</span></>
-            : `${h.versions} 个版本`}
-          <Icon name={open ? 'chevUp' : 'down'} size={13} className="gi" />
-        </td>
-        <td className="num mono muted">{h.tableName} #{h.rowNo}{h.stale && <span className="cell-sub warn">可能过时</span>}</td>
-      </tr>
-      {open && (
-        <tr className="hist-row">
-          <td colSpan={7}>
-            {hist.isLoading ? <Spinner text="载入…" /> : (
-              <div className="hist">
-                {(hist.data ?? []).map((p, i) => (
-                  <span key={i} className="hist-pt"><span className="tnum">{p.versionDate}</span><b className="tnum">{price(p.taxLow, p.taxHigh)}</b><span className="muted">{p.fileName}</span></span>
-                ))}
-                {h.leadTime && <span className="hist-note">货期：{h.leadTime}</span>}
-                {h.note && <span className="hist-note">备注：{h.note}</span>}
-              </div>
-            )}
-          </td>
-        </tr>
+      <div className="cs-side-h"><span>价格详情</span><button type="button" className="dv-x" aria-label="关掉" onClick={onClose}><Icon name="x" size={14} /></button></div>
+      <b className="cs-title">{h.name}{h.spec ? ` · ${h.spec}` : ''}</b>
+      <div className="cs-kv"><span>这版</span><b className="m">{price(h.taxLow, h.taxHigh)}{unit ? ` 元/${unit}` : ' 元'}</b></div>
+      <div className="cs-kv"><span>上一版</span><b className="m">{prev ? `${price(prev.taxLow, prev.taxHigh)}${unit ? ` 元/${unit}` : ' 元'}` : hist.isLoading ? '…' : '—'}</b></div>
+      {h.changePct != null && <div className="cs-kv"><span>涨跌</span><b className={'m ' + (h.changePct > 0 ? 'pr-up' : h.changePct < 0 ? 'pr-down' : '')}>{h.changePct > 0 ? '+' : ''}{h.changePct}%</b></div>}
+      <div className="cs-kv"><span>未税</span><b className="m">{price(h.netLow, h.netHigh)}</b></div>
+      {h.priceDate && <div className="cs-kv"><span>最近一次采购</span><b className="m">{h.priceDate}</b></div>}
+      {h.purchases > 1 && h.minTax != null && <div className="cs-kv"><span>历次采购</span><b className="m">{price(h.minTax, h.maxTax)}（{h.purchases} 次）</b></div>}
+      <div className="cs-kv"><span>供应商</span><b>{h.supplier ?? '—'}{h.model ? ` · ${h.model}` : ''}</b></div>
+      <div className="cs-kv"><span>货期</span><b>{h.leadTime ?? '—'}</b></div>
+      <div className="cs-kv"><span>来源</span><b className="m">{h.tableName} #{h.rowNo}</b></div>
+      {h.stale && <p className="cs-note">这条价格超过 {staleMonths} 个月没更新，助手报价时会提醒「可能过时」，建议找采购确认。</p>}
+      {h.note && <><div className="cs-sec">备注</div><p>{h.note}</p></>}
+      {rows.length > 1 && (
+        <>
+          <div className="cs-sec">历次版本</div>
+          {rows.map((r, i) => <div key={i} className="cs-kv"><span className="m">{r.versionDate}</span><b className="m">{price(r.taxLow, r.taxHigh)}</b></div>)}
+        </>
       )}
     </>
   );
