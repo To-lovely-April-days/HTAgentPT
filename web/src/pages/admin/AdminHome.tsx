@@ -219,7 +219,7 @@ interface TodoItem { icon: string; title: string; sub: string; action: string; t
 function TodoCard({ items }: { items: TodoItem[] }) {
   const nav = useNavigate();
   return (
-    <Card icon="inbox" title="要处理" count={items.length}>
+    <Card icon="inbox" title="今天要处理的" count={items.length}>
       {items.length === 0 ? <Empty>今天没有要处理的事。</Empty> : (
         <div className="ac-todo">
           {items.map((t, i) => (
@@ -261,7 +261,7 @@ export function AdminHome() {
   const model = useQuery({ queryKey: ['ops-model'], enabled: canOps, refetchInterval: 60_000, queryFn: () => get<ModelStatus>('/api/ops/model-status') });
   const daily = useQuery({ queryKey: ['stats-daily', 35], enabled: canStats, queryFn: () => get<Daily>('/api/stats/daily?days=35') });
   const today = useQuery({ queryKey: ['ah-today'], enabled: canStats, refetchInterval: 300_000, queryFn: () => get<Today>('/api/admin-home/today') });
-  const depts = useQuery({ queryKey: ['ah-depts'], enabled: canStats && !canCorpus, queryFn: () => get<DeptRows>('/api/admin-home/departments?days=30') });
+  const depts = useQuery({ queryKey: ['ah-depts'], enabled: canStats, queryFn: () => get<DeptRows>('/api/admin-home/departments?days=30') });
   const quality = useQuery({ queryKey: ['ah-quality'], enabled: canStats, queryFn: () => get<Quality>('/api/admin-home/quality?days=30') });
   const docs = useQuery({ queryKey: ['docs-all'], enabled: canCorpus, queryFn: () => get<DocRow[]>('/api/documents') });
   const qOpen = useQuery({ queryKey: ['quality-summary', 7], enabled: canCorpus, queryFn: () => get<QualityOpen>('/api/quality/summary?days=7') });
@@ -503,12 +503,28 @@ export function AdminHome() {
     { icon: 'target', label: '资料命中率', value: t?.hitRate != null ? t.hitRate.toFixed(1) : '—', unit: t?.hitRate != null ? '%' : '', pill: t?.hitRate != null && t.prevHitRate != null && <Pill>{change(t.hitRate, t.prevHitRate, '')}</Pill> },
     { icon: 'thumbDown', label: '回答没帮上', value: q ? String(q.notHelpful) : '—', unit: '条', pill: (qOpen.data?.open ?? 0) > 0 ? <Pill tone="red">待处理 {qOpen.data!.open}</Pill> : q && change(q.notHelpful, q.prevNotHelpful) && <Pill>{change(q.notHelpful, q.prevNotHelpful)}</Pill> },
   ] : [];
-  const deptCard = canStats && !canCorpus && (depts.data?.rows.length ?? 0) > 0 ? (
-    <Card icon="users" title="各部门" sub="近 30 天" right={<More to="/admin/audit">按人看</More>}>
+  // 右栏「谁在用」：各部门近 30 天，在用的人 / 部门人数、调用次数
+  const deptCard = canStats && (depts.data?.rows.length ?? 0) > 0 ? (
+    <Card icon="users" title="谁在用" sub="近 30 天 · 按部门" right={<More to="/admin/audit">按人看</More>}>
       <table className="ac-table">
-        <thead><tr><th>部门</th><th className="r">在用 / 人数</th><th className="r">调用</th><th className="r">较前 30 天</th></tr></thead>
-        <tbody>{depts.data!.rows.map((r) => <tr key={r.name}><td>{r.name}</td><td className="r">{r.active} / {r.members}</td><td className="r">{r.calls.toLocaleString()}</td><td className="r ac-mute">{change(r.calls, r.prevCalls) ?? (r.calls > 0 ? '新用起来' : '—')}</td></tr>)}</tbody>
+        <thead><tr><th>部门</th><th className="r">在用 / 人数</th><th className="r">调用</th></tr></thead>
+        <tbody>{depts.data!.rows.map((r) => <tr key={r.name}><td className="ac-ell">{r.name}</td><td className="r ac-mono">{r.active} / {r.members}</td><td className="r ac-mono" title={change(r.calls, r.prevCalls) ?? undefined}>{r.calls.toLocaleString()}</td></tr>)}</tbody>
       </table>
+    </Card>
+  ) : null;
+  // 右栏「系统」：对话模型、向量、备份，名字 — 值
+  const sysCard = canOps ? (
+    <Card icon="settings" title="系统" right={<More to="/admin/settings">系统设置</More>}>
+      <Rows rows={[
+        ['对话模型', m ? <><i className={'ac-dot ' + (m.online || m.mode === 'stub' ? 'ok' : 'bad')} />{m.name || '—'}{!m.online && m.mode !== 'stub' ? ' · 不在线' : ''}</> : '—'],
+        ['向量', consistency.data ? <>{consistency.data.currentModel} · <span className="ac-mono">{consistency.data.totalChunks.toLocaleString()}</span> 块{consistency.data.inconsistent > 0 ? <span className="ac-bad"> · {consistency.data.inconsistent} 块要重建</span> : ''}</> : '—'],
+        ...(backup.data?.rows ?? []).map((r): [ReactNode, ReactNode] => [
+          BACKUP_LABEL[r.kind] ?? r.kind,
+          !r.configured ? <span className="ac-mute">没配置</span>
+            : !r.last ? <span className="ac-mute">还没跑过</span>
+            : <><i className={'ac-dot ' + (r.last.ok === false ? 'bad' : 'ok')} />{r.last.ok === false ? '失败' : r.last.ok ? '成功' : '进行中'} · {when(r.last.startedAt)}</>,
+        ]),
+      ]} />
     </Card>
   ) : null;
   const qualityCard = q ? (
@@ -550,14 +566,22 @@ export function AdminHome() {
         {canStats && (
           <>
             <KpiStrip items={kpis} />
-            <div className="ac-row r2">
-              {docsCard ?? deptCard ?? qualityCard}
-              <HoursCard t={today.data} />
-            </div>
-            <div className="ac-row r3">
-              <CalendarCard days={daily.data?.days ?? []} />
-              <BubbleCard rows={daily.data?.moduleRows ?? []} />
-              {todo.length > 0 || canCorpus || canOps ? <TodoCard items={todo} /> : qualityCard}
+            {/* 左：今天要处理的、资料进度、用量；右：谁在用、系统、回答质量 */}
+            <div className="ac-grid">
+              <div className="ac-col">
+                <TodoCard items={todo} />
+                {docsCard}
+                <HoursCard t={today.data} />
+                <div className="ac-row r2">
+                  <CalendarCard days={daily.data?.days ?? []} />
+                  <BubbleCard rows={daily.data?.moduleRows ?? []} />
+                </div>
+              </div>
+              <div className="ac-col ac-rail">
+                {deptCard}
+                {sysCard}
+                {qualityCard}
+              </div>
             </div>
           </>
         )}

@@ -31,7 +31,7 @@ export default function ApprovalsPage() {
     </button>
   );
   return (
-    <div style={{ flexGrow: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: '#FAFAF9' }}>
+    <div style={{ flexGrow: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-soft)' }}>
       <div style={{ padding: '0 40px', borderBottom: '1px solid var(--line)', background: 'var(--panel)', display: 'flex', gap: 24 }} role="tablist">
         {tabBtn('files', '待审文件', s?.files)}
         {tabBtn('customers', '新增客户申请', s?.customers)}

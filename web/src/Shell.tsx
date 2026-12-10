@@ -105,8 +105,20 @@ export default function Shell() {
   if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
 
   return (
-    <div className="shell">
+    <div className={'shell' + (inAdmin ? ' admin' : '')}>
       <Splash sub="企业智能协作平台" />
+      {/* 后台：顶上一条横栏（标志 · 管理后台，右边回到前台），下面左菜单、右内容 */}
+      {inAdmin && (
+        <header className="adm-top">
+          <NavLink to="/admin" end className="adm-top-brand" aria-label="后台首页"><BrandLockup size={22} sub="管理后台" /></NavLink>
+          <span className="adm-top-r">
+            {(canChat || profile.driveOnly) && (
+              <NavLink to={canChat ? '/chat' : '/drive'} className="adm-top-a"><Icon name="back" size={15} />{canChat ? '回到对话' : '回到资料夹'}</NavLink>
+            )}
+            <span className="adm-top-me"><span className="side-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</span>{profile.displayName}</span>
+          </span>
+        </header>
+      )}
       <aside className={'side' + (min ? ' min' : '') + (inAdmin ? ' admin' : '')} aria-label="侧栏">
         <div className="side-top">
           {min ? <LogoMark size={24} /> : <BrandLockup size={24} />}
