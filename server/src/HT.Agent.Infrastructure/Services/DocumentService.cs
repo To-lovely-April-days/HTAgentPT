@@ -523,7 +523,9 @@ public class DocumentService(
 
         // 下载口与检索 SQL 同一套过滤（FR-4.4：密级、公司归属与数据范围三项同过）：
         // 检索挡住的东西，换个接口不能就拿得到。
-        var deny = DownloadDenyReason(doc) ?? await VisibilityDenyAsync(doc, ct);
+        var deny = DownloadDenyReason(doc);
+        if (deny == "not_reviewed" && (await org.ScopeAsync(ct)).Covers(doc.UploadedById)) deny = null; // 审批人要下原件看全文才能审
+        deny ??= await VisibilityDenyAsync(doc, ct);
         if (deny is not null)
         {
             await audit.WriteAsync(new AuditEntry("doc.download", AuditResult.Denied,
@@ -610,7 +612,7 @@ public class DocumentService(
     /// <summary>资料夹里的资料：只有本人和主管（或本部门）能打开；资料管理员管资料要看，放行。</summary>
     private async Task<string?> VisibilityDenyAsync(Document doc, CancellationToken ct)
     {
-        if (doc.Visibility == DocVisibility.Company || me.Permissions.Contains(PermissionKeys.CorpusManage)) return null;
+        if (doc.Visibility == DocVisibility.Company || doc.UploadedById == me.UserId || me.Permissions.Contains(PermissionKeys.CorpusManage)) return null;
         return (await access.ViewerAsync(ct)).CanSee(doc.Visibility, doc.UploadedById) ? null : "visibility";
     }
 
@@ -619,6 +621,9 @@ public class DocumentService(
     {
         if (doc.IsWithdrawn)
             return "withdrawn"; // 撤回即停止对外可见（FR-2.4/2.6）
+        // 自己上传的：自己总能打开（资料夹里预览、下载自己的文件，不管审没审、开没开「只开资料夹」）
+        if (doc.UploadedById == me.UserId && doc.Kb?.CompanyId == me.CompanyId)
+            return null;
         // 还没审核通过的上传：只有上传人自己和语料管理员能打开
         if (doc.Review != ReviewStatus.Approved && doc.UploadedById != me.UserId
             && !me.Permissions.Contains(PermissionKeys.CorpusManage))
@@ -632,7 +637,9 @@ public class DocumentService(
         // 数据范围（表 3-1）：总部审核人无任何私有库通道；仅公开权限的角色（客户）只可及公开库
         if (kb.Tier == KnowledgeBaseTier.Private && me.RoleCode == RoleCodes.HqReviewer)
             return "reviewer_no_private_access";
+        // 能交资料的就是内部员工（客户没有这项）：开着「只开资料夹」时内部问答权限被收掉，不能因此打不开内部资料
         var hasInternalScope = me.Permissions.Contains(PermissionKeys.QaInternal) ||
+                               me.Permissions.Contains(PermissionKeys.CorpusUpload) ||
                                me.Permissions.Contains(PermissionKeys.CorpusManage) ||
                                me.Permissions.Contains(PermissionKeys.KbManage);
         if (kb.Tier != KnowledgeBaseTier.Public && !hasInternalScope)
