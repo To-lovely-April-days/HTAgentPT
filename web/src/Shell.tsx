@@ -8,6 +8,7 @@ import { useAuth } from './lib/auth';
 import { ClsBadge } from './components/Common';
 import { BrandLockup, LogoMark } from './components/BrandLogo';
 import { Icon } from './components/Icons';
+import { Splash } from './components/Splash';
 import { Perm } from './lib/types';
 
 interface NavItem { to: string; label: string; icon: string; badge?: number; }
@@ -58,12 +59,17 @@ export default function Shell() {
   useEffect(() => {
     try { localStorage.setItem(COLLAPSE_KEY, min ? '1' : '0'); } catch { /* 存不了就只在本页生效 */ }
   }, [min]);
-  // ⌘K（Windows 上 Ctrl+K）：新建对话
+  // ⌘K（Windows 上 Ctrl+K）：新建对话；⌘B：收起 / 展开侧栏
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'k') {
         e.preventDefault();
         nav('/chat', { state: { fresh: Date.now() } });
+      } else if (k === 'b') {
+        e.preventDefault();
+        setMin((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -100,10 +106,11 @@ export default function Shell() {
 
   return (
     <div className="shell">
+      <Splash sub="企业智能协作平台" />
       <aside className={'side' + (min ? ' min' : '') + (inAdmin ? ' admin' : '')} aria-label="侧栏">
         <div className="side-top">
           {min ? <LogoMark size={24} /> : <BrandLockup size={24} />}
-          <button className="side-icon side-collapse" aria-label={min ? '展开侧栏' : '收起侧栏'} title={min ? '展开侧栏' : '收起侧栏'}
+          <button className="side-icon side-collapse" aria-label={min ? '展开侧栏' : '收起侧栏'} title={(min ? '展开侧栏' : '收起侧栏') + (isMac ? ' ⌘B' : ' Ctrl+B')}
             onClick={() => setMin((v) => !v)}>
             <Icon name="panel" size={18} />
           </button>

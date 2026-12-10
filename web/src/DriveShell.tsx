@@ -5,6 +5,7 @@ import { useAuth } from './lib/auth';
 import { ADMIN_PERMS } from './pages/admin/AdminLayout';
 import { BrandLockup } from './components/BrandLogo';
 import { Icon } from './components/Icons';
+import { Splash } from './components/Splash';
 import { Perm } from './lib/types';
 import { SideSlotCtx } from './Shell';
 import './styles/drive.css';
@@ -16,6 +17,7 @@ export default function DriveShell() {
   const has = (p: string) => profile.permissions.includes(p);
   return (
     <div className="dshell">
+      <Splash sub="资料夹" />
       <header className="dshell-top">
         <NavLink to="/drive" end className="dshell-brand" aria-label="资料夹"><BrandLockup size={24} sub="资料夹" /></NavLink>
         <span className="dshell-r">

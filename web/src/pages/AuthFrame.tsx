@@ -13,14 +13,15 @@ export function useSignupOptions(): SignupOptions {
 }
 
 export function AuthFrame({ children, driveOnly, note, wide }: { children: React.ReactNode; driveOnly: boolean; note: string; wide?: boolean }) {
+  // 灰底细网格上一张白卡，标志在卡片顶上（和进场动画是同一个底）
   return (
-    <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--side)', padding: '24px 16px', boxSizing: 'border-box' }}>
-      <div style={{ width: '100%', maxWidth: wide ? 440 : 400 }}>
-        <div style={{ textAlign: 'center', marginBottom: 26 }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><BrandLockup size={40} sub={driveOnly ? '资料夹' : '企业智能协作平台'} big /></div>
-          <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>{note}</div>
+    <div className="auth-bg">
+      <div className="card auth-card" style={{ maxWidth: wide ? 440 : 400 }}>
+        <div className="auth-brand">
+          <BrandLockup size={36} sub={driveOnly ? '资料夹' : '企业智能协作平台'} big />
+          <div className="auth-note">{note}</div>
         </div>
-        <div className="card" style={{ padding: '28px 28px 30px', borderRadius: 18, boxShadow: '0 10px 40px rgba(20,20,20,.07)' }}>{children}</div>
+        {children}
       </div>
     </div>
   );

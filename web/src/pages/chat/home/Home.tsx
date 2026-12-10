@@ -1,11 +1,11 @@
-// 首页（品牌色版）：正中新标志（进场时一笔画出 H、红点一闪），两行大字，下面 4 个起手式（常用技能），输入框在底部。
+// 首页：正中 rt ChemE 横排标志（红泡在字母上一个一个跳，一直轻轻地动），两行大字，下面 4 个起手式（常用技能），输入框在底部。
 // 依次浮上来：标志 → 大字 → 起手式 → 输入框（约 1.6 秒，只在进首页时播一次；系统开了「减少动态效果」就不播）。
 // 有没填完的文档时，大字上方一行小字「接着填」。像素小人照旧坐在输入框上沿（在输入框组件里）。
 import type { ReactNode } from 'react';
 import type { SessionRowT } from '../../../lib/types';
 import type { SkillRow } from '../composerUtil';
 import { Icon } from '../../../components/Icons';
-import { LogoMark } from '../../../components/BrandLogo';
+import { LogoLockup } from '../../../components/BrandLogo';
 
 /** 起手式前面的小图标：按技能名认个大概。 */
 function iconOf(s: SkillRow): string {
@@ -38,7 +38,7 @@ export function Home({ composer, skills, onSkill, drafts, onOpenDoc }: {
             <i />「{draft.templateName}」还没填完（{draft.done}/{draft.total}）<b>接着填</b><Icon name="right" size={13} />
           </button>
         )}
-        <LogoMark size={64} anim />
+        <div className="hm2-logo rise r0"><LogoLockup size={44} hop /></div>
         <h1 className="hm2-t1 rise r1">懂化工装置的助手</h1>
         <p className="hm2-t2 rise r2">查资料 · 算参数 · 出文件</p>
         {skills.length > 0 && (

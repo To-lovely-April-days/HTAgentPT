@@ -21,11 +21,11 @@ interface NoResultRow { question: string; count: number; lastAt: string }
 
 /** 界面上的五类：翻译、报修工单量小，并成「其他」。 */
 const GROUPS = [
-  { name: '检索问答', c: '#141414', of: ['检索问答'] },
-  { name: '项目查询', c: '#6E7B8B', of: ['项目查询'] },
-  { name: '出文档', c: '#C8102E', of: ['出文档'] },
-  { name: '故障案例', c: '#B9C1CA', of: ['故障案例'] },
-  { name: '其他', c: '#E2E5E8', of: ['翻译', '报修工单'] },
+  { name: '检索问答', c: '#3B33A6', of: ['检索问答'] },
+  { name: '项目查询', c: '#9AA1AC', of: ['项目查询'] },
+  { name: '出文档', c: '#CFCBF1', of: ['出文档'] },
+  { name: '故障案例', c: '#6B7280', of: ['故障案例'] },
+  { name: '其他', c: '#E2E4E9', of: ['翻译', '报修工单'] },
 ];
 const groupSum = (mods: Record<string, number>, g: (typeof GROUPS)[number]) => g.of.reduce((s, m) => s + (mods[m] ?? 0), 0);
 const LEVELS = ['#EBEDF0', '#9BE9A8', '#40C463', '#30A14E', '#216E39'];

@@ -20,8 +20,8 @@ export default function UsersPage() {
   const pending = useQuery({ queryKey: ['signups', false], queryFn: () => get<SignupRow[]>('/api/signups'), refetchInterval: 60_000 }).data?.length ?? 0;
   const tabStyle = (on: boolean): React.CSSProperties => ({
     height: 48, display: 'inline-flex', alignItems: 'center', fontSize: 14, cursor: 'pointer', background: 'none', border: 'none',
-    fontFamily: 'var(--font)', padding: 0, borderBottom: on ? '2px solid var(--ink)' : '2px solid transparent',
-    color: on ? 'var(--ink)' : '#5a5a5a', fontWeight: on ? 600 : 400,
+    fontFamily: 'var(--font)', padding: 0, borderBottom: on ? '2px solid var(--accent)' : '2px solid transparent',
+    color: on ? 'var(--accent-ink)' : 'var(--ink-2)', fontWeight: on ? 600 : 400,
   });
   const tabs: [Tab, string][] = [['org', '组织架构'], ['positions', '职位'], ['accounts', '账号'], ['signups', '待审批注册'], ['roles', '角色与功能权限']];
   return (

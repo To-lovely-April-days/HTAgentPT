@@ -169,7 +169,7 @@ export default function AccountsTab() {
                       <td><input type="checkbox" aria-label={`选择 ${u.displayName}`} checked={sel.has(u.id)} onChange={() => toggle(u.id)} /></td>
                       <td>
                         <span className="us-who">
-                          <i aria-hidden="true" style={{ background: isHead ? 'var(--brand)' : u.kind === 'Customer' ? '#8a5a00' : undefined }}>{u.displayName.slice(0, 1)}</i>
+                          <i aria-hidden="true" style={{ background: isHead ? 'var(--accent)' : u.kind === 'Customer' ? '#8a5a00' : undefined }}>{u.displayName.slice(0, 1)}</i>
                           <span style={{ display: 'flex', flexDirection: 'column' }}><b>{u.displayName}</b><span className="dash-muted" style={{ fontSize: 12 }}>{u.username}</span></span>
                         </span>
                       </td>

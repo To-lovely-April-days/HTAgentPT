@@ -1965,3 +1965,166 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .tool-card.calc-group .tool-ic { width: 22px; height: 22px; font-size: 11px; opacity: .7; }
 .calc-run + .calc-run { border-top: 1px solid var(--line); }
 .calc-run-hd { padding: 8px 16px 0; font-size: 12px; color: var(--ink-3); }
+
+
+/* ── 工程风主题（rt ChemE）：灰工作区上摆白面板，靛蓝一种主色；红只留给标志和提醒 ──
+   放在文件最后，覆盖前面的黑/红配色。数字一律等宽。 */
+:root {
+  --bg: #ECEDF1; --bg-soft: #F7F8FA; --panel: #fff; --side: #fff;
+  --line: #E2E4E9; --line-strong: #DADDE3; --line-soft: #EEF0F3;
+  --ink: #16181D; --ink-2: #3F4450; --ink-3: #6B7280; --ink-4: #9AA1AC;
+  --accent: #3B33A6; --accent-ink: #28227A; --accent-bg: #F3F2FC; --accent-line: #CFCBF1; --accent-halo: rgba(59, 51, 166, .14);
+  --brand: #DC0A10; --brand-bg: #FDECEC; --brand-fg: #C8262B;
+  --ok: #087A45;
+}
+body { background: var(--bg); font-variant-numeric: tabular-nums; }
+a:hover { color: var(--accent); }
+.pbtn { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.pbtn:hover { background: var(--accent-ink); }
+.inp:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+
+/* 外框：灰底上左右两张白卡，只有细边，不要投影 */
+.shell { background: var(--bg); }
+.side, .shell-main { border-color: var(--line); box-shadow: none; }
+
+/* 侧栏选中：淡紫底、字加粗、图标变靛蓝；不加框不加色条 */
+.side-row:hover, .side-link:hover, .side-hist:hover { background: var(--bg-soft); }
+.side-row.on, .side-link.on, .side-hist.on { background: var(--accent-bg); color: var(--accent-ink); font-weight: 600; box-shadow: none; }
+.side-row.on svg, .side-link.on svg { color: var(--accent); }
+.side-head span { color: var(--accent); }
+.side-badge { background: var(--accent); }
+.side-new { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.side-new:hover { background: var(--accent-ink); }
+
+/* 输入框：聚焦时一圈淡紫；发送是靛蓝圆按钮带淡紫晕 */
+.composer { border-color: var(--line); }
+.composer:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-halo), 0 4px 18px rgba(16, 24, 40, .05); }
+.composer-send { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.composer-send:hover:not(:disabled) { background: var(--accent-ink); }
+.composer-send:disabled { background: var(--accent); opacity: .35; box-shadow: none; }
+.composer-tool:hover { background: var(--bg-soft); }
+.composer-tool.on { background: var(--accent-bg); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.composer-qs-pop button:hover, .composer-qs-pop button.on { background: var(--accent-bg); }
+.chat-pill { border-color: var(--line); box-shadow: none; }
+.chat-pill i { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+
+/* 对话：用户浅灰气泡；回答左边是像素小桐 */
+.chat-user-bubble { background: #F2F3F6; }
+.chat-avatar.mascot { background: transparent; width: 30px; height: 30px; align-items: flex-start; padding-top: 1px; image-rendering: pixelated; }
+
+/* 引用、出处：选中用靛蓝 */
+.pcite.on { background: var(--accent); border-color: var(--accent); }
+.refs-chunk.on { background: var(--accent-bg); border-left-color: var(--accent); }
+.refs-chunk.on .refs-n { background: var(--accent); }
+
+/* 「正在做」：靛蓝彗星尾 */
+.comet::before { background: conic-gradient(from 0deg, rgba(59, 51, 166, 0) 0 55%, rgba(59, 51, 166, .25) 75%, #3B33A6 100%); animation-duration: .9s; }
+
+/* 文件图标（折角纸 + 色带） */
+.ft-doc { display: block; flex: 0 0 auto; filter: drop-shadow(0 1px 1px rgba(16, 24, 40, .08)); }
+
+/* 标志横排：后面的小字用一条竖线隔开；登录页（big）小字放到标志下面 */
+.brand-lockup.rt { gap: 10px; }
+.brand-lockup.rt > span { padding-left: 10px; border-left: 1px solid var(--line-strong); font-size: 12.5px; color: var(--ink-3); line-height: 16px; }
+.brand-lockup.rt.big { flex-direction: column; align-items: center; gap: 12px; }
+.brand-lockup.rt.big > span { padding-left: 0; border-left: none; font-size: 12px; letter-spacing: .14em; color: var(--ink-3); }
+
+/* 首页标志：红泡在 t → C → h → e → m → E 上一个一个跳，落到哪个字母那个字母轻轻一压，再跳回 t */
+.rt-hopping .rt-hop { transform-box: fill-box; transform-origin: center; animation: rt-hop 7s linear infinite; }
+.rt-hopping .rt-b2 { transform-box: fill-box; transform-origin: center; animation: rt-drift 3.5s ease-in-out infinite alternate; }
+@keyframes rt-drift { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(1.5px, -3px); opacity: .55; } }
+@keyframes rt-hop { 0% { transform:translate(0,0) } 14% { transform:translate(0,-2.5px) } 30% { transform:translate(0,0); animation-timing-function:cubic-bezier(.3,0,.6,1) } 33.5% { transform:translate(44.8px,-18.0px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 37% { transform:translate(89.5px,28.6px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 40.5% { transform:translate(103.8px,10.6px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 44% { transform:translate(118.0px,28.6px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 47.5% { transform:translate(138.4px,10.6px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 51% { transform:translate(158.9px,44.4px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 54.5% { transform:translate(177.3px,26.4px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 58% { transform:translate(195.7px,44.4px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 61.5% { transform:translate(215.2px,10.6px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 65% { transform:translate(234.8px,28.6px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 72% { transform:translate(117px,-30px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 79% { transform:translate(0,0) scale(1.12,.86); animation-timing-function:ease-out } 83% { transform:translate(0,0) } 100% { transform:translate(0,0) } }
+.rt-hopping .rt-l0 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit0 7s linear infinite; }
+@keyframes rt-hit0 { 0%, 36%, 40%, 100% { transform: none; } 37.6% { transform: translateY(2.5px) scaleY(.93); } }
+.rt-hopping .rt-l1 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit1 7s linear infinite; }
+@keyframes rt-hit1 { 0%, 43%, 47%, 100% { transform: none; } 44.6% { transform: translateY(2.5px) scaleY(.93); } }
+.rt-hopping .rt-l2 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit2 7s linear infinite; }
+@keyframes rt-hit2 { 0%, 50%, 54%, 100% { transform: none; } 51.6% { transform: translateY(2.5px) scaleY(.93); } }
+.rt-hopping .rt-l3 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit3 7s linear infinite; }
+@keyframes rt-hit3 { 0%, 57%, 61%, 100% { transform: none; } 58.6% { transform: translateY(2.5px) scaleY(.93); } }
+.rt-hopping .rt-l4 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit4 7s linear infinite; }
+@keyframes rt-hit4 { 0%, 64%, 68%, 100% { transform: none; } 65.6% { transform: translateY(2.5px) scaleY(.93); } }
+@media (prefers-reduced-motion: reduce) {
+  .rt-hopping .rt-hop, .rt-hopping .rt-b2, .rt-hopping [class^="rt-l"] { animation: none; }
+}
+
+/* 对话右侧「这次用到的」：只在对话里出现；窄屏不显示 */
+.used { flex: 0 0 272px; min-width: 0; height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel);
+  animation: used-in .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes used-in { from { opacity: 0; transform: translateX(16px); } }
+.used-hd { flex-shrink: 0; display: flex; align-items: baseline; gap: 8px; padding: 16px 12px 10px 18px; }
+.used-hd b { font-size: 13.5px; font-weight: 600; }
+.used-hd small { font-size: 11.5px; color: var(--ink-4); }
+.used-x, .used-open { margin-left: auto; align-self: center; width: 28px; height: 28px; border: none; border-radius: 8px; background: none; color: var(--ink-3);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.used-x:hover, .used-open:hover { background: var(--bg-soft); color: var(--ink); }
+.used-open { position: absolute; top: 12px; right: 14px; z-index: 3; margin: 0; }
+.used-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 18px 18px; }
+.used-empty { font-size: 12.5px; color: var(--ink-4); line-height: 1.7; padding: 6px 0; }
+.used-sec { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; font-size: 11.5px; color: var(--ink-3); letter-spacing: .04em; }
+.used-sec span { font-family: var(--mono); color: var(--ink-4); }
+.used-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 6px; margin: 0 -6px; box-sizing: content-box; border: none; border-bottom: 1px solid var(--line-soft);
+  border-radius: 6px; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.used-row:hover { background: var(--accent-bg); }
+.used-ic { width: 20px; height: 20px; border-radius: 5px; background: var(--bg-soft); color: var(--ink-3); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.used-n { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.used-p { flex: 0 0 auto; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+@media (max-width: 1180px) { .used, .used-open { display: none; } }
+@media (prefers-reduced-motion: reduce) { .used { animation: none; } }
+
+/* 侧栏收起（⌘B）：只留一条图标；宽度有个短动画，按钮翻个面 */
+.side { transition: flex-basis .28s cubic-bezier(.2,.8,.2,1), width .28s cubic-bezier(.2,.8,.2,1), padding .28s; }
+.side.min .side-top { flex-direction: column; gap: 10px; padding: 0; }
+.side-collapse svg { transition: transform .28s; }
+.side.min .side-collapse svg { transform: scaleX(-1); }
+.side.min .side-new { width: 40px; align-self: center; }
+@media (prefers-reduced-motion: reduce) { .side, .side-collapse svg { transition: none; } }
+
+/* 进场动画（components/Splash.tsx）：灰底细网格上，rt ChemE 一笔一笔画出来，红泡弹出，再淡出 */
+.splash { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 28px 28px; background-position: center; transition: opacity .5s ease .1s; }
+.splash.out { opacity: 0; pointer-events: none; }
+.splash-box { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.splash-sub { font-size: 13px; letter-spacing: .32em; margin-right: -.32em; color: var(--ink-3); opacity: 0; animation: splash-fade .5s ease 1.9s forwards; }
+.splash-skip { position: absolute; bottom: 28px; font-size: 11.5px; color: var(--ink-4); opacity: 0; animation: splash-fade .4s ease 1s forwards; }
+.splash.out .splash-sub, .splash.out .splash-skip { opacity: 0; animation: none; transition: opacity .2s; }
+@keyframes splash-fade { to { opacity: 1; } }
+.rt-draw .rt-pr, .rt-draw .rt-pt, .rt-draw .rt-div, .rt-draw [class^="rt-l"] { stroke-dasharray: 1; stroke-dashoffset: 1; animation: rt-drawln .6s cubic-bezier(.6,0,.3,1) forwards; }
+.rt-draw .rt-pr { animation-delay: .15s; }
+.rt-draw .rt-pt { animation-delay: .45s; animation-duration: .7s; }
+.rt-draw .rt-div { animation-delay: 1.2s; animation-duration: .4s; }
+.rt-draw [class^="rt-l"] { animation-delay: calc(1.3s + var(--i, 0) * .11s); animation-duration: .5s; }
+@keyframes rt-drawln { to { stroke-dashoffset: 0; } }
+.rt-draw .rt-b1 { transform-box: fill-box; transform-origin: center; animation: rt-pop .55s cubic-bezier(.3,1.7,.5,1) 1s both; }
+.rt-draw .rt-b2 { transform-box: fill-box; transform-origin: center; animation: rt-pop2 .6s ease-out 1.2s both; }
+@keyframes rt-pop { from { transform: translateY(14px) scale(0); } }
+@keyframes rt-pop2 { from { transform: translateY(10px) scale(.3); opacity: 0; } }
+/* 外框跟着进来：侧栏从左滑进，主区往上浮 */
+.splash.out ~ .side { animation: splash-l .6s cubic-bezier(.2,.8,.2,1) both; }
+.splash.out ~ .shell-main { animation: splash-up .6s cubic-bezier(.2,.8,.2,1) .08s both; }
+@keyframes splash-l { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes splash-up { from { opacity: 0; transform: translateY(14px); } }
+
+/* 计划里正在做的那一步：靛蓝彗星尾；小人旁边的光标也换成靛蓝 */
+.pl-mk.now { color: var(--accent); background: var(--accent-bg); }
+.pl-mk.now::before { background: conic-gradient(from 0deg, rgba(59, 51, 166, 0) 0 55%, rgba(59, 51, 166, .25) 75%, #3B33A6 100%); animation-duration: .9s; }
+.pl-mk.done { background: var(--ok); }
+.splash.out ~ .dshell-top { animation: splash-up .5s cubic-bezier(.2,.8,.2,1) both; }
+.splash.out ~ .dshell-main { animation: splash-up .6s cubic-bezier(.2,.8,.2,1) .08s both; }
+
+/* 登录、注册（pages/AuthFrame.tsx）：灰底细网格上一张白卡，标志在卡片顶上 */
+.auth-bg { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box;
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 28px 28px; background-position: center; }
+.auth-card { width: 100%; padding: 30px 28px 28px; border-radius: 14px; border-color: var(--line); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+.auth-brand { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 22px; text-align: center; }
+.auth-note { font-size: 12.5px; color: var(--ink-3); }
+.auth-card .pbtn { box-shadow: none; }
+
+/* 后台里剩下的几处选中、比例条、主管头像：红改靛蓝（红只留给出错、待办数、必填） */
+.dash-gap-bar, .us-gap i { background: var(--accent); }
+.fm-act:hover { color: var(--accent); }
+.org-av.head { background: var(--accent); }

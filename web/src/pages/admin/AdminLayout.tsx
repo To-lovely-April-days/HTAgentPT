@@ -1,5 +1,5 @@
 // 管理后台框架：谁能进、看到哪些菜单都按权限给（不认角色名）。部门主管不是角色，按组织架构认（审批接口说他是不是主管）。
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Perm } from '../../lib/types';
 
 /** 能进后台的管理类权限：有任何一项，侧栏就有「管理后台」。部门主管另算。 */
@@ -61,9 +61,25 @@ export function adminNavFor(has: (p: string) => boolean, isHead: boolean) {
 /** 能不能进后台：有管理类权限，或者是部门主管。 */
 export const canEnterAdmin = (has: (p: string) => boolean, isHead: boolean) => isHead || ADMIN_PERMS.some(has);
 
+/** 当前地址对应的后台菜单项；后台首页和没在菜单里的页（如预览原文）不出页头。 */
+function pageOf(path: string): { group: string; name: string } | null {
+  const p = path.replace(/\/+$/, '');
+  for (const g of ADMIN_NAV) {
+    for (const it of g.items) if (it.to !== '/admin' && it.to === p) return { group: g.label, name: it.name };
+  }
+  return null;
+}
+
 export default function AdminLayout() {
+  const page = pageOf(useLocation().pathname);
   return (
     <div style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: 'var(--panel)' }}>
+      {page && (
+        <header className="adm-head">
+          <span>管理后台{page.group ? ` · ${page.group}` : ''}</span>
+          <h1>{page.name}</h1>
+        </header>
+      )}
       <Outlet />
     </div>
   );

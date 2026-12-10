@@ -27,10 +27,11 @@ import { AgentsCard } from './AgentsCard';
 import { PlanCard } from './PlanCard';
 import { WrapCard } from './WrapCard';
 import { RefPanel, StepsCard, VerifyBar } from './AssistantParts';
+import { UsedPanel } from './UsedPanel';
 import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
 import { Icon } from '../../components/Icons';
-import { LogoMark } from '../../components/BrandLogo';
+import { AvatarPet } from '../../components/pet/AvatarPet';
 import { FileGlyph } from '../../components/FileTypeIcon';
 import { Notice } from './Notice';
 import { ATTACH_ACCEPT, formatSize, useAttachments } from './useAttachments';
@@ -147,6 +148,14 @@ export default function ChatPage() {
   // 右侧参考资料：看的是哪条回答、聚焦第几条依据。null 为收起
   const [refs, setRefs] = useState<{ msgId: string; focus: number | null } | null>(null);
   const showRefs = useCallback((msgId: string, focus: number | null = null) => setRefs({ msgId, focus }), []);
+  // 右侧「这次用到的」：对话里才有；收没收记在这台电脑上
+  const [usedOpen, setUsedOpen] = useState(() => {
+    try { return localStorage.getItem('htlab.used.open') !== '0'; } catch { return true; }
+  });
+  const toggleUsed = (v: boolean) => {
+    setUsedOpen(v);
+    try { localStorage.setItem('htlab.used.open', v ? '1' : '0'); } catch { /* 存不了就只在本页生效 */ }
+  };
   const [showPreview, setShowPreview] = useState(true);
   // 右侧预览面板：网页代码、网页浏览、长文档、文件。打开时盖住参考资料
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -252,7 +261,6 @@ export default function ChatPage() {
     void qc.invalidateQueries({ queryKey: ['home-today'] });
   }, [mem.data, qc]);
   const sessions = useQuery({ queryKey: ['qa-sessions'], queryFn: () => get<QaSessionRow[]>('/api/qa-sessions') });
-  const docsToday = useQuery({ queryKey: ['home-docs-today'], staleTime: 600_000, retry: false, queryFn: () => get<{ count: number }>('/api/home/docs-today') });
   // 侧栏的对话按今天 / 昨天 / 更早分组，每组能收起（记在这台电脑上）
   const [sideOpen, setSideOpen] = useState<'search' | 'skills' | 'projects' | null>(null);
   const [sideQuery, setSideQuery] = useState('');
@@ -671,6 +679,10 @@ export default function ChatPage() {
   const attachProps = canAttach ? { files: att.files, onAdd: att.add, onRemove: att.remove } : undefined;
   const crumbTitle = sessions.data?.find((x) => x.id === qaSessionId)?.title ?? msgs.find((m) => m.role === 'user')?.text.slice(0, 30) ?? '';
   const refMsg = refs ? byId.get(refs.msgId) : undefined;
+  // 右边已经被预览、参考资料占着时，「这次用到的」先让开
+  const sideBusy = !!panel || !!(genSessionId && showPreview) || !!(refs && refMsg?.evidence);
+  const usedSources = useMemo(() => msgs.filter((m) => m.role === 'assistant' && (m.evidence?.used.length ?? 0) > 0)
+    .map((m) => ({ msgId: m.id, cards: m.evidence!.used })), [msgs]);
   // 这条对话里写过的所有网页（每次改都是新的一版）
   const htmlVersions = useMemo(() => msgs.filter((m) => m.role === 'assistant' && !m.streaming).flatMap((m) => htmlBlocks(m.text)), [msgs]);
 
@@ -740,9 +752,10 @@ export default function ChatPage() {
           </>, sideSlot)}
 
         <div className="chat-page">
-          {msgs.length === 0 && !projectId && <div className="chat-tag">HTLAB 智能助手 · 内网</div>}
-          {msgs.length === 0 && !projectId && (docsToday.data?.count ?? 0) > 0 && (
-            <div className="chat-pill"><i />资料库今天新增 {docsToday.data!.count} 份</div>
+          {msgs.length > 0 && !usedOpen && !sideBusy && (
+            <button type="button" className="used-open" title="展开右边「这次用到的」" aria-label="展开右边" onClick={() => toggleUsed(true)}>
+              <Icon name="panelR" size={16} />
+            </button>
           )}
           {project && msgs.length > 0 && (
             <div className="chat-crumb">
@@ -822,6 +835,9 @@ export default function ChatPage() {
           <RefPanel key={refs.msgId} used={refMsg.evidence.used} other={refMsg.evidence.other} focus={refs.focus}
             onFocus={(n) => setRefs({ msgId: refs.msgId, focus: n })} onClose={() => setRefs(null)}
             onOpenWeb={(n) => { const it = webItem(refMsg.evidence!.used, n); if (it) openPreview(it); }} />
+        )}
+        {!sideBusy && usedOpen && msgs.length > 0 && (
+          <UsedPanel sources={usedSources} onOpen={(msgId, n) => setRefs({ msgId, focus: n })} onClose={() => toggleUsed(false)} />
         )}
         {pptPick && <PptPicker value={ppt} onPick={setPpt} onClose={() => setPptPick(false)} skillName={skill?.ppt ? skill.name : undefined} />}
         {projectDlg && (
@@ -1025,19 +1041,21 @@ function AssistantMessage() {
   const active = isLast && !busy;
 
   // 正在回答：小人跳进这条回答里干活（左边的头像先空着，免得两个小人）
-  const staging = !!m.streaming && !m.agentSteps;
+  // 有执行计划时不上「舞台」，小人留在左边的头像里，跟着当前那一步换动作
+  const hasPlan = !!m.plan && m.plan.items.length > 0;
+  const staging = !!m.streaming && !m.agentSteps && !hasPlan;
   // 「列计划」「翻看技能」不算查了几步，也不摆给用户看（技能是助手自己的答题指南）
   const plainSteps = (m.steps ?? []).filter((s) => !HIDDEN_STEPS.has(s.tool));
   return (
     <MessagePrimitive.Root className={'chat-assistant' + (staging ? ' staging' : '')}>
-      <span className="chat-avatar logo" aria-hidden="true"><LogoMark size={26} /></span>
+      <span className="chat-avatar mascot" aria-hidden="true" title="小桐"><AvatarPet steps={m.steps ?? []} live={!!m.streaming && hasPlan && !m.plan?.finished} hasText={!!m.text} /></span>
       <div className="chat-bubble">
         {m.intent === 'general' && (
           <div className="hint" style={{ marginBottom: 7 }}>通用回答 · 未引用企业资料</div>
         )}
         {m.notice && <div className="hint" style={{ marginBottom: 7 }}>{m.notice}</div>}
         {m.agentSteps && <AgentProgressCard steps={m.agentSteps} streaming={m.streaming} />}
-        {m.plan && m.plan.items.length > 0
+        {m.plan && hasPlan
           ? <PlanCard plan={m.plan} steps={m.steps ?? []} streaming={!!m.streaming} seconds={m.seconds} />
           : <>
             {staging && <ThinkingStage steps={plainSteps} hasText={!!m.text} />}

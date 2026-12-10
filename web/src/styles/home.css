@@ -242,3 +242,11 @@
 .hm2-chip-i { width: 26px; height: 26px; border-radius: 7px; }
 .hm2-bottom { width: 100%; max-width: 680px; margin: 0 auto; }
 .hm2-bottom .composer { padding: 12px 12px 8px 14px; gap: 10px; }
+
+/* 首页标志：rt ChemE 横排，不大；上面留出红泡跳起来的空间 */
+.hm2-logo { padding-top: 14px; display: flex; justify-content: center; }
+.hm2-logo + .hm2-t1 { margin-top: 22px !important; font-size: 28px !important; }
+.hm2-logo ~ .hm2-t2 { font-size: 28px !important; color: var(--ink-3); }
+
+/* 工程风：小人旁的光标、正在做的那一步用靛蓝 */
+.ts-say i, .ts-tr.running i { color: var(--accent); }

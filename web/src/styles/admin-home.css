@@ -1,10 +1,10 @@
-/* 后台首页（卡片版）：白为主，黑和品牌红点缀。大圆角白卡 + 很轻的阴影，左上角浅灰图标块，状态用浅色小胶囊。 */
+/* 后台首页（卡片版）。文件最后一段是新风格（灰底白卡、靛蓝主色），覆盖前面的样式。 */
 .ac { background: #f8f8f6; }
 .ac-in { max-width: 1520px; margin: 0 auto; padding: 22px 28px 40px; display: flex; flex-direction: column; gap: 16px; }
 
 /* 后台里的侧栏：选中的菜单浅红底红字 */
-.side.admin .side-link.on { background: #fdeef0; color: var(--brand); box-shadow: none; }
-.side.admin .side-link.on svg { color: var(--brand); }
+.side.admin .side-link.on { background: var(--accent-bg); color: var(--accent-ink); box-shadow: none; }
+.side.admin .side-link.on svg { color: var(--accent); }
 
 .ac-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 2px 2px 2px; }
 .ac-head-t { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -89,9 +89,9 @@
 .ac-hbars { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
 .ac-hbar { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .ac-hbar i { display: block; width: 100%; max-width: 34px; border-radius: 10px; background: linear-gradient(180deg, #fbfbfa, #efefed); }
-.ac-hbar.on i { background: var(--brand); box-shadow: 0 6px 14px rgba(200, 16, 46, .22); }
+.ac-hbar.on i { background: var(--accent); box-shadow: none; }
 .ac-hbar span { font-size: 11px; color: #a9a9a6; height: 14px; white-space: nowrap; }
-.ac-busy { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #f1f1ef, #f3c6cd 60%, var(--brand)); }
+.ac-busy { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--line-soft), var(--accent-line) 60%, var(--accent)); }
 .ac-busy-l { display: flex; justify-content: space-between; font-size: 11.5px; color: #a9a9a6; }
 
 /* 近 5 周每天用量 */
@@ -106,24 +106,24 @@
 .ac-cal-c .l4 { background: #a9a9a5; color: #fff; font-weight: 500; }
 .ac-cal-c .weekend { background: #f8f8f6; color: #c0c0bc; }
 .ac-cal-c .future { border: 1px dashed #e2e2df; }
-.ac-cal-c .today { background: var(--brand); color: #fff; font-weight: 600; box-shadow: 0 0 0 3px #fbd9de; }
+.ac-cal-c .today { background: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 0 0 3px var(--accent-halo); }
 .ac-cal-l { display: flex; align-items: center; gap: 6px; padding: 0 18px 16px; font-size: 11.5px; color: #a9a9a6; }
 .ac-cal-l i { width: 11px; height: 11px; }
 .ac-cal-l .l1 { background: #f4f4f2; } .ac-cal-l .l2 { background: #e7e7e4; } .ac-cal-l .l3 { background: #d3d3cf; } .ac-cal-l .l4 { background: #a9a9a5; }
 .ac-cal-l span { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
-.ac-cal-l .today { width: 9px; height: 9px; background: var(--brand); }
+.ac-cal-l .today { width: 9px; height: 9px; background: var(--accent); }
 
 /* 主要用来做什么 */
 .ac-bubbles { position: relative; height: 200px; margin: 0 18px; }
 .ac-bub { position: absolute; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ac-bub.b0 { background: #fde7ea; color: var(--brand); font-size: 18px; }
+.ac-bub.b0 { background: var(--accent-bg); color: var(--accent); font-size: 18px; }
 .ac-bub.b1 { background: #2a2a2a; color: #fff; }
 .ac-bub.b2 { background: #e7e7e4; color: #2e2e2b; }
 .ac-bub.b3 { background: #f4f4f2; color: #6b6b68; font-size: 12px; }
 .ac-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px 18px 16px; }
 .ac-legend span { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #efefed; border-radius: 999px; padding: 3px 10px; font-size: 12px; color: #55554f; }
 .ac-legend i { width: 7px; height: 7px; border-radius: 50%; }
-.ac-legend .b0 { background: var(--brand); } .ac-legend .b1 { background: #2a2a2a; } .ac-legend .b2 { background: #a9a9a5; } .ac-legend .b3 { background: #d3d3cf; }
+.ac-legend .b0 { background: var(--accent); } .ac-legend .b1 { background: #2a2a2a; } .ac-legend .b2 { background: #a9a9a5; } .ac-legend .b3 { background: #d3d3cf; }
 
 /* 要处理 */
 .ac-todo { padding: 0 18px 10px; }
@@ -158,3 +158,74 @@
   .ac-kpis { grid-template-columns: minmax(0, 1fr); }
   .ac-kpi { border-left: 0; }
 }
+
+/* ── 新风格（和设计稿 AdminHome2 一样）：灰底白卡、只有细边；不要图标方块、不要一排数字方块；待办是小圆点 + 一句话 + 靛蓝「去处理 ›」 ── */
+.shell-main:has(.ac) { background: transparent; border-color: transparent; }
+.ac { background: transparent; }
+.ac-in { padding: 8px 4px 32px; gap: 6px; }
+.ac-head { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+.ac-head h1 { font-size: 20px; }
+.ac-head p { font-size: 13px; color: var(--ink-3); }
+.ac-hbtn { border-color: var(--line-strong); height: 34px; }
+.ac-hbtn.dark { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.ac-scope { border-color: var(--line); }
+.ac-alert { border: 1px solid #F5C9CB; border-radius: 12px; background: var(--brand-bg); }
+.ac-card { border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
+.ac-row, .ac-grid { gap: 6px; }
+.ac-col { gap: 6px; }
+.ac-card-hd { padding: 14px 18px 8px; }
+.ac-card-hd h2 { font-size: 14px; }
+.ac-tile { display: none; }
+.ac-count { background: none; padding: 0; font-family: var(--mono); color: var(--ink-3); }
+.ac-sub { color: var(--ink-4); }
+.ac-more { color: var(--accent); font-weight: 500; }
+.ac-more:hover { color: var(--accent-ink); }
+.ac-mute { color: var(--ink-3); }
+.ac-table th { color: var(--ink-3); font-size: 11.5px; }
+.ac-table td { border-top-color: var(--line-soft); }
+.ac-file-i { background: var(--bg-soft); }
+.ac-ava { background: var(--accent); }
+.ac-pill { background: var(--bg-soft); color: var(--ink-2); border: 1px solid var(--line); }
+.ac-pill.ink { background: var(--accent-bg); color: var(--accent-ink); border-color: var(--accent-line); }
+.ac-pill.dark { background: var(--accent); color: #fff; border-color: var(--accent); }
+.ac-pill.red { background: var(--brand-bg); color: var(--brand-fg); border-color: #F5C9CB; }
+.ac-btn { border-color: var(--line-strong); }
+.ac-btn.dark { background: var(--accent); border-color: var(--accent); }
+
+/* 第一行几个数：不做方块，「名字 值」排成一行，中间细竖线隔开 */
+.ac-kpis { padding: 12px 0; }
+.ac-kpi { padding: 0 18px; border-left-color: var(--line-soft); }
+.ac-kpi-t { flex-direction: row; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ac-kpi-t > span { font-size: 12.5px; color: var(--ink-3); }
+.ac-kpi-t b { font-family: var(--mono); font-size: 18px; font-weight: 600; letter-spacing: 0; }
+.ac-kpi-t small { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+@media (max-width: 1100px) { .ac-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; } .ac-kpi:nth-child(3) { border-left: 0; } }
+
+/* 今天各时段：上面三个数也不要方块 */
+.ac-stats > div { border: 0; border-radius: 0; padding: 4px 6px; border-left: 1px solid var(--line-soft); }
+.ac-stats > div:first-child { border-left: 0; }
+.ac-stats b { font-family: var(--mono); }
+.ac-stats span { color: var(--ink-3); }
+.ac-hbar i { border-radius: 4px; background: var(--line-soft); }
+.ac-hbar span, .ac-busy-l, .ac-cal-w, .ac-cal-l { color: var(--ink-3); }
+
+/* 主要用来做什么：一种主色由深到浅 */
+.ac-bub.b0 { background: var(--accent); color: #fff; }
+.ac-bub.b1 { background: var(--accent-line); color: var(--accent-ink); }
+.ac-bub.b2 { background: var(--accent-bg); color: var(--accent-ink); }
+.ac-bub.b3 { background: var(--bg-soft); color: var(--ink-3); }
+.ac-legend span { border-color: var(--line); color: var(--ink-2); }
+.ac-legend .b0 { background: var(--accent); } .ac-legend .b1 { background: var(--accent-line); } .ac-legend .b2 { background: var(--accent-bg); border: 1px solid var(--accent-line); } .ac-legend .b3 { background: var(--line-strong); }
+
+/* 要处理：小圆点 + 标题和一句说明 + 右边靛蓝的「去处理 ›」 */
+.ac-todo-r { border-top-color: var(--line-soft); }
+.ac-todo-i { width: 7px; height: 7px; border: 0; border-radius: 50%; background: var(--accent); }
+.ac-todo-i svg { display: none; }
+.ac-todo-r .ac-btn, .ac-todo-r .ac-btn.dark { border: 0; background: none; color: var(--accent); min-width: 0; padding: 0 2px; font-weight: 600; box-shadow: none; }
+.ac-todo-r .ac-btn::after { content: " ›"; }
+.ac-todo-r .ac-btn:hover { color: var(--accent-ink); }
+
+/* 后台各页顶上的页头（AdminLayout）：小字是哪一组，大字是页名 */
+.adm-head { flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: 18px 40px 12px; background: var(--panel); }
+.adm-head span { font-size: 12px; color: var(--ink-3); }
+.adm-head h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }

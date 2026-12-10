@@ -8,6 +8,7 @@ import { ApiError, del, download, get, patch, post } from '../../lib/api';
 import type { DocRow, DocVisibility, DriveDept, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, SharedFileRow, SignupRow, VocabRow } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
+import { FileTile } from '../../components/FileTypeIcon';
 import { DocPreviewModal } from '../chat/ResultCards';
 import { pickedFromDrop, uploadOne, type Picked } from './driveUpload';
 import '../../styles/drive.css';
@@ -35,12 +36,6 @@ const VIS: Record<DocVisibility, [string, string]> = {
   Departments: ['指定部门', '选的几个部门（含它们下面的部门）都能查'],
   Company: ['全公司', '所有员工按密级都能查（客户门户看不到）'],
 };
-const EXT_COLOR: Record<string, [string, string]> = {
-  PDF: ['#FDECEE', '#A00D25'], DOCX: ['#EEF2FA', '#2A4A85'], DOC: ['#EEF2FA', '#2A4A85'],
-  XLSX: ['#E9F4EE', '#1C6B45'], XLS: ['#E9F4EE', '#1C6B45'], CSV: ['#E9F4EE', '#1C6B45'],
-  PPTX: ['#FBF2DF', '#8A5A00'], PPT: ['#FBF2DF', '#8A5A00'],
-};
-const extOf = (name: string) => (name.includes('.') ? (name.split('.').pop() ?? '') : '').toUpperCase().slice(0, 4);
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 function when(iso: string) {
   const t = new Date(iso);
@@ -53,10 +48,9 @@ function when(iso: string) {
 }
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
+/** 文件图标：折角的纸 + 类型色带（和对话里一样）。 */
 function ExtBadge({ name, size = 30 }: { name: string; size?: number }) {
-  const ext = extOf(name);
-  const [bg, fg] = EXT_COLOR[ext] ?? ['#F4F4F5', '#52525B'];
-  return <span className="dv-ext" style={{ width: size, height: size, background: bg, color: fg, fontSize: size < 34 ? 9 : 11 }}>{ext || '文件'}</span>;
+  return <FileTile name={name} size={size - 2} />;
 }
 function StatusPill({ r }: { r: { review: string; parseStatus: string } }) {
   const [label, dot] = STAGE[stageOf(r)];

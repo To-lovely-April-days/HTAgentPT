@@ -89,7 +89,7 @@ export default function Login({ drive = false }: { drive?: boolean }) {
         )}
         {opts.signup && (
           <div style={{ display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--ink-2)', marginTop: 16 }}>
-            还没有账号？<Link to={drive ? '/drive/register' : '/register'} style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>注册账号</Link>
+            还没有账号？<Link to={drive ? '/drive/register' : '/register'} style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>注册账号</Link>
           </div>
         )}
       </form>

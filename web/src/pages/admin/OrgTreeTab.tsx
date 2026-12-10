@@ -211,7 +211,7 @@ function Members({ rows, depts, deptId, headId, onMove, onHead }: {
             <tr key={u.id} style={{ opacity: u.isActive ? 1 : 0.55 }}>
               <td>
                 <span className="us-who">
-                  <i aria-hidden="true" style={u.id === headId ? { background: 'var(--brand)' } : undefined}>{u.displayName.slice(0, 1)}</i>
+                  <i aria-hidden="true" style={u.id === headId ? { background: 'var(--accent)' } : undefined}>{u.displayName.slice(0, 1)}</i>
                   <b>{u.displayName}</b>
                   {u.id === headId && <span className="org-tag">主管</span>}
                 </span>
