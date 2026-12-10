@@ -73,7 +73,7 @@ public sealed class EvalRunner(IServiceScopeFactory scopes, ILogger<EvalRunner> 
 
         foreach (var q in questions)
         {
-            var result = await AskOneAsync(user, q, level, ct);
+            var (result, _) = await AskOneAsync(user, q, level, null, ct);
             db.EvalResults.Add(result);
             run.Finished++;
             if (result.RetrievalOk is not null) { run.RetrievalTotal++; if (result.RetrievalOk == true) run.RetrievalOk++; }
@@ -85,7 +85,9 @@ public sealed class EvalRunner(IServiceScopeFactory scopes, ILogger<EvalRunner> 
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<EvalResult> AskOneAsync(AppUser user, EvalQuestion q, string? level, CancellationToken ct)
+    /// <summary>用某个账号问一题、打分。prepare：问之前对这次请求的服务做点设置（自我改进试改法时设上要试的改法）。
+    /// 返回打分结果和回答里用上的资料条数（没写「应该查到什么」的题，按用没用上资料算对错）。</summary>
+    public async Task<(EvalResult Result, int Used)> AskOneAsync(AppUser user, EvalQuestion q, string? level, Action<IServiceProvider>? prepare, CancellationToken ct)
     {
         var started = DateTimeOffset.UtcNow;
         var result = new EvalResult { QuestionId = q.Id };
@@ -93,6 +95,7 @@ public sealed class EvalRunner(IServiceScopeFactory scopes, ILogger<EvalRunner> 
         var sp = scope.ServiceProvider;
         sp.GetRequiredService<CurrentUserHolder>().Populate(user.Id, user.Username, user.Role!.Code, user.CompanyId,
             user.ActiveSessionId ?? Guid.Empty, user.Role.Classifications, user.Role.Permissions, user.CustomerNo, "eval", "eval-runner");
+        prepare?.Invoke(sp);
         var db = sp.GetRequiredService<AppDbContext>();
         var session = new QaSession
         {
@@ -149,7 +152,7 @@ public sealed class EvalRunner(IServiceScopeFactory scopes, ILogger<EvalRunner> 
 
         // 临时对话连同消息、系统发现的问题一起删掉
         await db.QaSessions.Where(x => x.Id == session.Id).ExecuteDeleteAsync(CancellationToken.None);
-        return result;
+        return (result, cards.Count(c => c.Used));
     }
 
     private static IEnumerable<EvalScoring.Card> Cards(JsonElement p, string key, bool used)

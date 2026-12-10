@@ -50,6 +50,7 @@ public sealed class AssistantService(
     PptTemplateService pptTemplates,
     IEmbeddingClient embeddings,
     ModelContextProbe contextProbe,
+    EvoOverlay evo,
     Microsoft.Extensions.Logging.ILogger<AssistantService> logger) : IAssistantService
 {
     /// <summary>工具出错：界面上只写「出错了」、原因交给模型，这里把完整原因记进日志，排查时能查到（docker compose logs 里搜「工具出错」）。</summary>
@@ -752,6 +753,10 @@ public sealed class AssistantService(
             + $"被问底层用的什么模型时如实说：平台和知识库是公司自建的，底层是部署在公司服务器上的开源大模型{(modelName.Length > 0 ? $"（{modelName}）" : "")}。"
             + "公司和产品的详细情况，先翻看技能清单里介绍公司和产品的技能。");
         if (profile.Length > 0) sb.AppendLine($"关于公司：{profile}");
+        // 公司规则：自我改进里采用的「提示词」改法；试改法时把要试的那条也加上
+        var rules = EvoPlan.Rules(await config.GetStringAsync(ConfigKeys.CompanyRules, "", ct));
+        if (evo.Trial is { Type: "rule" } tr && tr.Change.Text is { Length: > 0 } trText) rules.Add(trText);
+        if (rules.Count > 0) sb.AppendLine("公司定的规则（照着做）：\n- " + string.Join("\n- ", rules));
         sb.AppendLine($"今天是 {DateTime.Now:yyyy年M月d日}。提问人：{user?.DisplayName ?? me.Username}{(user?.Role is null ? "" : $"（{user.Role}）")}。");
         var scope = new List<string>();
         if (req.Retrieval.KbIds is { Count: > 0 }) scope.Add("限定在用户选的知识库里");
@@ -1726,6 +1731,9 @@ public sealed class AssistantService(
                     return new ToolOutcome($"没有叫「{n}」的技能。能翻看的：{string.Join("、", run.Skills.Select(x => x.Name))}", "没有这个技能", label, n, "没有这个技能");
                 var row = await db.AssistantSkills.AsNoTracking().Where(x => x.Id == sk.Id)
                     .Select(x => new { x.Body, x.RefDocIds, x.Version }).FirstAsync(ct);
+                // 自我改进试技能：测试题那次问答里，这个技能多加要试的那几行
+                if (evo.Trial is { Type: "skill" } ts && ts.Change.SkillId == sk.Id && ts.Change.Add is { Length: > 0 } add)
+                    row = row with { Body = row.Body + "\n\n## 补充\n- " + add };
                 var sb = new StringBuilder($"技能「{sk.Name}」（v{row.Version}）全文，照着要求确认、查找和回答：\n{row.Body}\n");
                 if (row.RefDocIds.Count > 0)
                 {
@@ -3387,7 +3395,11 @@ public sealed class AssistantService(
         var keys = kinds.Keys.ToList();
         var rows = await db.VocabTerms.AsNoTracking().Where(v => v.IsActive && keys.Contains(v.VocabKey))
             .Select(v => new { v.VocabKey, v.Value, v.Aliases }).Take(5000).ToListAsync(ct);
-        _termEntries = rows.Select(r => new TermEntry(kinds[r.VocabKey], r.Value, QuestionHints.SplitAliases(r.Aliases))).ToList();
+        var entries = rows.Select(r => new TermEntry(kinds[r.VocabKey], r.Value, QuestionHints.SplitAliases(r.Aliases))).ToList();
+        // 自我改进试别名：只在测试题那次问答里加上
+        if (evo.Trial is { Type: "alias" } t && t.Change.Value is { Length: > 0 } v)
+            entries.Add(new TermEntry("常用说法", v, t.Change.Aliases));
+        _termEntries = entries;
         return _termEntries;
     }
 

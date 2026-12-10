@@ -21,6 +21,7 @@ const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
       { to: '/admin/prices', name: '价格库', icon: 'ticket', perms: [Perm.PriceManage, Perm.PriceView] },
       { to: '/admin/meta', name: '元数据与词表', icon: 'ticket', perms: [Perm.MetaManage] },
       { to: '/admin/quality', name: '回答质量', icon: 'check', perms: [Perm.CorpusManage] },
+      { to: '/admin/evolve', name: '自我改进', icon: 'refresh', perms: [Perm.CorpusManage] },
     ],
   },
   {

@@ -100,6 +100,7 @@ public static class DependencyInjection
         services.AddScoped<IRetrievalService, RetrievalService>();
         services.AddScoped<IMultiAgentQaService, MultiAgentQaService>();
         services.AddScoped<IQaService, QaService>();
+        services.AddScoped<EvoOverlay>();
         services.AddScoped<IAssistantService, AssistantService>();
         services.AddSingleton<IToolChatClient, OpenAiToolChatClient>();
         // 助手工具的出站客户端：沙箱/PubChem/搜索共用 tools；打开网页走 webfetch（只连公网地址）

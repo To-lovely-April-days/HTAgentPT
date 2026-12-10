@@ -101,6 +101,12 @@ public static class ConfigKeys
     public const string AssistantSearchTopK = "assistant.search_top_k";
     /// <summary>公司介绍（一两句话，告诉助手我们是做什么的）。是数据不是规则，管理员可随时改。</summary>
     public const string AssistantProfile = "assistant.company_profile";
+    /// <summary>公司规则：自我改进里采用的「提示词」改法，一行一条，加在助手的系统提示后面。</summary>
+    public const string CompanyRules = "assistant.company_rules";
+    /// <summary>自我改进的自动程度：suggest 只提建议（默认）；alias 别名这种小改动测试没变差就自动上线。</summary>
+    public const string EvoAuto = "evo.auto";
+    /// <summary>每晚自动找改法、试改法、跑一遍测试题：on / off（默认 on）。</summary>
+    public const string EvoNightly = "evo.nightly";
 
     // ── 助手做文件（在计算沙箱里写代码做 Excel、Word、PPT、PDF）：每种一个开关和可用角色（空=所有内部员工）──
     public const string FileXlsx = "assistant.file.xlsx";

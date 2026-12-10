@@ -18,6 +18,8 @@ builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser
 // 后台「跑一遍」测试题：单例排队，一次一轮
 builder.Services.AddSingleton<HT.Agent.Api.Quality.EvalRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HT.Agent.Api.Quality.EvalRunner>());
+builder.Services.AddSingleton<HT.Agent.Api.Quality.EvoWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<HT.Agent.Api.Quality.EvoWorker>());
 
 builder.Services.AddControllers().AddJsonOptions(o =>
     o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));

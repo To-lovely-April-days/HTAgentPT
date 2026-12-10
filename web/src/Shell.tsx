@@ -89,12 +89,14 @@ export default function Shell() {
   const qOpen = useQuery({ queryKey: ['quality-summary', 7], enabled: perm(Perm.CorpusManage), queryFn: () => get<{ open: number }>('/api/quality/summary?days=7') });
   const signups = useQuery({ queryKey: ['signups', false], enabled: perm(Perm.UserManage), refetchInterval: 60_000, queryFn: () => get<unknown[]>('/api/signups') });
   const tickets = useQuery({ queryKey: ['tickets'], enabled: perm(Perm.TicketHandle), queryFn: () => get<{ status: string }[]>('/api/tickets') });
+  const evolve = useQuery({ queryKey: ['evolve-overview', 30], enabled: perm(Perm.CorpusManage), refetchInterval: 60_000, queryFn: () => get<{ loop: { pending: number } }>('/api/evolve/overview?days=30') });
   const model = useQuery({ queryKey: ['ops-model'], enabled: perm(Perm.SystemConfig), refetchInterval: 60_000, queryFn: () => get<{ mode: string; online: boolean; name: string }>('/api/ops/model-status') });
   if (!profile) return null;
   const has = (p: string) => profile.permissions.includes(p);
   const menuBadge: Record<string, number> = {
     '/admin/corpus': reviewCount.data?.pending ?? 0,
     '/admin/quality': qOpen.data?.open ?? 0,
+    '/admin/evolve': evolve.data?.loop.pending ?? 0,
     '/admin/users': signups.data?.length ?? 0,
     '/tickets': (tickets.data ?? []).filter((t) => t.status !== 'Resolved' && t.status !== 'Closed').length,
   };

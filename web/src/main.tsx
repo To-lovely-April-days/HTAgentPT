@@ -31,6 +31,7 @@ import DocPreviewPage from './pages/admin/DocPreviewPage'
 import KbsPage from './pages/admin/KbsPage'
 import MetaPage from './pages/admin/MetaPage'
 import QualityPage from './pages/admin/quality/QualityPage'
+import EvolvePage, { EvolveItemPage } from './pages/admin/evolve/EvolvePage'
 import SkillsPage from './pages/admin/skills/SkillsPage'
 import HazardDataPage from './pages/admin/HazardDataPage'
 import PptTemplatesPage from './pages/admin/PptTemplatesPage'
@@ -123,6 +124,8 @@ function App() {
           <Route path="prices" element={<PricesPage />} />
           <Route path="meta" element={<MetaPage />} />
           <Route path="quality" element={<QualityPage />} />
+          <Route path="evolve" element={<EvolvePage />} />
+          <Route path="evolve/:id" element={<EvolveItemPage />} />
           <Route path="templates" element={<TemplatesAdminPage />} />
           <Route path="skills" element={<SkillsPage />} />
           <Route path="hazard-data" element={<HazardDataPage />} />

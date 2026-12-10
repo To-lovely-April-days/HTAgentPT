@@ -98,6 +98,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
     public DbSet<SkillUse> SkillUses => Set<SkillUse>();
     public DbSet<MadeFile> MadeFiles => Set<MadeFile>();
     public DbSet<LitTask> LitTasks => Set<LitTask>();
+    public DbSet<Improvement> Improvements => Set<Improvement>();
     public DbSet<PptTemplate> PptTemplates => Set<PptTemplate>();
     public DbSet<ChatProject> ChatProjects => Set<ChatProject>();
     public DbSet<HazardProcess> HazardProcesses => Set<HazardProcess>();
@@ -410,6 +411,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
             e.Property(x => x.Analysis).HasColumnType("jsonb");
             e.HasIndex(x => x.Slug).IsUnique();
         });
+        b.Entity<Improvement>(e =>
+        {
+            e.Property(x => x.Code).HasMaxLength(16);
+            e.Property(x => x.Type).HasMaxLength(16);
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.Category).HasMaxLength(16);
+            e.Property(x => x.Change).HasColumnType("jsonb");
+            e.Property(x => x.Before).HasColumnType("jsonb");
+            e.Property(x => x.Evidence).HasColumnType("jsonb");
+            e.Property(x => x.Test).HasColumnType("jsonb");
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => new { x.CompanyId, x.Status });
+            e.HasIndex(x => new { x.CompanyId, x.CreatedAt });
+        });
+
         b.Entity<LitTask>(e =>
         {
             e.Property(x => x.Title).HasMaxLength(200);
