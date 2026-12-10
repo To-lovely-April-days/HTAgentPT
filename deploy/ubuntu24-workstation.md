@@ -230,7 +230,7 @@ MODEL_BIND="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).G
   --gpu-memory-utilization 0.05
 ```
 
-75%/5%/5% 是总显存预算起点（还要给 MinerU 留 8GB 左右，它的上限在 docker-compose.mineru.yml 的 MINERU_VIRTUAL_VRAM_SIZE），三个进程还有额外开销；以三者同时存活并完成请求为准。不能据标称 72GB 保证全部服务一定共卡运行；放不下时先降 Qwen 的 `--max-num-seqs` 或上下文，再考虑调整部署方案。
+75%/5%/5% 是总显存预算起点（还要给 MinerU 留 10GB 左右；它的视觉模型按 6GB ÷ MINERU_VIRTUAL_VRAM_SIZE 的比例占真实显存，docker-compose.mineru.yml 里设 48 ≈ 8.5GB，别设小——设 8 会要 53GB、启动失败），三个进程还有额外开销；以三者同时存活并完成请求为准。不能据标称 72GB 保证全部服务一定共卡运行；放不下时先降 Qwen 的 `--max-num-seqs` 或上下文，再考虑调整部署方案。
 
 验证向量维度和重排：
 
