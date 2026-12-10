@@ -2442,3 +2442,4 @@ section.st-sec { margin-bottom: 22px; }
 .used-cond em { flex-shrink: 0; font-style: normal; font-size: 10.5px; padding: 0 5px; border-radius: 4px; line-height: 16px; background: var(--bg-soft); color: var(--ink-3); }
 .used-cond.answer em { background: var(--accent-bg); color: var(--accent-ink); }
 .used-cond.assume em { background: var(--cls-int-bg); color: var(--cls-int); }
+.used-cond.said em { background: var(--accent); color: #fff; }

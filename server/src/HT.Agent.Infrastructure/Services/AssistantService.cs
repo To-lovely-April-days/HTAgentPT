@@ -336,6 +336,23 @@ public sealed class AssistantService(
         run.Similarity = similarity;
         tools = run.LiveTools;   // 回合循环拿这个列表：中途加载了专用工具，下一轮就带上
         await emit(new QaEvent("meta", new { sessionId = session.Id, intent = "assistant", mode = "assistant" }));
+        // 右侧「这次用到的 · 条件」：从这句话里摘条件，和回答同时跑（不耽误回答），存回答前挂上去；对不上原话的丢掉
+        var condTask = Conditions.ShouldExtract(req.Question)
+            ? QuickAsync(Conditions.Prompt, req.Question, 400, ct, 30)
+            : Task.FromResult("");
+        var condsAdded = false;
+        async Task AddConditionsAsync()
+        {
+            if (condsAdded) return;
+            condsAdded = true;
+            List<Conditions.Item> items;
+            try { items = Conditions.Parse(await condTask, req.Question); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return; }
+            if (items.Count == 0) return;
+            var card = new { kind = "conds", items = items.Select(i => new { label = i.Label, value = i.Value }).ToList() };
+            run.Artifacts.Add(card);
+            await emit(new QaEvent("artifact", card));
+        }
         // 开始的留痕等模型真的接手了再写：模型端不支持工具调用会退回原问答，那边自己记，不重复计数
         var startLogged = false;
         async Task LogStartAsync()
@@ -414,6 +431,7 @@ public sealed class AssistantService(
         // 停下来请用户确认：存下现场（对话、计划、依据编号），用户回话后接着做
         async Task AskAndStopAsync(AskSpec ask, string callId, List<object> stepRows, int rounds)
         {
+            await AddConditionsAsync();
             await emit(new QaEvent("ask", new { question = ask.Question, options = ask.Options, multiple = ask.Multiple, more = ask.More }));
             message.Answer = string.Join("\n\n", new[] { new AskQuestion(ask.Question, ask.Options, ask.Multiple) }.Concat(ask.More ?? [])
                 .Select(x => x.Question + "\n" + string.Join("\n", x.Options.Select(o => $"· {o.Label}"))));
@@ -657,6 +675,7 @@ public sealed class AssistantService(
             }
             // 写到「回答最长」停了：界面出黄条，可以换深度再答一遍
             if (result.Truncated) await emit(new QaEvent("truncated", new { level = levelCode }));
+            await AddConditionsAsync();
             message.Payload = JsonSerializer.Serialize(new
             {
                 kind = "assistant", rounds = result.Rounds, seconds = Math.Round((DateTimeOffset.UtcNow - started).TotalSeconds, 1),

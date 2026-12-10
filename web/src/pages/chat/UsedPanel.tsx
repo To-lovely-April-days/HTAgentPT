@@ -1,4 +1,4 @@
-// 对话右侧「这次用到的」：最上面是「条件」——计算书里用的参数、你在确认卡上定的、按常见做法定的假设；
+// 对话右侧「这次用到的」：最上面是「条件」——你话里说的（后台摘出来、对过原话）、计算书里用的参数、你在确认卡上定的、按常见做法定的假设；
 // 下面是整段对话里回答引用过的资料，按文件归在一起（公司资料、标准规范、项目、价格、网页），每份写用到了哪几页。点一下就打开那条回答的参考资料、跳到那段原文。首页没有这一栏，只在对话里出现；可以收起，收没收记在这台电脑上。
 import { useMemo } from 'react';
 import type { EvidenceCard } from '../../lib/types';
@@ -7,8 +7,8 @@ import { FileGlyph } from '../../components/FileTypeIcon';
 
 export interface UsedSource { msgId: string; cards: EvidenceCard[] }
 /** 一条条件：名称、取值；kind 说它从哪来（计算书的参数 / 你确认的 / 按常见做法定的假设）。 */
-export interface UsedCond { label: string; value: string; kind: 'param' | 'answer' | 'assume'; note?: string }
-const COND_TAG: Record<UsedCond['kind'], string> = { param: '计算用', answer: '你定的', assume: '假设' };
+export interface UsedCond { label: string; value: string; kind: 'said' | 'param' | 'answer' | 'assume'; note?: string }
+const COND_TAG: Record<UsedCond['kind'], string> = { said: '你说的', param: '计算用', answer: '你定的', assume: '假设' };
 
 interface Row { key: string; title: string; ext: string; pages: number[]; count: number; msgId: string; n: number }
 type Sec = 'doc' | 'std' | 'proj' | 'price' | 'web';
@@ -77,7 +77,7 @@ export function UsedPanel({ sources, conds, onOpen, onClose }: {
       <div className="used-body sc">
         <section>
           <div className="used-sec">条件{conds.length > 0 && <span>{conds.length}</span>}</div>
-          {conds.length === 0 && <div className="used-empty">算东西用的参数、你确认过的、按常见做法定的假设会列在这里。</div>}
+          {conds.length === 0 && <div className="used-empty">你话里给的参数、计算用的参数、你确认过的、按常见做法定的假设会列在这里。</div>}
           {conds.map((c, i) => (
             <div key={i} className={'used-cond ' + c.kind} title={c.note ? `${c.label}：${c.value}（${c.note}）` : `${c.label}：${c.value}`}>
               {c.kind === 'assume'

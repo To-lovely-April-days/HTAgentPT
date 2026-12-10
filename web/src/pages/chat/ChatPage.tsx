@@ -684,8 +684,9 @@ export default function ChatPage() {
   const sideBusy = !!panel || !!(genSessionId && showPreview) || !!(refs && refMsg?.evidence);
   const usedSources = useMemo(() => msgs.filter((m) => m.role === 'assistant' && (m.evidence?.used.length ?? 0) > 0)
     .map((m) => ({ msgId: m.id, cards: m.evidence!.used })), [msgs]);
-  // 「这次用到的」最上面的条件：计算书里的参数（同名的后算的为准）、确认卡上你定的、多步任务按常见做法定的假设
+  // 「这次用到的」最上面的条件：你话里说的（同名的后说的为准）、计算书里的参数（同名的后算的为准）、确认卡上你定的、多步任务按常见做法定的假设
   const usedConds = useMemo(() => {
+    const said = new Map<string, UsedCond>();
     const params = new Map<string, UsedCond>();
     const answers: UsedCond[] = [];
     const assumes = new Set<string>();
@@ -693,6 +694,7 @@ export default function ChatPage() {
     for (const m of msgs) {
       if (m.role !== 'assistant') continue;
       for (const a of m.artifacts ?? []) {
+        if (a.kind === 'conds') { for (const c of a.items) if (c.label && c.value) said.set(c.label, { label: c.label, value: c.value, kind: 'said' }); continue; }
         if (a.kind !== 'block' || a.block !== 'formula' || !a.data || typeof a.data !== 'object') continue;
         const vars = (a.data as { vars?: unknown }).vars;
         if (!Array.isArray(vars)) continue;
@@ -708,7 +710,7 @@ export default function ChatPage() {
       if (m.ask?.answered) answers.push({ label: m.ask.question.length > 18 ? m.ask.question.slice(0, 18) + '…' : m.ask.question, value: m.ask.answered, kind: 'answer', note: m.ask.question });
       for (const x of [...(m.plan?.assumptions ?? []), ...(m.wrap?.assumptions ?? [])]) if (x.trim()) assumes.add(x.trim());
     }
-    return [...answers, ...params.values(), ...[...assumes].map((x): UsedCond => ({ label: '假设', value: x, kind: 'assume' }))];
+    return [...said.values(), ...answers, ...params.values(), ...[...assumes].map((x): UsedCond => ({ label: '假设', value: x, kind: 'assume' }))];
   }, [msgs]);
   // 这条对话里写过的所有网页（每次改都是新的一版）
   const htmlVersions = useMemo(() => msgs.filter((m) => m.role === 'assistant' && !m.streaming).flatMap((m) => htmlBlocks(m.text)), [msgs]);
@@ -1089,7 +1091,8 @@ function AssistantMessage() {
             {m.steps && !staging && <StepsCard steps={plainSteps} streaming={m.streaming} seconds={m.seconds} />}
           </>}
         {m.agents?.map((c) => <AgentsCard key={c.id} card={c} live={!!m.streaming} />)}
-        {m.artifacts && m.artifacts.length > 0 && <ArtifactCards items={m.artifacts} onSend={active ? sendText : undefined} />}
+        {/* 条件（conds）只在右侧「这次用到的」里列，回答里不单独出卡片 */}
+        {m.artifacts && m.artifacts.some((x) => x.kind !== 'conds') && <ArtifactCards items={m.artifacts} onSend={active ? sendText : undefined} />}
         {m.text && <Prose text={m.text} live={m.streaming}
           flags={m.verify?.issues.map((i) => i.value)}
           focus={refs?.msgId === id ? refs.focus : null}

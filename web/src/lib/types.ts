@@ -521,6 +521,8 @@ export type ToolArtifact =
   | { kind: 'chem'; n: number; title: string; cid: number; cas: string | null; formula: string | null; weight: string | null;
       props: Record<string, string[]>; hazards: string[]; pictograms: string[]; hazchem: boolean | null; url: string }
   | { kind: 'memory'; saved: string[]; removed: string[] }
+  /** 从用户这句话里摘的条件（后台对过原话，界面在右侧「这次用到的」里列，回答里不单独显示） */
+  | { kind: 'conds'; items: { label: string; value: string }[] }
   | { kind: 'hazard'; processes: HazardProcessCard[]; chemicals: HazardChemCard[] }
   | { kind: 'sim'; title: string; package: string; compounds: string[]; seconds: number; notes: string; fileUrl: string | null; imageUrl: string | null;
       streams: { id: string; label: string; from: string | null; to: string | null; T: number; P: number; mass: number; mole: number; vf: number; comp: Record<string, number> }[];
