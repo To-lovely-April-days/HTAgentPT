@@ -221,37 +221,86 @@ function Tex({ src, block }: { src: string; block?: boolean }) {
   return html ? <span dangerouslySetInnerHTML={{ __html: html }} /> : <>{src}</>;
 }
 
+/** 计算书（设计稿 ChatEng2）：公式一行、代入一行；参数写成「名称 符号 …… 取值」清单（带出处）；结果单独一行，系统重算核对；
+ * 带 sketch 时右边画一张带尺寸线的剖面示意（现在有圆筒 cylinder：内径、壁厚）。 */
 export function Formula({ d }: { d: D }) {
   const r = (d.result && typeof d.result === 'object' ? d.result : {}) as D;
   const vars = list(d.vars);
+  const sk = d.sketch && typeof d.sketch === 'object' ? d.sketch as D : null;
+  const showSketch = !!sk && s(sk.shape) === 'cylinder';
   return (
-    <div className="blk-formula">
+    <div className={'blk-formula sheet' + (showSketch ? ' has-sk' : '')}>
       <div className="fx-main">
         {s(d.formula) && <div className="eq"><Tex src={s(d.formula)} block /></div>}
+        {s(r.expr) && <div className="fx-sub">= {s(r.expr)}{s(r.value) ? <> = <b>{s(r.value)}</b></> : null}</div>}
         {vars.length > 0 && (
-          <table className="fx-vars">
-            <thead><tr><th>符号</th><th>名称</th><th>取值</th></tr></thead>
-            <tbody>
-              {vars.map((v, i) => (
-                <tr key={i}>
-                  <td className="sym"><Tex src={s(v.symbol)} /></td>
-                  <td className="nm">{s(v.name)}<Refs v={v.ref} /></td>
-                  <td className="val">{s(v.value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="fx-kv">
+            {vars.map((v, i) => (
+              <div key={i} className="fx-kv-r">
+                <span className="nm">{s(v.name)}</span>
+                <span className="sym"><Tex src={s(v.symbol)} /></span>
+                <span className="src"><Refs v={v.ref} /></span>
+                <b className="val">{s(v.value)}</b>
+              </div>
+            ))}
+          </div>
+        )}
+        {s(r.value) && (
+          <div className="fx-res">
+            <span className="lbl">计算结果</span>
+            <b>{s(r.value)}</b>
+            {r.checked === true && <span className="chk ok"><Icon name="check" size={12} stroke={3} />系统已按式子重算核对</span>}
+            {r.checked === false && <span className="chk bad">按式子重算是 {s(r.computed)}，和上面的结果对不上，请核对</span>}
+          </div>
         )}
       </div>
-      {(s(r.expr) || s(r.value)) && (
-        <div className="fx-res">
-          <span className="lbl">计算结果</span>
-          <b>{s(r.value)}</b>
-          {s(r.expr) && <span className="expr">{s(r.expr)}</span>}
-          {r.checked === true && <span className="chk ok"><Icon name="check" size={12} stroke={3} />系统已按式子重算核对</span>}
-          {r.checked === false && <span className="chk bad">按式子重算是 {s(r.computed)}，和上面的结果对不上，请核对</span>}
-        </div>
-      )}
+      {showSketch && sk && <CylinderSketch inner={s(sk.inner)} wall={s(sk.wall)} length={s(sk.length)} />}
+    </div>
+  );
+}
+
+/** 圆筒剖面示意：两侧筒壁（剖面线）、中心线、内径尺寸线、壁厚引出（靛蓝）。只示意，不按比例。 */
+function CylinderSketch({ inner, wall, length }: { inner: string; wall: string; length: string }) {
+  const W = 240, H = 210, xl = 44, xr = 196, t = 12, y0 = 26, y1 = 176, ym = 100;
+  return (
+    <div className="fx-sk">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`圆筒剖面示意：${inner} ${wall}`}>
+        <defs>
+          <pattern id="fx-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="5" stroke="var(--ink-4)" strokeWidth="1" />
+          </pattern>
+          <marker id="fx-ar" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L8 4L0 8z" fill="var(--ink-2)" />
+          </marker>
+          <marker id="fx-ar2" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L8 4L0 8z" fill="var(--accent)" />
+          </marker>
+        </defs>
+        {/* 筒壁 */}
+        <rect x={xl - t} y={y0} width={t} height={y1 - y0} fill="url(#fx-hatch)" stroke="var(--ink-2)" strokeWidth="1.2" />
+        <rect x={xr} y={y0} width={t} height={y1 - y0} fill="url(#fx-hatch)" stroke="var(--ink-2)" strokeWidth="1.2" />
+        {/* 中心线 */}
+        <line x1={(xl + xr) / 2} y1={y0 - 10} x2={(xl + xr) / 2} y2={y1 + 10} stroke="var(--ink-4)" strokeWidth="1" strokeDasharray="10 3 2 3" />
+        {/* 内径 */}
+        {inner && <>
+          <line x1={xl} y1={ym} x2={xr} y2={ym} stroke="var(--ink-2)" strokeWidth="1" markerStart="url(#fx-ar)" markerEnd="url(#fx-ar)" />
+          <text x={(xl + xr) / 2} y={ym - 7} textAnchor="middle" className="fx-sk-t">{inner}</text>
+        </>}
+        {/* 壁厚：右侧筒壁两边的尺寸界线 + 靛蓝引出 */}
+        {wall && <>
+          <line x1={xr} y1={y1 - 18} x2={xr} y2={y1 + 18} stroke="var(--accent)" strokeWidth="1" />
+          <line x1={xr + t} y1={y1 - 18} x2={xr + t} y2={y1 + 18} stroke="var(--accent)" strokeWidth="1" />
+          <line x1={xr - 22} y1={y1 + 12} x2={xr} y2={y1 + 12} stroke="var(--accent)" strokeWidth="1.2" markerEnd="url(#fx-ar2)" />
+          <line x1={xr + t + 22} y1={y1 + 12} x2={xr + t} y2={y1 + 12} stroke="var(--accent)" strokeWidth="1.2" markerEnd="url(#fx-ar2)" />
+          <text x={xr + t / 2} y={y1 + 30} textAnchor="middle" className="fx-sk-t hi">{wall}</text>
+        </>}
+        {/* 长度（有就画在左边） */}
+        {length && <>
+          <line x1={xl - t - 14} y1={y0} x2={xl - t - 14} y2={y1} stroke="var(--ink-3)" strokeWidth="1" markerStart="url(#fx-ar)" markerEnd="url(#fx-ar)" />
+          <text x={xl - t - 18} y={(y0 + y1) / 2} textAnchor="middle" className="fx-sk-t" transform={`rotate(-90 ${xl - t - 18} ${(y0 + y1) / 2})`}>{length}</text>
+        </>}
+      </svg>
+      <span className="fx-sk-n">剖面示意 · 不按比例</span>
     </div>
   );
 }

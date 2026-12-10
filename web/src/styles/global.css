@@ -2406,3 +2406,30 @@ section.st-sec { margin-bottom: 22px; }
 .pd-go { margin-top: 8px; width: 100%; justify-content: center; }
 @media (max-width: 1180px) { .pd-ask { width: 260px; } .pd-info { width: 260px; } }
 @media (max-width: 960px) { .pd-body { flex-direction: column; overflow-y: auto; } .pd-info, .pd-ask { width: auto; } .pd-docs { min-height: 320px; } }
+
+/* 计算书（回答里的 formula 组件，设计稿 ChatEng2）：公式一行、代入一行；参数「名称 符号 出处 …… 取值」；结果一行；右边可选剖面示意 */
+.blk-formula.sheet { grid-template-columns: minmax(0, 1fr); }
+.blk-formula.sheet.has-sk { grid-template-columns: minmax(0, 1fr) 240px; }
+.blk-formula.sheet .fx-main { border-right: 0; gap: 10px; padding: 14px 18px 16px; }
+.blk-formula.sheet.has-sk .fx-main { border-right: 1px solid var(--line-soft); }
+.blk-formula.sheet .eq { background: var(--bg-soft); border: 1px solid var(--line-soft); border-radius: 8px; padding: 12px 14px; font-size: 17px; text-align: left; }
+.fx-sub { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; line-height: 1.6; }
+.fx-sub b { color: var(--accent-ink); font-weight: 600; }
+.fx-kv { display: flex; flex-direction: column; }
+.fx-kv-r { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.fx-kv-r .nm { color: var(--ink-2); }
+.fx-kv-r .sym { font-family: 'Times New Roman', 'Noto Serif SC', serif; font-size: 15px; color: var(--ink-3); }
+.fx-kv-r .src { min-width: 0; font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-kv-r .val { font-family: var(--mono); font-weight: 600; white-space: nowrap; text-align: right; }
+.blk-formula.sheet .fx-res { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-top: 2px; padding: 10px 12px; border-radius: 8px; background: var(--accent-bg); border: 1px solid var(--accent-line); }
+.blk-formula.sheet .fx-res .lbl { font-size: 12.5px; color: var(--accent-ink); }
+.blk-formula.sheet .fx-res b { font-family: var(--mono); font-size: 20px; color: var(--accent-ink); letter-spacing: 0; }
+.blk-formula.sheet .fx-res .chk { margin: 0 0 0 auto; font-size: 12px; }
+.blk-formula.sheet .fx-res .chk.ok { color: var(--ok); }
+.blk-formula.sheet .fx-res .chk.bad { color: var(--brand-fg); }
+.fx-sk { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px 10px; }
+.fx-sk svg { width: 100%; max-width: 230px; height: auto; display: block; }
+.fx-sk-t { font-family: var(--mono); font-size: 11px; fill: var(--ink-2); font-weight: 600; }
+.fx-sk-t.hi { fill: var(--accent); font-weight: 700; }
+.fx-sk-n { font-size: 11px; color: var(--ink-4); }
+@media (max-width: 640px) { .blk-formula.sheet.has-sk { grid-template-columns: minmax(0, 1fr); } .blk-formula.sheet.has-sk .fx-main { border-right: 0; border-bottom: 1px solid var(--line-soft); } }

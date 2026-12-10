@@ -11,7 +11,7 @@ import { downloadText, serializeSvg, svgToPng } from '../../../components/code/t
 
 const META: Record<string, [string, string]> = {
   metrics: ['关键数字', 'b-blue'], callout: ['提示', 'b-gray'], chart: ['图表', 'b-amber'], steps: ['操作步骤', 'b-green'],
-  timeline: ['时间线', 'b-teal'], checklist: ['检查清单', 'b-purple'], options: ['方案卡', 'b-gray'], formula: ['计算过程', 'b-blue'],
+  timeline: ['时间线', 'b-teal'], checklist: ['检查清单', 'b-purple'], options: ['方案卡', 'b-gray'], formula: ['计算书', 'b-blue'],
   flow: ['流程图', 'b-green'], quote: ['原文引用', 'b-red'], datasheet: ['设备数据表', 'b-blue'], deviation: ['技术偏离表', 'b-red'],
   window: ['操作窗口', 'b-green'], fault_tree: ['故障诊断树', 'b-amber'], risk_matrix: ['风险矩阵', 'b-red'], bom: ['BOM 结构', 'b-teal'],
   properties: ['物性数据', 'b-blue'], clause: ['规范条款', 'b-purple'], match: ['选型匹配', 'b-green'], followups: ['跟进事项', 'b-gray'],

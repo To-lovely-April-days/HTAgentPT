@@ -1076,7 +1076,7 @@ public sealed class AssistantService(
                 timeline {items:[{date, title, status:done|now|todo|late, note}]}
                 checklist {items:[{text, note}]}
                 options {items:[{name, price, pros, cons, recommended:true|false}]}
-                formula {formula, vars:[{symbol,name,value,ref}], result:{expr:"1.25*16*1.0", value:"20.0 MPa"}}
+                formula {formula, vars:[{symbol,name,value,ref}], result:{expr:"1.25*16*1.0", value:"20.0 MPa"}, sketch:{shape:"cylinder", inner:"Di 1200 mm", wall:"δ 1.95 mm", length:"L 800 mm"}}（sketch 可选：算圆筒、管子壁厚时带上，界面画剖面示意；length 没有就不写）
                 flow {nodes:[{id,label,sub,highlight}], edges:[{from,to,label,dashed}]}
                 quote {items:[{text, ref, source}]}
                 datasheet {header:[{label,value}], sections:[{title, col_a, col_b, rows:[{name,a,b,unit,ref}]}]}
