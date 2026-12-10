@@ -2153,3 +2153,96 @@ a:hover { color: var(--accent); }
 .us-sum-v small { font-family: var(--font); font-size: 12px; }
 .dash-sub, .dash-kpi-l { color: var(--ink-3); }
 .pl-page { background: transparent; }
+
+/* 项目台账（pages/projects/ProjectsPage.tsx，设计稿 PrjList2）：灰底上左边筛选卡、右边列表卡 */
+.shell-main:has(> .pj), .shell-main:has(> .cs) { background: transparent; border-color: transparent; }
+.pj { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 6px; }
+.pj-side { width: 232px; flex-shrink: 0; overflow-y: auto; padding: 12px 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
+.pj-search { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); color: var(--ink-3); }
+.pj-search:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-halo); }
+.pj-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font: inherit; font-size: 12.5px; color: var(--ink); }
+.pj-grp { display: flex; align-items: center; gap: 6px; margin: 14px 4px 4px; font-size: 11.5px; color: var(--ink-3); letter-spacing: .04em; }
+.pj-conf { height: 16px; padding: 0 5px; font-size: 10px; }
+.pj-ck { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+.pj-ck:hover { background: var(--bg-soft); }
+.pj-ck.on { background: var(--accent-bg); }
+.pj-ck input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+.pj-ck-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pj-ck em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+.pj-more, .pj-clear { display: block; border: 0; background: none; padding: 4px 6px; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; }
+.pj-clear { margin-top: 14px; }
+.pj-range { display: flex; align-items: center; gap: 6px; padding: 2px 6px; font-size: 12px; color: var(--ink-3); }
+.pj-range input { width: 0; flex: 1; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; font-size: 12.5px; background: var(--panel); }
+.pj-range input:focus { outline: none; border-color: var(--accent); }
+.pj-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pj-head { flex-shrink: 0; display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+.pj-head-t { flex: 1; min-width: 0; }
+.pj-head h1 { margin: 0; font-size: 18px; font-weight: 600; }
+.pj-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-3); }
+.pj-head p b { color: var(--ink); font-weight: 600; }
+.pj-export { height: 32px; gap: 6px; flex-shrink: 0; }
+.pj-list { flex: 1; min-height: 0; overflow: auto; }
+.pj-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.pj-table th { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); text-align: left; font-size: 11.5px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
+.pj-table td { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.pj-table th:first-child, .pj-table td:first-child { padding-left: 18px; }
+.pj-table th:last-child, .pj-table td:last-child { padding-right: 18px; }
+.pj-table .r { text-align: right; }
+.pj-table tbody tr { cursor: pointer; }
+.pj-table tbody tr:hover td { background: var(--accent-bg); }
+.pj-no { color: var(--accent); font-weight: 500; }
+.pj-strong { font-weight: 500; }
+.pj-mute { color: var(--ink-3); }
+.pj-ell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.pj-st { display: inline-flex; align-items: center; gap: 7px; }
+.pj-st i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.pj-foot { padding: 12px 18px; font-size: 12px; color: var(--ink-3); }
+.pj-empty { margin: 48px auto; max-width: 480px; padding: 0 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.pj-empty b { font-size: 15px; font-weight: 600; }
+.pj-empty span { font-size: 13px; line-height: 1.75; color: var(--ink-2); }
+@media (max-width: 860px) {
+  .pj { flex-direction: column; overflow-y: auto; }
+  .pj-side { width: auto; max-height: 260px; }
+  .pj-main { min-height: 420px; }
+}
+
+/* 案例（pages/cases/CasesPage.tsx，设计稿 Cases2）：一张白卡，顶上标题、一行条件，下面左表右详情 */
+.cs { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.cs-new { height: 34px; gap: 6px; flex-shrink: 0; }
+.cs-bar { flex-shrink: 0; display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 12px 18px 14px; border-bottom: 1px solid var(--line); }
+.cs-f { display: flex; flex-direction: column; gap: 5px; }
+.cs-f > span { font-size: 11.5px; color: var(--ink-3); }
+.cs-f input { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; font-size: 13px; background: var(--panel); color: var(--ink); }
+.cs-f input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.cs-go { height: 32px; gap: 6px; }
+.cs-body { flex: 1; min-height: 0; display: flex; }
+.cs-list { flex: 1; min-width: 0; overflow: auto; }
+.cs-sum { display: flex; align-items: center; gap: 12px; padding: 10px 18px; font-size: 12.5px; color: var(--ink-3); }
+.cs-sum b { color: var(--ink); font-weight: 600; }
+.cs-sort { margin-left: auto; display: inline-flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
+.cs-sort button { height: 24px; padding: 0 10px; border: 0; background: var(--panel); font: inherit; font-size: 12px; color: var(--ink-2); cursor: pointer; }
+.cs-sort button + button { border-left: 1px solid var(--line-strong); }
+.cs-sort button.on { background: var(--accent-bg); color: var(--accent-ink); font-weight: 600; }
+.cs-table tbody tr.on td { background: var(--accent-bg); }
+.cs-ph { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.cs-alarm { display: inline-block; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; font-size: 11.5px; }
+.cs-table tr.cs-grp td { height: 32px; background: var(--bg-soft); cursor: default; font-size: 12px; color: var(--ink-3); }
+.cs-table tr.cs-grp td .m:first-child { margin-right: 12px; font-weight: 600; color: var(--ink); }
+.cs-table tr.cs-grp:hover td, .cs-table tr.cs-rest:hover td { background: var(--bg-soft); }
+.cs-table tr.cs-rest td { height: 36px; cursor: default; text-align: center; }
+.cs-table tr.cs-rest:hover td { background: none; }
+.cs-rest button { border: 0; background: none; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; }
+.cs-side { width: 320px; flex-shrink: 0; overflow-y: auto; padding: 14px 18px 20px; border-left: 1px solid var(--line); box-sizing: border-box; font-size: 13px; }
+.cs-side-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 12px; color: var(--ink-3); }
+.cs-title { display: block; margin-bottom: 8px; font-size: 14.5px; font-weight: 600; line-height: 1.5; }
+.cs-kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.cs-kv > span { color: var(--ink-3); flex-shrink: 0; }
+.cs-kv > b { font-weight: 500; text-align: right; }
+.cs-sec { margin: 14px 0 4px; font-size: 11.5px; color: var(--ink-3); letter-spacing: .04em; }
+.cs-side p { margin: 0; line-height: 1.75; white-space: pre-wrap; color: var(--ink-2); }
+.cs-note { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--brand-bg); color: var(--brand-fg); font-size: 12.5px; line-height: 1.6; }
+.cs-open { margin-top: 18px; width: 100%; justify-content: center; height: 34px; gap: 4px; }
+@media (max-width: 960px) {
+  .cs-body { flex-direction: column; overflow-y: auto; }
+  .cs-side { width: auto; border-left: 0; border-top: 1px solid var(--line); }
+}

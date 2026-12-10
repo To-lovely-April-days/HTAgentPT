@@ -1,93 +1,88 @@
-// A2 项目查询（台账）：结构化查询，不经模型。合同金额为字段级机密——
-// 列与筛选项都跟着权限走：无机密权限时两者都不渲染（只藏列不藏筛选等于留了反推通道）。
-import React, { useCallback, useEffect, useState } from 'react';
+// A2 项目台账（和设计稿 PrjList2 一样）：左边一张筛选卡（搜项目号、客户、设备型号；勾状态、设备、年份，每项写有几个），右边列表卡。
+// 进页面时从台账读回你能看到的项目（结构化查询，不经模型），勾选、搜索都在本页上筛。
+// 合同金额是字段级机密：没有机密权限时，列和金额区间筛选都不出现（只藏列不藏筛选等于留了反推通道）；裁剪本身在服务层。
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { get, post, ApiError } from '../../lib/api';
+import { post, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { DELIVERY_LABEL } from '../../lib/types';
-import type { ProjectSearchResult, VocabRow } from '../../lib/types';
+import type { ProjectRow, ProjectSearchResult } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
 
-interface Filters {
-  customerName: string; year: string; deviceType: string; deliveryStatus: string;
-  amountMinWan: string; amountMaxWan: string;
-}
-const EMPTY: Filters = { customerName: '', year: '', deviceType: '', deliveryStatus: '', amountMinWan: '', amountMaxWan: '' };
+/** 一次最多读回多少个项目（服务端上限 1000）。 */
+const LIMIT = 1000;
+/** 年份勾选：最近几年各一项，再早的并成「更早」。 */
+const YEAR_ITEMS = 3;
+/** 设备先摆几种，其余点「更多」。 */
+const DEVICE_ITEMS = 8;
 
-const STATUS_PILL: Record<string, React.CSSProperties> = {
-  Delivered: { background: '#e6f2ec', color: '#1c6b45', border: '1px solid #c2ded1' },
-  Closed: { background: '#e6f2ec', color: '#1c6b45', border: '1px solid #c2ded1' },
-  InProgress: { background: '#eef1f5', color: 'var(--ink-2)', border: '1px solid #dde3ea' },
-};
+interface Sel { status: string[]; device: string[]; year: string[]; q: string; minWan: string; maxWan: string }
+const EMPTY: Sel = { status: [], device: [], year: [], q: '', minWan: '', maxWan: '' };
+type Facet = 'status' | 'device' | 'year';
+
+const STATUS_DOT: Record<string, string> = { InProgress: 'var(--accent)', Delivered: 'var(--ok)', Closed: 'var(--ink-4)' };
 
 export default function ProjectsPage() {
   const nav = useNavigate();
   const { profile } = useAuth();
-  // 与服务端同一条判定：金额可见 = 可访问机密密级。前端只决定要不要画筛选项，裁剪本身在服务层。
+  // 与服务端同一条判定：金额可见 = 可访问机密密级。前端只决定要不要画筛选项。
   const amountAllowed = profile?.classifications.includes('Confidential') ?? false;
 
-  const [filters, setFilters] = useState<Filters>(EMPTY);
-  const [applied, setApplied] = useState<Filters | null>(EMPTY); // null = 尚未查询
-  const [result, setResult] = useState<ProjectSearchResult | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [data, setData] = useState<ProjectSearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sel, setSel] = useState<Sel>(EMPTY);
+  const [moreDevices, setMoreDevices] = useState(false);
 
-  const devices = useQuery({ queryKey: ['vocab', 'device_type'], queryFn: () => get<VocabRow[]>('/api/vocab/device_type'), staleTime: 60_000 });
+  useEffect(() => {
+    let live = true;
+    post<ProjectSearchResult>('/api/projects/search', { limit: LIMIT })
+      .then((r) => { if (live) setData(r); })
+      .catch((err) => { if (live) setError(err instanceof ApiError ? err.message : '读取台账失败，请稍后重试'); });
+    return () => { live = false; };
+  }, []);
 
-  const run = useCallback(async (f: Filters) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const body = {
-        customerName: f.customerName.trim() || null,
-        yearFrom: f.year ? Number(f.year) : null,
-        yearTo: f.year ? Number(f.year) : null,
-        deviceType: f.deviceType || null,
-        deliveryStatus: f.deliveryStatus || null,
-        amountMin: amountAllowed && f.amountMinWan ? Number(f.amountMinWan) * 10000 : null,
-        amountMax: amountAllowed && f.amountMaxWan ? Number(f.amountMaxWan) * 10000 : null,
-      };
-      setResult(await post<ProjectSearchResult>('/api/projects/search', body));
-      setApplied(f);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '查询失败，请稍后重试');
-    } finally {
-      setBusy(false);
+  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const amountVisible = !!data?.amountVisible;
+
+  // 年份：最近 YEAR_ITEMS 年各一项，其余并成「更早」
+  const years = useMemo(() => [...new Set(rows.map((r) => r.year))].sort((a, b) => b - a), [rows]);
+  const recentYears = years.slice(0, YEAR_ITEMS);
+  const yearKey = (y: number) => (recentYears.includes(y) ? String(y) : 'older');
+
+  /** 这一行是否满足当前条件；except 指定的那一组不看（算这一组每项的条数时用）。 */
+  const match = (r: ProjectRow, except?: Facet) => {
+    if (except !== 'status' && sel.status.length > 0 && !sel.status.includes(r.deliveryStatus ?? '')) return false;
+    if (except !== 'device' && sel.device.length > 0 && !sel.device.includes(r.deviceType)) return false;
+    if (except !== 'year' && sel.year.length > 0 && !sel.year.includes(yearKey(r.year))) return false;
+    const q = sel.q.trim().toLowerCase();
+    if (q && ![r.projectNo, r.customerName, r.deviceType, r.deviceModel ?? '', r.specParams ?? ''].some((v) => v.toLowerCase().includes(q))) return false;
+    if (amountVisible) {
+      const min = sel.minWan ? Number(sel.minWan) * 10000 : null;
+      const max = sel.maxWan ? Number(sel.maxWan) * 10000 : null;
+      if (min != null && (r.contractAmount ?? -1) < min) return false;
+      if (max != null && (r.contractAmount == null || r.contractAmount > max)) return false;
     }
-  }, [amountAllowed]);
-
-  useEffect(() => { void run(EMPTY); /* 初始进入即列最近记录 */ }, [run]);
-
-  const removeCondition = (key: keyof Filters, extra?: keyof Filters) => {
-    const next = { ...(applied ?? filters), [key]: '' } as Filters;
-    if (extra) next[extra] = '';
-    setFilters(next);
-    void run(next);
+    return true;
   };
+  const shown = rows.filter((r) => match(r));
+  const count = (f: Facet, key: string) => rows.filter((r) => match(r, f) && (
+    f === 'status' ? (r.deliveryStatus ?? '') === key : f === 'device' ? r.deviceType === key : yearKey(r.year) === key)).length;
 
-  const appliedChips = applied
-    ? ([
-        applied.customerName && { label: `客户 = ${applied.customerName}`, key: 'customerName' as const },
-        applied.year && { label: `年份 = ${applied.year}`, key: 'year' as const },
-        applied.deviceType && { label: `设备类型 = ${applied.deviceType}`, key: 'deviceType' as const },
-        applied.deliveryStatus && { label: `交付状态 = ${DELIVERY_LABEL[applied.deliveryStatus]}`, key: 'deliveryStatus' as const },
-        (applied.amountMinWan || applied.amountMaxWan) && {
-          label: `金额 ${applied.amountMinWan || '不限'}—${applied.amountMaxWan || '不限'} 万`,
-          key: 'amountMinWan' as const, extra: 'amountMaxWan' as const,
-        },
-      ].filter(Boolean) as { label: string; key: keyof Filters; extra?: keyof Filters }[])
-    : [];
+  const devices = useMemo(() => {
+    const n = new Map<string, number>();
+    rows.forEach((r) => n.set(r.deviceType, (n.get(r.deviceType) ?? 0) + 1));
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  }, [rows]);
 
-  const total = result && result.amountVisible
-    ? result.rows.reduce((s, r) => s + (r.contractAmount ?? 0), 0)
-    : null;
+  const toggle = (f: Facet, key: string) => setSel((s) => ({ ...s, [f]: s[f].includes(key) ? s[f].filter((x) => x !== key) : [...s[f], key] }));
+  const anySel = sel.status.length + sel.device.length + sel.year.length > 0 || !!sel.q.trim() || !!sel.minWan || !!sel.maxWan;
+
+  const total = amountVisible ? shown.reduce((s, r) => s + (r.contractAmount ?? 0), 0) : null;
+  const picked = [...sel.status.map((k) => DELIVERY_LABEL[k] ?? k), ...sel.device, ...sel.year.map((y) => (y === 'older' ? '更早' : y))];
 
   const exportCsv = () => {
-    if (!result) return;
-    const head = ['项目编号', '客户名称', '年份', '设备类型', '设备型号', '规模参数', '交付状态',
-      ...(result.amountVisible ? ['合同金额'] : []), '负责人'];
+    const head = ['项目编号', '客户名称', '年份', '设备类型', '设备型号', '规模参数', '交付状态', ...(amountVisible ? ['合同金额'] : []), '负责人'];
     // 防公式注入：以 =+-@ 开头的单元格前置单引号
     const esc = (v: string | number | null | undefined) => {
       let s = v == null ? '' : String(v);
@@ -95,10 +90,10 @@ export default function ProjectsPage() {
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const lines = [head.map(esc).join(',')];
-    for (const r of result.rows) {
+    for (const r of shown) {
       lines.push([r.projectNo, r.customerName, r.year, r.deviceType, r.deviceModel ?? '', r.specParams ?? '',
         r.deliveryStatus ? DELIVERY_LABEL[r.deliveryStatus] ?? r.deliveryStatus : '',
-        ...(result.amountVisible ? [r.contractAmount ?? ''] : []), r.ownerName ?? ''].map(esc).join(','));
+        ...(amountVisible ? [r.contractAmount ?? ''] : []), r.ownerName ?? ''].map(esc).join(','));
     }
     const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
@@ -108,149 +103,108 @@ export default function ProjectsPage() {
     URL.revokeObjectURL(url);
   };
 
-  const fl: React.CSSProperties = { fontSize: 11.5, color: 'var(--ink-3)', marginBottom: 5 };
-  const fi: React.CSSProperties = { height: 28, width: '100%', padding: '0 9px', background: 'var(--panel)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 12.5, fontFamily: 'var(--font)' };
+  const box = (f: Facet, key: string, label: string) => (
+    <label key={key} className={'pj-ck' + (sel[f].includes(key) ? ' on' : '')}>
+      <input type="checkbox" checked={sel[f].includes(key)} onChange={() => toggle(f, key)} />
+      <span className="pj-ck-t">{label}</span>
+      <em>{count(f, key)}</em>
+    </label>
+  );
 
   return (
-    <div style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
-      {/* 筛选 */}
-      <div style={{ flexShrink: 0, background: 'var(--panel)', borderBottom: '1px solid var(--line)', padding: '14px 18px 12px' }}>
-        <form
-          onSubmit={(e) => { e.preventDefault(); void run(filters); }}
-          style={{ display: 'flex', gap: 12, marginBottom: 11, alignItems: 'flex-end', flexWrap: 'wrap' }}
-        >
-          <div style={{ width: 200 }}>
-            <div style={fl}>客户名称</div>
-            <input style={fi} value={filters.customerName} onChange={(e) => setFilters({ ...filters, customerName: e.target.value })} placeholder="模糊匹配" />
-          </div>
-          <div style={{ width: 100 }}>
-            <div style={fl}>年份</div>
-            <input style={fi} className="m" value={filters.year} inputMode="numeric" onChange={(e) => setFilters({ ...filters, year: e.target.value.replace(/\D/g, '').slice(0, 4) })} placeholder="全部" />
-          </div>
-          <div style={{ width: 150 }}>
-            <div style={fl}>设备类型　<span style={{ color: 'var(--accent)' }}>受控词表</span></div>
-            <select style={fi} value={filters.deviceType} onChange={(e) => setFilters({ ...filters, deviceType: e.target.value })}>
-              <option value="">全部</option>
-              {(devices.data ?? []).map((v) => <option key={v.id} value={v.value}>{v.value}</option>)}
-            </select>
-          </div>
-          <div style={{ width: 120 }}>
-            <div style={fl}>交付状态</div>
-            <select style={fi} value={filters.deliveryStatus} onChange={(e) => setFilters({ ...filters, deliveryStatus: e.target.value })}>
-              <option value="">全部</option>
-              {Object.entries(DELIVERY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </div>
-          {amountAllowed && (
-            <div style={{ width: 220 }}>
-              <div style={fl}>合同金额区间　<span className="pill pill-conf" style={{ height: 16, padding: '0 5px', fontSize: 10 }}>机密</span></div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <input style={{ ...fi, width: 0, flexGrow: 1 }} className="m" inputMode="numeric" placeholder="不限"
-                  value={filters.amountMinWan} onChange={(e) => setFilters({ ...filters, amountMinWan: e.target.value.replace(/[^\d.]/g, '') })} />
-                <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>—</span>
-                <input style={{ ...fi, width: 0, flexGrow: 1 }} className="m" inputMode="numeric" placeholder="不限"
-                  value={filters.amountMaxWan} onChange={(e) => setFilters({ ...filters, amountMaxWan: e.target.value.replace(/[^\d.]/g, '') })} />
-                <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>万</span>
-              </div>
+    <div className="pj">
+      {/* 左：筛选 */}
+      <aside className="pj-side sc" aria-label="筛选">
+        <label className="pj-search">
+          <Icon name="search" size={14} />
+          <input value={sel.q} onChange={(e) => setSel({ ...sel, q: e.target.value })} placeholder="项目号、客户、设备型号" />
+        </label>
+        <div className="pj-grp">状态</div>
+        {Object.entries(DELIVERY_LABEL).map(([k, v]) => box('status', k, v))}
+        {devices.length > 0 && <div className="pj-grp">设备</div>}
+        {(moreDevices ? devices : devices.slice(0, DEVICE_ITEMS)).map((d) => box('device', d, d))}
+        {devices.length > DEVICE_ITEMS && (
+          <button type="button" className="pj-more" onClick={() => setMoreDevices(!moreDevices)}>
+            {moreDevices ? '收起' : `更多 ${devices.length - DEVICE_ITEMS} 种`}
+          </button>
+        )}
+        {years.length > 0 && <div className="pj-grp">年份</div>}
+        {recentYears.map((y) => box('year', String(y), String(y)))}
+        {years.length > YEAR_ITEMS && box('year', 'older', '更早')}
+        {amountAllowed && (
+          <>
+            <div className="pj-grp">合同金额 <span className="pill pill-conf pj-conf">机密</span></div>
+            <div className="pj-range">
+              <input className="m" inputMode="decimal" placeholder="不限" value={sel.minWan} onChange={(e) => setSel({ ...sel, minWan: e.target.value.replace(/[^\d.]/g, '') })} />
+              <span>—</span>
+              <input className="m" inputMode="decimal" placeholder="不限" value={sel.maxWan} onChange={(e) => setSel({ ...sel, maxWan: e.target.value.replace(/[^\d.]/g, '') })} />
+              <span>万</span>
             </div>
-          )}
-          <div style={{ flexGrow: 1 }} />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="gbtn" style={{ height: 28 }} onClick={() => { setFilters(EMPTY); void run(EMPTY); }}>重置</button>
-            <button type="submit" className="pbtn" style={{ height: 28, padding: '0 15px' }} disabled={busy}>查询</button>
-          </div>
-        </form>
-        <div className="hint">
-          结构化查询，条件为「与」关系，结果直接来自台账，不经模型生成
-          {amountAllowed && '　·　合同金额为机密字段，无机密权限的账号查询同一台账时该列与该筛选项均不出现'}
-        </div>
-      </div>
+          </>
+        )}
+        {anySel && <button type="button" className="pj-clear" onClick={() => setSel(EMPTY)}>清空条件</button>}
+      </aside>
 
-      {/* 结果 */}
-      {error && <div style={{ padding: 16 }}><ErrorBox message={error} /></div>}
-      {!error && !result && <div style={{ padding: 40 }}><Spinner text="正在查询…" /></div>}
-      {!error && result && result.rows.length > 0 && (
-        <>
-          <div style={{ height: 40, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, padding: '0 18px', background: 'var(--panel)', borderBottom: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 12.5 }}>命中 <span className="m" style={{ fontWeight: 500 }}>{result.rows.length}</span> 个项目</span>
-            <span className="hint">按年份倒序{result.rows.length >= 200 ? '，仅显示前 200 条，请加筛选条件收窄' : ''}</span>
-            <div style={{ flexGrow: 1 }} />
-            {total != null && <span className="hint">合计 <span className="m">¥ {total.toLocaleString()}</span></span>}
-            <button className="gbtn" style={{ height: 26 }} onClick={exportCsv}>导出</button>
+      {/* 右：列表 */}
+      <section className="pj-main">
+        <header className="pj-head">
+          <div className="pj-head-t">
+            <h1>项目</h1>
+            <p>
+              {data ? <>你能看到的 <b className="m">{shown.length}</b> 个{picked.length > 0 ? `（${picked.join('、')}）` : ''}</> : '正在读台账'}
+              {' · '}数据来自项目台账，不经模型
+              {total != null && shown.length > 0 && <> · 合计 <span className="m">¥ {total.toLocaleString()}</span></>}
+            </p>
           </div>
-          <div className="sc" style={{ flexGrow: 1, minHeight: 0, background: 'var(--panel)' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <button type="button" className="gbtn pj-export" onClick={exportCsv} disabled={shown.length === 0}><Icon name="download" size={14} />导出台账</button>
+        </header>
+
+        {error && <div style={{ padding: 16 }}><ErrorBox message={error} /></div>}
+        {!error && !data && <div style={{ padding: 40 }}><Spinner text="正在读台账…" /></div>}
+        {!error && data && shown.length > 0 && (
+          <div className="pj-list sc">
+            <table className="pj-table">
               <thead>
                 <tr>
-                  {['项目编号', '客户名称', '年份', '设备类型', '设备型号', '规模参数', '交付状态',
-                    ...(result.amountVisible ? ['合同金额'] : []), '负责人'].map((h) => (
-                    <th key={h} style={{ ...th, textAlign: h === '合同金额' ? 'right' : 'left' }}>{h}</th>
-                  ))}
+                  <th>项目号</th><th>客户</th><th>设备</th><th>规模参数</th><th>年份</th><th>状态</th>
+                  {amountVisible && <th className="r">合同金额</th>}
+                  <th>负责人</th><th className="r">更新</th>
                 </tr>
               </thead>
               <tbody>
-                {result.rows.map((r) => (
-                  <tr key={r.projectNo} className="row-click" style={{ cursor: 'pointer' }} onClick={() => nav(`/projects/${encodeURIComponent(r.projectNo)}`)}>
-                    <td className="m" style={{ ...td, color: 'var(--accent)', fontWeight: 500 }}>{r.projectNo}</td>
-                    <td style={td}>{r.customerName}</td>
-                    <td className="m" style={td}>{r.year}</td>
-                    <td style={td}>{r.deviceType}</td>
-                    <td className="m" style={td}>{r.deviceModel ?? '—'}</td>
-                    <td style={{ ...td, color: 'var(--ink-2)' }}>{r.specParams ?? '—'}</td>
-                    <td style={td}>
+                {shown.map((r) => (
+                  <tr key={r.projectNo} onClick={() => nav(`/projects/${encodeURIComponent(r.projectNo)}`)}>
+                    <td className="m pj-no">{r.projectNo}</td>
+                    <td className="pj-strong">{r.customerName}</td>
+                    <td>{r.deviceType}{r.deviceModel ? <span className="m pj-mute"> · {r.deviceModel}</span> : null}</td>
+                    <td className="pj-mute pj-ell" title={r.specParams ?? undefined}>{r.specParams ?? '—'}</td>
+                    <td className="m">{r.year}</td>
+                    <td>
                       {r.deliveryStatus
-                        ? <span className="pill" style={STATUS_PILL[r.deliveryStatus]}>{DELIVERY_LABEL[r.deliveryStatus] ?? r.deliveryStatus}</span>
+                        ? <span className="pj-st"><i style={{ background: STATUS_DOT[r.deliveryStatus] ?? 'var(--ink-4)' }} />{DELIVERY_LABEL[r.deliveryStatus] ?? r.deliveryStatus}</span>
                         : '—'}
                     </td>
-                    {result.amountVisible && (
-                      <td className="m" style={{ ...td, textAlign: 'right' }}>{r.contractAmount != null ? `¥ ${r.contractAmount.toLocaleString()}` : '—'}</td>
-                    )}
-                    <td style={td}>{r.ownerName ?? '—'}</td>
+                    {amountVisible && <td className="m r">{r.contractAmount != null ? `¥ ${r.contractAmount.toLocaleString()}` : '—'}</td>}
+                    <td>{r.ownerName ?? '—'}</td>
+                    <td className="m r pj-mute">{r.updatedAt.slice(5, 10).replace('-', '/')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {rows.length >= LIMIT && <div className="pj-foot">只读了最近 {LIMIT} 个项目；更早的请在左上角搜项目号或客户。</div>}
           </div>
-          <div style={{ height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '0 18px', background: 'var(--panel)', borderTop: '1px solid var(--line)' }}>
-            {result.amountFilterIgnored && <span style={{ fontSize: 11.5, color: 'var(--cls-int-fg)' }}>金额筛选条件已被忽略（当前角色不可按金额筛选）</span>}
-            <div style={{ flexGrow: 1 }} />
-            <span className="hint">点击任一行查看项目详情与关联文档</span>
+        )}
+        {/* 没有结果：台账按字段精确匹配，没命中就是台账里确实没有，不是「可能相关但分数不够」 */}
+        {!error && data && shown.length === 0 && (
+          <div className="pj-empty">
+            <b>{rows.length === 0 ? '台账里还没有你能看到的项目' : '没有符合条件的项目'}</b>
+            <span>{rows.length === 0
+              ? '项目台账由管理员在「元数据与词表」里维护。确认项目存在但看不到，多半是还没登记，联系管理员补录。'
+              : '台账按字段精确匹配，没有命中就是台账里确实没有这样的记录。可以去掉几个条件再看。'}</span>
+            {anySel && <button type="button" className="gbtn" onClick={() => setSel(EMPTY)}>清空条件</button>}
           </div>
-        </>
-      )}
-      {/* 无结果：字段精确匹配没命中——与问答的阈值拦截不是一回事，没有「可能相关」 */}
-      {!error && result && result.rows.length === 0 && (
-        <div style={{ flexGrow: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 40 }}>
-          <div className="card" style={{ width: 540, padding: '24px 26px 20px' }}>
-            <div style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.45, marginBottom: 7 }}>没有符合条件的项目</div>
-            <div style={{ fontSize: 13, lineHeight: 1.75, color: 'var(--ink-2)', marginBottom: 16 }}>
-              台账查询是按字段精确匹配，不存在相关度与阈值——没有命中就是台账里确实没有这样的记录，不是「可能相关但分数不够」。
-            </div>
-            {appliedChips.length > 0 && (
-              <div style={{ padding: '12px 13px', background: 'var(--bg-soft)', border: '1px solid var(--line-soft)', borderRadius: 5, marginBottom: 14 }}>
-                <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginBottom: 8 }}>当前条件（点 <Icon name="x" size={11} stroke={2.2} style={{ verticalAlign: '-1px' }} /> 去掉后重查）</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {appliedChips.map((c) => (
-                    <button key={c.key} className="gbtn" style={{ height: 24, fontSize: 11.5 }} onClick={() => removeCondition(c.key, c.extra)}>
-                      {c.label}<Icon name="x" size={11} stroke={2.2} style={{ verticalAlign: '-1px', marginLeft: 6 }} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div style={{ fontSize: 12, lineHeight: 1.7, color: 'var(--ink-2)' }}>
-              {appliedChips.length > 0 ? '可以去掉某个条件重试。' : ''}若确认该项目存在但查不到，多半是台账尚未登记——联系管理员补录。
-            </div>
-          </div>
-        </div>
-      )}
+        )}
+      </section>
     </div>
   );
 }
-
-const th: React.CSSProperties = {
-  fontSize: 11.5, fontWeight: 500, color: 'var(--ink-2)', padding: '0 12px', height: 36,
-  background: 'var(--bg-soft)', borderBottom: '1px solid var(--line)', whiteSpace: 'nowrap',
-  position: 'sticky', top: 0,
-};
-const td: React.CSSProperties = { fontSize: 12.5, padding: '0 12px', height: 40, borderBottom: '1px solid var(--line-soft)', whiteSpace: 'nowrap' };
