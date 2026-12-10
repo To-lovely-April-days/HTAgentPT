@@ -226,6 +226,61 @@ public class EvolveController(AppDbContext db, ICurrentUser me, IRuntimeConfig c
         return Ok(new { adopted, rejected });
     }
 
+    // ── 意图识别小模型：攒例子 ───────────────────────
+
+    private sealed record Example(Guid Id, string Question, IntentData.Label Label, bool? Helpful, bool Issue, DateTimeOffset At);
+
+    /// <summary>近半年本公司的问答里能当训练例子的（最多 2 万条）：读出怎么处理、用了哪些工具，按反馈分好坏。</summary>
+    private async Task<List<Example>> ExamplesAsync(CancellationToken ct)
+    {
+        var since = DateTimeOffset.UtcNow.AddDays(-180);
+        var rows = await db.QaMessages.AsNoTracking()
+            .Where(m => m.Session!.CompanyId == me.CompanyId && m.At >= since && m.Question != "" && m.Payload != null)
+            .OrderByDescending(m => m.At).Take(20000)
+            .Select(m => new { m.Id, m.Question, m.Payload, m.Helpful, m.At }).ToListAsync(ct);
+        var ids = rows.Select(r => r.Id).ToList();
+        var issues = (await db.AnswerIssues.AsNoTracking().Where(i => i.CompanyId == me.CompanyId && i.CreatedAt >= since)
+            .Select(i => i.MessageId).ToListAsync(ct)).ToHashSet();
+        var list = new List<Example>();
+        foreach (var r in rows)
+            if (IntentData.From(r.Payload) is { } label)
+                list.Add(new Example(r.Id, r.Question, label, r.Helpful, issues.Contains(r.Id), r.At));
+        return list;
+    }
+
+    [HttpGet("intent-data")]
+    public async Task<IActionResult> IntentSummary(CancellationToken ct)
+    {
+        var all = await ExamplesAsync(ct);
+        var good = all.Where(e => e.Helpful != false && !e.Issue).ToList();
+        return Ok(new
+        {
+            target = IntentData.Target,
+            usable = good.Count,
+            confirmed = good.Count(e => e.Helpful == true),
+            unconfirmed = good.Count(e => e.Helpful is null),
+            excluded = all.Count - good.Count,
+            routes = good.GroupBy(e => e.Label.Route).OrderByDescending(g => g.Count())
+                .Select(g => new { route = g.Key, label = IntentData.RouteLabel(g.Key), n = g.Count() }),
+            tools = good.SelectMany(e => e.Label.Tools).GroupBy(t => t).OrderByDescending(g => g.Count()).Take(10)
+                .Select(g => new { tool = g.Key, label = AssistantLoop.ToolLabel(g.Key), n = g.Count() }),
+            since = all.Count == 0 ? (DateTimeOffset?)null : all.Min(e => e.At),
+        });
+    }
+
+    /// <summary>导出训练数据（JSONL，一行一条）：问题、怎么处理、用了哪些工具、有没有确认过。题目里可能有客户信息，只在公司内部用。</summary>
+    [HttpGet("intent-data/export")]
+    public async Task<IActionResult> IntentExport(CancellationToken ct)
+    {
+        var good = (await ExamplesAsync(ct)).Where(e => e.Helpful != false && !e.Issue).ToList();
+        var sb = new System.Text.StringBuilder();
+        foreach (var e in good)
+            sb.AppendLine(JsonSerializer.Serialize(new { question = e.Question, route = e.Label.Route, tools = e.Label.Tools, confirmed = e.Helpful == true }, EvoPlan.Json));
+        await audit.WriteAsync(new AuditEntry("evolve.intent_export", AuditResult.Success, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
+            Detail: new { rows = good.Count }), ct);
+        return File(System.Text.Encoding.UTF8.GetBytes(sb.ToString()), "application/x-ndjson", $"intent-examples-{DateTime.UtcNow:yyyyMMdd}.jsonl");
+    }
+
     public record SettingsBody(string? Auto, string? Nightly);
 
     [HttpPut("settings")]

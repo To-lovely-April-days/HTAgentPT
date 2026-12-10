@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, get, post, put } from '../../../lib/api';
+import { ApiError, download, get, post, put } from '../../../lib/api';
 import { ErrorBox, Spinner } from '../../../components/Common';
 import { Icon } from '../../../components/Icons';
 
@@ -33,6 +33,10 @@ interface Item {
   change: Change; evidence: string[] | null; test: Test | null; current: Record<string, unknown> | null;
   sources: { id: string; question: string; answer: string; comment: string | null; createdAt: string; reason: string | null; who: string }[];
   doing: string | null;
+}
+interface IntentSummary {
+  target: number; usable: number; confirmed: number; unconfirmed: number; excluded: number; since: string | null;
+  routes: { route: string; label: string; n: number }[]; tools: { tool: string; label: string; n: number }[];
 }
 interface HistRow { id: string; code: string; type: string; title: string; status: Status; decidedAt: string | null; revertedAt: string | null; auto: boolean; by: string | null; gain: number | null }
 
@@ -273,10 +277,7 @@ export default function EvolvePage() {
                 每晚 03:00 自动找改法、试改法、跑一遍测试题
               </label>
             </section>
-            <section className="ev-card">
-              <div className="ev-card-h"><b>小模型</b><span className="ev-later">以后</span></div>
-              <p className="ev-p">意图识别小模型：从对话里攒「这句话该用哪个工具」的例子，攒够了在晚上用 LoRA 训一个小模型，测试题通过才换上。现在还没开始攒，等上面这套跑稳了再做。</p>
-            </section>
+            <IntentCard />
           </aside>
         </div>
       )}
@@ -430,5 +431,39 @@ export function EvolveItemPage() {
       </div>
       <button type="button" className="tool-link" style={{ margin: '0 0 20px' }} onClick={() => nav('/admin/evolve')}><Icon name="back" size={13} />回自我改进</button>
     </div>
+  );
+}
+
+/** 小模型：意图识别的训练例子攒了多少（从已经存下的问答里整理，不另外记），能导出给训练用。 */
+function IntentCard() {
+  const q = useQuery({ queryKey: ['evolve-intent'], queryFn: () => get<IntentSummary>('/api/evolve/intent-data'), staleTime: 300_000 });
+  const [err, setErr] = useState<string | null>(null);
+  const d = q.data;
+  const pctDone = d ? Math.min(100, Math.round((d.usable / d.target) * 100)) : 0;
+  return (
+    <section className="ev-card">
+      <div className="ev-card-h"><b>小模型 · 意图识别</b><span className="ev-later">{d && d.usable >= d.target ? '够了' : '在攒'}</span></div>
+      <p className="ev-p">从对话里攒「这句话该怎么处理、用哪些工具」的例子；攒够了用 LoRA 训一个小模型（3B–7B），先和大模型并排跑、只记录不使用，对得上才换上。</p>
+      {q.isLoading && <Spinner text="正在数…" />}
+      {d && (
+        <>
+          <div className="ev-int-n"><b className="m">{d.usable.toLocaleString()}</b><span> / {d.target.toLocaleString()} 条</span></div>
+          <div className="ev-int-bar"><i style={{ width: `${pctDone}%` }} /></div>
+          <div className="ev-kv">
+            <span>点了「有帮助」的</span><b className="m">{d.confirmed}</b>
+            <span>没反馈、也没记成错题的</span><b className="m">{d.unconfirmed}</b>
+            <span>排除（没帮上、错题）</span><b className="m ev-muted">{d.excluded}</b>
+          </div>
+          {d.routes.length > 0 && <div className="ev-int-tags">{d.routes.map((r) => <span key={r.route}>{r.label} <b className="m">{r.n}</b></span>)}</div>}
+          {d.tools.length > 0 && <div className="ev-int-tags">{d.tools.map((t) => <span key={t.tool}>{t.label} <b className="m">{t.n}</b></span>)}</div>}
+          <button type="button" className="gbtn" style={{ marginTop: 10 }} disabled={d.usable === 0}
+            onClick={() => void download('/api/evolve/intent-data/export', 'intent-examples.jsonl').catch((e) => setErr(errText(e, '没导出成')))}>
+            <Icon name="download" size={14} />导出训练数据
+          </button>
+          {err && <p className="ev-warn">{err}</p>}
+          <p className="ev-foot">近半年的问答，不另外记东西。导出的题目里可能有客户信息，只在公司内部的机器上用。</p>
+        </>
+      )}
+    </section>
   );
 }
