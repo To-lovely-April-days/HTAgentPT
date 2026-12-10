@@ -2433,3 +2433,12 @@ section.st-sec { margin-bottom: 22px; }
 .fx-sk-t.hi { fill: var(--accent); font-weight: 700; }
 .fx-sk-n { font-size: 11px; color: var(--ink-4); }
 @media (max-width: 640px) { .blk-formula.sheet.has-sk { grid-template-columns: minmax(0, 1fr); } .blk-formula.sheet.has-sk .fx-main { border-right: 0; border-bottom: 1px solid var(--line-soft); } }
+
+/* 「这次用到的」里的条件：名称 …… 取值，后面一个小标签说从哪来；假设整行写 */
+.used-cond { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.used-cond-k { flex: 1; min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.used-cond-v { flex-shrink: 0; max-width: 55%; font-family: var(--mono); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.used-cond-a { flex: 1; min-width: 0; color: var(--ink-2); line-height: 1.55; }
+.used-cond em { flex-shrink: 0; font-style: normal; font-size: 10.5px; padding: 0 5px; border-radius: 4px; line-height: 16px; background: var(--bg-soft); color: var(--ink-3); }
+.used-cond.answer em { background: var(--accent-bg); color: var(--accent-ink); }
+.used-cond.assume em { background: var(--cls-int-bg); color: var(--cls-int); }

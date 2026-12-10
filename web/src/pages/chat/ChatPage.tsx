@@ -28,6 +28,7 @@ import { PlanCard } from './PlanCard';
 import { WrapCard } from './WrapCard';
 import { RefPanel, StepsCard, VerifyBar } from './AssistantParts';
 import { UsedPanel } from './UsedPanel';
+import type { UsedCond } from './UsedPanel';
 import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
 import { Icon } from '../../components/Icons';
@@ -683,6 +684,32 @@ export default function ChatPage() {
   const sideBusy = !!panel || !!(genSessionId && showPreview) || !!(refs && refMsg?.evidence);
   const usedSources = useMemo(() => msgs.filter((m) => m.role === 'assistant' && (m.evidence?.used.length ?? 0) > 0)
     .map((m) => ({ msgId: m.id, cards: m.evidence!.used })), [msgs]);
+  // 「这次用到的」最上面的条件：计算书里的参数（同名的后算的为准）、确认卡上你定的、多步任务按常见做法定的假设
+  const usedConds = useMemo(() => {
+    const params = new Map<string, UsedCond>();
+    const answers: UsedCond[] = [];
+    const assumes = new Set<string>();
+    const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+    for (const m of msgs) {
+      if (m.role !== 'assistant') continue;
+      for (const a of m.artifacts ?? []) {
+        if (a.kind !== 'block' || a.block !== 'formula' || !a.data || typeof a.data !== 'object') continue;
+        const vars = (a.data as { vars?: unknown }).vars;
+        if (!Array.isArray(vars)) continue;
+        for (const v of vars as Record<string, unknown>[]) {
+          const name = str(v.name), sym = str(v.symbol), value = str(v.value);
+          if (!value || (!name && !sym)) continue;
+          // 符号写成 LaTeX 的（\sigma、下标）不往名字里拼，只留中文名
+          const plainSym = sym && !/[\\^_{}]/.test(sym) ? sym : '';
+          const label = name ? (plainSym ? `${name} ${plainSym}` : name) : sym;
+          params.set(label, { label, value, kind: 'param' });
+        }
+      }
+      if (m.ask?.answered) answers.push({ label: m.ask.question.length > 18 ? m.ask.question.slice(0, 18) + '…' : m.ask.question, value: m.ask.answered, kind: 'answer', note: m.ask.question });
+      for (const x of [...(m.plan?.assumptions ?? []), ...(m.wrap?.assumptions ?? [])]) if (x.trim()) assumes.add(x.trim());
+    }
+    return [...answers, ...params.values(), ...[...assumes].map((x): UsedCond => ({ label: '假设', value: x, kind: 'assume' }))];
+  }, [msgs]);
   // 这条对话里写过的所有网页（每次改都是新的一版）
   const htmlVersions = useMemo(() => msgs.filter((m) => m.role === 'assistant' && !m.streaming).flatMap((m) => htmlBlocks(m.text)), [msgs]);
 
@@ -837,7 +864,7 @@ export default function ChatPage() {
             onOpenWeb={(n) => { const it = webItem(refMsg.evidence!.used, n); if (it) openPreview(it); }} />
         )}
         {!sideBusy && usedOpen && msgs.length > 0 && (
-          <UsedPanel sources={usedSources} onOpen={(msgId, n) => setRefs({ msgId, focus: n })} onClose={() => toggleUsed(false)} />
+          <UsedPanel sources={usedSources} conds={usedConds} onOpen={(msgId, n) => setRefs({ msgId, focus: n })} onClose={() => toggleUsed(false)} />
         )}
         {pptPick && <PptPicker value={ppt} onPick={setPpt} onClose={() => setPptPick(false)} skillName={skill?.ppt ? skill.name : undefined} />}
         {projectDlg && (
