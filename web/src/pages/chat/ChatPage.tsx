@@ -28,6 +28,7 @@ import { PlanCard } from './PlanCard';
 import { WrapCard } from './WrapCard';
 import { RefPanel, StepsCard, VerifyBar } from './AssistantParts';
 import { UsedPanel } from './UsedPanel';
+import { CompareView } from './CompareView';
 import { LitSessionCtx } from './LitCards';
 import type { UsedCond } from './UsedPanel';
 import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
@@ -1086,6 +1087,8 @@ function AssistantMessage() {
   const id = useAuiState((s) => s.message.id);
   const { byId, busy, focusSource, setFocusSource, pickTemplate, genTurn, correctIntent, genSessionId, refs, showRefs, sendText, openPreview, deepOk, deepAgain } = useContext(MsgCtx);
   const m = byId.get(id);
+  // 对照原文（设计稿「回答怎么展示」D）：有出处的回答可以切到「一段话对一句原文」
+  const [compare, setCompare] = useState(false);
   if (!m) return null;
   const isLast = [...byId.keys()].pop() === id;
   const active = isLast && !busy;
@@ -1114,14 +1117,23 @@ function AssistantMessage() {
         {m.agents?.map((c) => <AgentsCard key={c.id} card={c} live={!!m.streaming} />)}
         {/* 条件（conds）只在右侧「这次用到的」里列，回答里不单独出卡片 */}
         {m.artifacts && m.artifacts.some((x) => x.kind !== 'conds') && <ArtifactCards items={m.artifacts} onSend={active ? sendText : undefined} messageId={m.messageId} />}
-        {m.text && <Prose text={m.text} live={m.streaming}
-          flags={m.verify?.issues.map((i) => i.value)}
-          focus={refs?.msgId === id ? refs.focus : null}
-          onCite={m.evidence ? (n) => {
+        {(() => {
+          if (!m.text) return null;
+          const onCite = m.evidence ? (n: number) => {
             // 网上的来源直接在右侧打开那个网页；公司资料照旧看参考资料
             const web = webItem(m.evidence!.used, n);
             if (web) { showRefs(id, n); openPreview(web); } else showRefs(id, n);
-          } : m.sources ? (n) => setFocusSource(n) : undefined} />}
+          } : m.sources ? (n: number) => setFocusSource(n) : undefined;
+          return compare && m.evidence && !m.streaming
+            ? <CompareView text={m.text} cards={m.evidence.used} onCite={onCite} />
+            : <Prose text={m.text} live={m.streaming} flags={m.verify?.issues.map((i) => i.value)}
+                focus={refs?.msgId === id ? refs.focus : null} onCite={onCite} />;
+        })()}
+        {m.evidence && m.evidence.used.length > 0 && !m.streaming && /\[\d/.test(m.text) && (
+          <button type="button" className={'as-refs-btn cmp-toggle' + (compare ? ' on' : '')} onClick={() => setCompare(!compare)}>
+            {compare ? '回到正文' : '对照原文：每段话对着它引用的那句原文'}<Icon name={compare ? 'left' : 'right'} size={12} className="gi" />
+          </button>
+        )}
         {m.text && !m.streaming && isLongDoc(m.text) && (
           <button type="button" className="as-refs-btn" onClick={() => openPreview({ kind: 'doc', title: (lastQuestion(byId, id) || '助手回答').slice(0, 30), markdown: m.text })}>
             在面板里按文档看（有目录，可导出 Word / PDF）<Icon name="right" size={12} className="gi" />

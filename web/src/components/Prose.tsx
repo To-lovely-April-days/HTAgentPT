@@ -18,7 +18,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { visit } from 'unist-util-visit';
-import type { Root, Text, PhrasingContent } from 'mdast';
+import type { List, Root, Text, PhrasingContent } from 'mdast';
 import { Fence } from './code/Fence';
 import { chemText, normalizeMath } from './proseText';
 
@@ -74,6 +74,52 @@ function remarkMarks(flags: string[]) {
   };
 }
 
+/** 「名称：值」清单（设计稿「回答怎么展示」B）：一个无序列表每项都是「名称：……」、且至少一项带数字，
+ * 就排成「名字 — 值」两列（值右对齐、等宽字），出处角标跟在值后面。别的列表照旧。 */
+const KV_HEAD = /^([^：:\n]{1,24})[：:]\s*/;
+function remarkKv() {
+  return (tree: Root) => {
+    visit(tree, 'list', (list: List) => {
+      if (list.ordered || list.children.length < 2) return;
+      const heads: { para: { children: PhrasingContent[] }; name: string; rest: string }[] = [];
+      let digit = false;
+      for (const item of list.children) {
+        const para = item.children[0];
+        if (item.children.length !== 1 || !para || para.type !== 'paragraph') return;
+        const first = para.children[0];
+        if (!first || first.type !== 'text') return;
+        const m = KV_HEAD.exec(first.value);
+        if (!m) return;
+        const rest = first.value.slice(m[0].length);
+        if (/\d/.test(rest) || para.children.slice(1).some((c) => c.type === 'text' && /\d/.test(c.value))) digit = true;
+        heads.push({ para, name: m[1].trim(), rest });
+      }
+      if (!digit) return;
+      list.data = { ...(list.data ?? {}), hProperties: { className: ['pkv'] } } as never;
+      for (const h of heads) {
+        const span = (cls: string, children: PhrasingContent[]) =>
+          ({ type: 'emphasis', data: { hName: 'span', hProperties: { className: [cls] } }, children }) as unknown as PhrasingContent;
+        const tail = h.para.children.slice(1);
+        h.para.children = [span('pkv-k', [{ type: 'text', value: h.name }]), span('pkv-v', [...(h.rest ? [{ type: 'text', value: h.rest } as PhrasingContent] : []), ...tail])];
+      }
+    });
+  };
+}
+
+/** 开头的「结论：……」（设计稿「回答怎么展示」B）：拆出来单独放在最上面一块。没有就原样返回。 */
+const CONCL = /^\s*(?:#{1,4}\s*)?(\*\*)?结论(?:\*\*)?\s*[：:]\s*(\*\*)?/;
+export function splitConclusion(md: string): { concl: string | null; rest: string } {
+  const m = CONCL.exec(md);
+  if (!m) return { concl: null, rest: md };
+  const after = md.slice(m[0].length);
+  const end = after.search(/\n\s*\n/);
+  let concl = (end < 0 ? after : after.slice(0, end)).trim();
+  // 整句加粗的「**结论：……**」：去掉落单的结尾 **
+  if ((m[1] || m[2]) && concl.endsWith('**') && (concl.match(/\*\*/g) ?? []).length % 2 === 1) concl = concl.slice(0, -2).trim();
+  if (!concl) return { concl: null, rest: md };
+  return { concl, rest: end < 0 ? '' : after.slice(end).trim() };
+}
+
 /** 单元格里的纯文字（含角标里的数字）。 */
 function textOf(n: ReactNode): string {
   let s = '';
@@ -94,10 +140,10 @@ export function Prose({ text, onCite, style, flags, focus, live }: {
   live?: boolean;
 }) {
   const key = (flags ?? []).join('\u0001');
-  const plugins = useMemo(() => [remarkGfm, [remarkMath, { singleDollarTextMath: true }], remarkChem, remarkMarks(key ? key.split('\u0001') : [])], [key]);
+  const plugins = useMemo(() => [remarkGfm, [remarkMath, { singleDollarTextMath: true }], remarkChem, remarkMarks(key ? key.split('\u0001') : []), remarkKv], [key]);
   const md = useMemo(() => normalizeMath(text), [text]);
-  return (
-    <div className="prose" style={style}>
+  const { concl, rest } = useMemo(() => splitConclusion(md), [md]);
+  const render = (src: string) => (
       <Markdown
         remarkPlugins={plugins as never}
         rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: 'ignore', output: 'htmlAndMathml' }]] as never}
@@ -139,7 +185,12 @@ export function Prose({ text, onCite, style, flags, focus, live }: {
           },
           code: ({ className, ...p }: ComponentProps<'code'>) => <code className={className ? className : 'pcode'} {...p} />,
         }}
-      >{md}</Markdown>
+      >{src}</Markdown>
+  );
+  return (
+    <div className="prose" style={style}>
+      {concl && <div className="pconcl"><span className="pconcl-l">结论</span>{render(concl)}</div>}
+      {rest && render(rest)}
     </div>
   );
 }

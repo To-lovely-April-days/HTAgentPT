@@ -2521,3 +2521,43 @@ section.st-sec { margin-bottom: 22px; }
 .lit-stats { padding: 8px 16px 12px; font-size: 12px; color: var(--ink-3); }
 .lit-stats b { color: var(--ink); font-weight: 600; }
 @media (max-width: 640px) { .lit-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lit-task-hd { flex-wrap: wrap; } .lit-kv { grid-template-columns: 64px minmax(0, 1fr); } }
+
+/* 登录页标志（设计稿「登录页 · 标志动画」A）：一笔一笔写出来，写完红泡轻轻呼吸、小空心泡飘一飘；小字等标志写完再浮出来 */
+.rt-draw.rt-breathe .rt-b1 { animation: rt-pop .55s cubic-bezier(.3,1.7,.5,1) 1s both, rt-breath 3.2s ease-in-out 2.4s infinite; }
+.rt-draw.rt-breathe .rt-b2 { animation: rt-pop2 .6s ease-out 1.2s both, rt-drift 3.6s ease-in-out 2.6s infinite alternate; }
+@keyframes rt-breath { 0%, 100% { transform: none; } 50% { transform: translateY(-1px) scale(1.08); } }
+.auth-sub { opacity: 0; animation: splash-fade .5s ease 1.6s forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .rt-draw .rt-pr, .rt-draw .rt-pt, .rt-draw .rt-div, .rt-draw [class^="rt-l"] { animation: none; stroke-dashoffset: 0; }
+  .rt-draw .rt-b1, .rt-draw .rt-b2, .auth-sub { animation: none; opacity: 1; }
+}
+
+/* 回答正文（设计稿「回答怎么展示」B 结论先行）：开头的「结论：」单独一块；「名称：值」清单排成名字 — 值两列 */
+.pconcl { margin: 2px 0 12px; padding: 10px 14px 11px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-bg); }
+.pconcl-l { display: block; margin-bottom: 2px; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--accent); }
+.pconcl > p, .pconcl p:first-of-type { margin: 0; font-size: 15px; line-height: 1.7; font-weight: 600; color: var(--ink); }
+.pconcl p + p { margin-top: 4px; }
+ul.pkv { list-style: none; margin: 4px 0 12px; padding: 0; }
+ul.pkv > li { margin: 0; padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+ul.pkv > li > p { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+ul.pkv .pkv-k { font-style: normal; font-size: 13px; color: var(--ink-2); }
+ul.pkv .pkv-v { font-style: normal; font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); text-align: right; }
+ul.pkv .pkv-v .pcite { font-family: var(--font); }
+
+/* 对照原文（设计稿「回答怎么展示」D）：左边一段话，右边它引用的那句原文（标黄） */
+.cmp { margin: 2px 0 8px; }
+.cmp-h, .cmp-r { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; }
+.cmp-h { padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--ink-4); letter-spacing: .06em; }
+.cmp-r { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.cmp-r .prose > :first-child { margin-top: 0; }
+.cmp-r .prose > :last-child { margin-bottom: 0; }
+.cmp-src { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cmp-none { font-size: 11.5px; color: var(--ink-4); }
+.cmp-q { display: flex; flex-direction: column; gap: 4px; padding: 0 0 0 10px; border: 0; border-left: 2px solid var(--accent); background: none; text-align: left; font: inherit; cursor: pointer; min-width: 0; }
+.cmp-q:hover mark { background: #FFE9A3; }
+.cmp-q-h { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); min-width: 0; }
+.cmp-q-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-q-h .m { font-size: 11px; color: var(--ink-4); flex-shrink: 0; }
+.cmp-q mark { background: #FFF3C4; color: var(--ink-2); font-size: 12px; line-height: 1.6; padding: 0 2px; }
+.cmp-toggle.on { color: var(--accent); }
+@media (max-width: 760px) { .cmp-h { display: none; } .cmp-r { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
