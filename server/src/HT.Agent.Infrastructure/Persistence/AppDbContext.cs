@@ -59,6 +59,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
     public DbSet<KnowledgeBase> KnowledgeBases => Set<KnowledgeBase>();
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<DocFolder> DocFolders => Set<DocFolder>();
+    public DbSet<DocShare> DocShares => Set<DocShare>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<Signup> Signups => Set<Signup>();
     public DbSet<Department> Departments => Set<Department>();
@@ -170,6 +171,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
         });
 
         b.Entity<DocFolder>(e => e.HasIndex(x => new { x.OwnerId, x.ParentId }));
+        b.Entity<DocShare>(e =>
+        {
+            e.HasKey(x => new { x.DocumentId, x.DepartmentId });
+            e.HasIndex(x => x.DepartmentId);
+            e.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        });
         b.Entity<Position>(e => e.HasIndex(x => new { x.CompanyId, x.DepartmentId }));
         b.Entity<Signup>(e => { e.HasIndex(x => x.Username); e.HasIndex(x => new { x.CompanyId, x.Status }); });
         b.Entity<Department>(e =>

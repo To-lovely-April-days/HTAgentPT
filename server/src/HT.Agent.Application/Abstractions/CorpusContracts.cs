@@ -104,6 +104,9 @@ public record DocRow(Guid Id, string Title, string FileName, Guid KbId, string K
     public string? ReviewHint { get; init; }
     /// <summary>这份文档挂着的全部资料库（主库在前）。</summary>
     public IReadOnlyList<string> KbNames { get; init; } = [];
+    /// <summary>上传人定的分享范围（审核时只显示，不用审）；「指定部门」时分享给的部门名。</summary>
+    public DocVisibility Visibility { get; init; }
+    public IReadOnlyList<string>? ShareDeptNames { get; init; }
 }
 
 public record KbOption(Guid Id, string Name, string? Description, int DocCount);
@@ -125,9 +128,8 @@ public interface ICorpusReviewService
     Task<IReadOnlyList<MyFileRow>> ListMineAsync(CancellationToken ct = default);
     /// <summary>撤回自己还没通过（待审核/已驳回）的文件：原件一并删除。</summary>
     Task WithdrawAsync(Guid docId, CancellationToken ct = default);
-    /// <summary>通过并排队解析；返回通过的份数。visibility：资料夹里的文件审核时定谁能查（不填不改，默认只有本人和主管）。
-    /// 是某份文件的新版本的，旧版同时下架。</summary>
-    Task<int> ApproveAsync(IReadOnlyList<Guid> docIds, CancellationToken ct = default, DocVisibility? visibility = null);
+    /// <summary>通过并排队解析；返回通过的份数。分享范围由上传人定，审核不改。是某份文件的新版本的，旧版同时下架。</summary>
+    Task<int> ApproveAsync(IReadOnlyList<Guid> docIds, CancellationToken ct = default);
     /// <summary>驳回，原因必填（上传人可见）；返回驳回的份数。</summary>
     Task<int> RejectAsync(IReadOnlyList<Guid> docIds, string reason, CancellationToken ct = default);
 }

@@ -13,7 +13,7 @@ namespace HT.Agent.Infrastructure.Services;
 /// </summary>
 public class DriveService(
     AppDbContext db, ICorpusReviewService review, IDocumentService docs, IOrgService org, IVocabService vocab,
-    IAuditWriter audit, ICurrentUser me) : IDriveService
+    IAuditWriter audit, ICurrentUser me, IDocAccess access) : IDriveService
 {
     private const int TrashDays = 30;
     private ApprovalScope? scope;
@@ -46,7 +46,40 @@ public class DriveService(
         d.ParseStatus, d.ParseError, d.Visibility, d.Classification, d.Version,
         d.ReplacesId != null && db.Documents.Any(o => o.Id == d.ReplacesId && o.Review == ReviewStatus.Approved
             && o.SupersededAt == null && o.DeletedAt == null),
-        d.DeletedAt, null));
+        d.DeletedAt, null, null));
+
+    /// <summary>「指定部门」的文件补上分享给了哪些部门。</summary>
+    private async Task<List<DriveFileRow>> WithSharesAsync(List<DriveFileRow> rows, CancellationToken ct)
+    {
+        var ids = rows.Where(r => r.Visibility == DocVisibility.Departments).Select(r => r.Id).ToList();
+        if (ids.Count == 0) return rows;
+        var map = await SharesOfAsync(ids, ct);
+        return rows.Select(r => map.TryGetValue(r.Id, out var s) ? r with { ShareDepts = s } : r).ToList();
+    }
+
+    private async Task<Dictionary<Guid, IReadOnlyList<ShareDept>>> SharesOfAsync(List<Guid> docIds, CancellationToken ct)
+        => (await db.DocShares.AsNoTracking().Where(s => docIds.Contains(s.DocumentId))
+                .Join(db.Departments, s => s.DepartmentId, d => d.Id, (s, d) => new { s.DocumentId, d.Id, d.Name, d.SortOrder }).ToListAsync(ct))
+            .GroupBy(x => x.DocumentId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<ShareDept>)g.OrderBy(x => x.SortOrder).ThenBy(x => x.Name).Select(x => new ShareDept(x.Id, x.Name)).ToList());
+
+    /// <summary>定分享范围（上传人自己定，不用审，立刻生效）：「指定部门」要至少选一个本公司的部门。</summary>
+    private async Task SetShareAsync(Document doc, DocVisibility visibility, IReadOnlyList<Guid>? deptIds, CancellationToken ct)
+    {
+        var ids = (deptIds ?? []).Distinct().ToList();
+        if (visibility == DocVisibility.Departments)
+        {
+            if (ids.Count == 0) throw new DomainRuleException("SHARE_DEPTS_REQUIRED", "选「指定部门」要至少选一个部门");
+            var known = await db.Departments.AsNoTracking().CountAsync(d => ids.Contains(d.Id) && d.CompanyId == me.CompanyId, ct);
+            if (known != ids.Count) throw new DomainRuleException("SHARE_DEPT_NOT_FOUND", "选的部门有的不存在了，刷新页面重新选");
+        }
+        else ids = [];
+        var old = await db.DocShares.Where(s => s.DocumentId == doc.Id).ToListAsync(ct);
+        db.DocShares.RemoveRange(old.Where(o => !ids.Contains(o.DepartmentId)));
+        foreach (var id in ids.Where(id => old.All(o => o.DepartmentId != id)))
+            db.DocShares.Add(new DocShare { DocumentId = doc.Id, DepartmentId = id });
+        doc.Visibility = visibility;
+    }
 
     // ── 左边那棵树 ───────────────────────────────────────
     public async Task<DrivePeople> PeopleAsync(CancellationToken ct = default)
@@ -80,7 +113,7 @@ public class DriveService(
         var approver = await org.ApproverForAsync(me.UserId, ct);
         return new DrivePeople(new DrivePerson(me.UserId, self.DisplayName, pending.GetValueOrDefault(me.UserId)),
             deptNames.FirstOrDefault(d => d.Id == self.DepartmentId)?.Name,
-            approver.AutoApprove, approver.ApproverName, s.IsApprover, groups);
+            approver.AutoApprove, approver.ApproverName, s.IsApprover, groups, self.DepartmentId);
     }
 
     // ── 文件夹 ───────────────────────────────────────────
@@ -116,12 +149,12 @@ public class DriveService(
             var byId = folders.ToDictionary(f => f.Id);
             return new DriveListing(ownerId, ownerName, ownerId == me.UserId,
                 folders.Where(f => f.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList(),
-                files.Select(f => f with { FolderPath = PathOf(f.FolderId, byId) }).ToList());
+                await WithSharesAsync(files.Select(f => f with { FolderPath = PathOf(f.FolderId, byId) }).ToList(), ct));
         }
         if (folderId is not null && folders.All(f => f.Id != folderId))
             throw new DomainRuleException("FOLDER_NOT_FOUND", "文件夹不存在，可能已经删了");
         var list = await Rows(LiveOf(ownerId).Where(d => d.FolderId == folderId).OrderByDescending(d => d.UploadedAt)).ToListAsync(ct);
-        return new DriveListing(ownerId, ownerName, ownerId == me.UserId, folders.Where(f => f.ParentId == folderId).ToList(), list);
+        return new DriveListing(ownerId, ownerName, ownerId == me.UserId, folders.Where(f => f.ParentId == folderId).ToList(), await WithSharesAsync(list, ct));
     }
 
     private static string? PathOf(Guid? folderId, Dictionary<Guid, DriveFolderRow> byId)
@@ -269,12 +302,16 @@ public class DriveService(
         var doc = await db.Documents.FirstAsync(d => d.Id == result.DocId, ct);
         doc.InDrive = true;
         doc.FolderId = folderId;
-        doc.Visibility = old?.Visibility ?? DocVisibility.Owner;
+        // 谁能查到：这次选的；没选的话新版本沿用旧版，新文件只有本人和主管
+        var shareIds = req.ShareDeptIds;
+        if (req.Visibility is null && old?.Visibility == DocVisibility.Departments)
+            shareIds = await db.DocShares.AsNoTracking().Where(s => s.DocumentId == old.Id).Select(s => s.DepartmentId).ToListAsync(ct);
+        await SetShareAsync(doc, req.Visibility ?? old?.Visibility ?? DocVisibility.Owner, shareIds, ct);
         doc.Version = (old?.Version ?? 0) + 1;
         doc.ReplacesId = old?.Id;
         if (doc.Review == ReviewStatus.Approved) await DriveVersions.SupersedeAsync(db, [doc], DateTimeOffset.UtcNow, ct);
         await db.SaveChangesAsync(ct);
-        return await Rows(db.Documents.Where(d => d.Id == doc.Id)).FirstAsync(ct);
+        return (await WithSharesAsync([await Rows(db.Documents.Where(d => d.Id == doc.Id)).FirstAsync(ct)], ct))[0];
     }
 
     public async Task UpdateFileAsync(Guid id, DriveFilePatch patch, CancellationToken ct = default)
@@ -286,8 +323,13 @@ public class DriveService(
         // 别人的文件：只有管着他的审批人、在审核时能改资料类型和客户
         if (!mine && !(doc.Review == ReviewStatus.Pending && (await ScopeAsync(ct)).Covers(doc.UploadedById)))
             throw new ForbiddenException("FORBIDDEN_DRIVE", "别人的资料夹只能看，不能改。");
-        if (!mine && (patch.Name is not null || patch.FolderId is not null || patch.ToRoot))
-            throw new ForbiddenException("FORBIDDEN_DRIVE", "别人的文件不能改名、挪动。");
+        if (!mine && (patch.Name is not null || patch.FolderId is not null || patch.ToRoot || patch.Visibility is not null))
+            throw new ForbiddenException("FORBIDDEN_DRIVE", "别人的文件不能改名、挪动、改分享范围。");
+        if (patch.Visibility is not null)
+        {
+            await SetShareAsync(doc, patch.Visibility.Value, patch.ShareDeptIds, ct);
+            doc.ScopeChangedAt = DateTimeOffset.UtcNow;
+        }
 
         if (patch.ToRoot || (patch.FolderId is not null && patch.FolderId != doc.FolderId))
         {
@@ -325,7 +367,8 @@ public class DriveService(
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(new AuditEntry("drive.update", AuditResult.Success, UserId: me.UserId, Username: me.Username,
             CompanyId: me.CompanyId, TargetType: "document", TargetId: id.ToString(),
-            Detail: new { patch.Name, patch.DocCategory, patch.CustomerName, moved = patch.ToRoot || patch.FolderId is not null }), ct);
+            Detail: new { patch.Name, patch.DocCategory, patch.CustomerName, moved = patch.ToRoot || patch.FolderId is not null,
+                visibility = patch.Visibility?.ToString(), shareDepts = patch.ShareDeptIds?.Count }), ct);
     }
 
     public async Task DeleteFileAsync(Guid id, CancellationToken ct = default)
@@ -350,6 +393,48 @@ public class DriveService(
             try { await docs.DeleteDocumentAsync(id, ct); } catch (DomainRuleException) { /* 正在解析之类，下次再删 */ }
         return await Rows(db.Documents.AsNoTracking().Where(d => d.InDrive && d.UploadedById == me.UserId && d.DeletedAt != null)
             .OrderByDescending(d => d.DeletedAt)).ToListAsync(ct);
+    }
+
+    // ── 分享给我的 ───────────────────────────────────────
+    public async Task<IReadOnlyList<SharedFileRow>> SharedAsync(string? kind, string? q, CancellationToken ct = default)
+    {
+        var v = await access.ViewerAsync(ct);
+        var docsQ = db.Documents.AsNoTracking()
+            .Where(d => d.InDrive && d.UploadedById != me.UserId && d.Review == ReviewStatus.Approved && !d.IsWithdrawn
+                        && d.DeletedAt == null && d.SupersededAt == null && d.Visibility != DocVisibility.Owner)
+            .VisibleTo(v, db.DocShares);
+        if (kind == "company") docsQ = docsQ.Where(d => d.Visibility == DocVisibility.Company);
+        else if (kind == "dept") docsQ = docsQ.Where(d => d.Visibility != DocVisibility.Company);
+        var rows = await docsQ
+            .Join(db.Users.AsNoTracking(), d => d.UploadedById, u => u.Id, (d, u) => new
+            {
+                d.Id, d.FileName, d.FileSize, Cat = d.Metadata == null ? null : d.Metadata.DocCategory,
+                d.UploadedById, Sharer = u.DisplayName, SharerDept = u.Department, d.Visibility, d.ParseStatus,
+                d.ReviewedAt, d.UploadedAt, d.ScopeChangedAt,
+                Reviewer = db.Users.Where(x => x.Id == d.ReviewedById).Select(x => x.DisplayName).FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+        var key = (q ?? "").Trim();
+        if (key.Length > 0)
+            rows = rows.Where(r => r.FileName.Contains(key, StringComparison.OrdinalIgnoreCase) || r.Sharer.Contains(key, StringComparison.OrdinalIgnoreCase)).ToList();
+        // 分享时间：审核通过入库的时间；之后改过范围的按改的时间
+        DateTimeOffset SharedAt(DateTimeOffset? reviewed, DateTimeOffset uploaded, DateTimeOffset? changed)
+        {
+            var at = reviewed ?? uploaded;
+            return changed is not null && changed > at ? changed.Value : at;
+        }
+        var top = rows.OrderByDescending(r => SharedAt(r.ReviewedAt, r.UploadedAt, r.ScopeChangedAt)).Take(300).ToList();
+        var shares = await SharesOfAsync(top.Where(r => r.Visibility == DocVisibility.Departments).Select(r => r.Id).ToList(), ct);
+        return top.Select(r => new SharedFileRow(r.Id, r.FileName, r.FileSize, r.Cat, r.UploadedById, r.Sharer, r.SharerDept, r.Visibility,
+            shares.GetValueOrDefault(r.Id) ?? [], SharedAt(r.ReviewedAt, r.UploadedAt, r.ScopeChangedAt), r.Reviewer, r.ReviewedAt, r.ParseStatus)).ToList();
+    }
+
+    public async Task<IReadOnlyList<DriveDept>> DepartmentsAsync(CancellationToken ct = default)
+    {
+        var members = await db.Users.AsNoTracking().Where(u => u.CompanyId == me.CompanyId && u.IsActive && u.DepartmentId != null)
+            .GroupBy(u => u.DepartmentId!.Value).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        return (await db.Departments.AsNoTracking().Where(d => d.CompanyId == me.CompanyId).OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ToListAsync(ct))
+            .Select(d => new DriveDept(d.Id, d.Name, d.ParentId, members.GetValueOrDefault(d.Id))).ToList();
     }
 
     private async Task<Document> MyTrashedAsync(Guid id, CancellationToken ct)

@@ -70,7 +70,7 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 .dv-chips button b { font-weight: 600; }
 .dv-chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .dv-list { flex: 1; min-height: 0; overflow-y: auto; }
-.dv-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 76px 76px 64px; gap: 12px; align-items: center; min-height: 52px; padding: 6px 14px;
+.dv-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 150px 72px 76px; gap: 12px; align-items: center; min-height: 52px; padding: 6px 14px;
   border-bottom: 1px solid #f1f1f3; cursor: pointer; }
 .dv-row:hover { background: #fafafa; }
 .dv-row.on { background: #fdecee; box-shadow: inset 3px 0 0 var(--brand); }
@@ -186,7 +186,7 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 @media (max-width: 1100px) {
   .dv-tree { width: 180px; }
   .dv-side, .dv-side.review { width: 270px; }
-  .dv-row:not(.trash) { grid-template-columns: minmax(0, 1fr) 92px 64px; }
+  .dv-row:not(.trash) { grid-template-columns: minmax(0, 1fr) 92px 124px; }
   .dv-row:not(.trash) > :nth-child(4), .dv-row:not(.trash) > :nth-child(5) { display: none; }
 }
 @media (max-width: 760px) {
@@ -274,3 +274,49 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 .dv-sk { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f1f1f3; font-size: 13px; }
 .dv-sk span { color: var(--ink-3); }
 .dv-sk b { font-weight: 500; text-align: right; word-break: break-all; }
+
+/* 分享范围：列表里的「谁能查到」、拖放区旁的选择、选部门、分享给我的 */
+.dv-scope { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); min-width: 0; max-width: 100%; }
+.dv-scope svg { color: var(--ink-3); flex-shrink: 0; }
+.dv-dropbar { display: flex; align-items: center; gap: 12px; margin: 14px; flex-shrink: 0; flex-wrap: wrap; }
+.dv-dropbar .dv-drop { margin: 0; flex: 1; min-width: 280px; }
+.dv-dropscope { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+.dv-scope-btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff;
+  font: inherit; cursor: pointer; max-width: 260px; }
+.dv-scope-btn:hover { border-color: var(--ink); }
+.dv-scope-btn .dv-scope { color: var(--ink); font-weight: 500; }
+.dv-radio-t { display: inline-flex; align-items: center; gap: 6px; }
+.dv-radio-t svg { color: var(--ink-2); }
+.dv-chips-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.dv-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border-radius: 13px; background: #f4f4f5; font-size: 12.5px; color: var(--ink); }
+.dv-chip button { border: 0; background: none; padding: 0; color: var(--ink-3); cursor: pointer; display: inline-flex; }
+.dv-chip button:hover { color: var(--ink); }
+.dv-hintline { font-size: 11.5px; color: var(--ink-3); line-height: 1.6; margin-top: 10px; }
+.dv-kv-r { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dv-scopebox { display: flex; flex-direction: column; gap: 5px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.dv-scopebox > span { font-size: 11.5px; color: var(--ink-3); }
+.dv-scopebox b { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; }
+.dv-scopebox b svg { color: var(--ink-2); }
+.dv-scopebox em { font-style: normal; font-size: 11.5px; color: var(--ink-3); line-height: 1.55; }
+.dv-search.wide { width: 100%; margin-bottom: 8px; }
+.dv-dp { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px; margin-bottom: 10px; }
+.dv-dp-r { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-right: 10px; border-radius: 7px; font-size: 13px; color: var(--ink); cursor: pointer; }
+.dv-dp-r:hover { background: #fafafa; }
+.dv-dp-r.on { background: #f4f4f5; }
+.dv-dp-r input { width: 15px; height: 15px; accent-color: var(--ink); flex-shrink: 0; }
+.dv-dp-r small { font-size: 11px; color: var(--ink-3); flex-shrink: 0; }
+.dv-dp-r em { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--ink-3); flex-shrink: 0; }
+.dv-row.shared { grid-template-columns: minmax(0, 1fr) 140px 150px 72px 80px; }
+.dv-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dv-who > span:last-child { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.dv-who b { font-size: 12.8px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-who small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-ava { width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dv-ava.sm { width: 26px; height: 26px; font-size: 11.5px; background: #f4f4f5; color: var(--ink-2); }
+.dv-newdot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); display: inline-block; flex-shrink: 0; }
+.dv-sharer { display: flex; align-items: center; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.dv-sharer > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dv-sharer b { font-size: 14px; font-weight: 600; display: flex; align-items: baseline; gap: 6px; }
+.dv-sharer small { font-size: 12px; font-weight: 400; color: var(--ink-3); }
+.dv-sharer span { font-size: 12px; color: var(--ink-2); }
+@media (max-width: 1100px) { .dv-row.shared { grid-template-columns: minmax(0, 1fr) 120px 124px; } }

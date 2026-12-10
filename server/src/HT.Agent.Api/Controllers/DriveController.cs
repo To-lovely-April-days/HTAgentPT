@@ -40,11 +40,20 @@ public class DriveController(IDriveService drive) : ControllerBase
 
     [HttpPost("files")]
     public async Task<IActionResult> Upload([FromForm] IFormFile file, [FromForm] Guid? folderId, [FromForm] Guid? replaceId,
-        [FromForm] bool asCopy, CancellationToken ct)
+        [FromForm] bool asCopy, [FromForm] DocVisibility? visibility, [FromForm] List<Guid>? shareDeptIds, CancellationToken ct)
     {
         await using var stream = file.OpenReadStream();
-        return Ok(await drive.UploadAsync(new DriveUpload(file.FileName, file.ContentType, file.Length, folderId, replaceId, asCopy), stream, ct));
+        return Ok(await drive.UploadAsync(new DriveUpload(file.FileName, file.ContentType, file.Length, folderId, replaceId, asCopy,
+            visibility, shareDeptIds), stream, ct));
     }
+
+    /// <summary>别人分享给我的：kind = all / company / dept，q 找文件名或分享人。</summary>
+    [HttpGet("shared")]
+    public async Task<IActionResult> Shared([FromQuery] string? kind, [FromQuery] string? q, CancellationToken ct) => Ok(await drive.SharedAsync(kind, q, ct));
+
+    /// <summary>选「指定部门」用的部门树。</summary>
+    [HttpGet("departments")]
+    public async Task<IActionResult> Departments(CancellationToken ct) => Ok(await drive.DepartmentsAsync(ct));
 
     [HttpPatch("files/{id:guid}")]
     public async Task<IActionResult> UpdateFile(Guid id, [FromBody] DriveFilePatch b, CancellationToken ct)

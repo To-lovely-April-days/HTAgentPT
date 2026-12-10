@@ -75,6 +75,11 @@ public class SeedDataSchemaTests
         var initialized = db.GetService<IModelRuntimeInitializer>().Initialize(snapshot);
         var current = db.GetService<IDesignTimeModel>().Model;
         var diffs = db.GetService<IMigrationsModelDiffer>().GetDifferences(initialized.GetRelationalModel(), current.GetRelationalModel());
-        Assert.True(diffs.Count == 0, "模型改了但没有对应的迁移：" + string.Join("；", diffs.Select(d => d.GetType().Name)));
+        Assert.True(diffs.Count == 0, "模型改了但没有对应的迁移：" + string.Join("；", diffs.Select(d => d switch
+        {
+            Microsoft.EntityFrameworkCore.Migrations.Operations.AddForeignKeyOperation f => $"加外键 {f.Name}（{f.Table}）",
+            Microsoft.EntityFrameworkCore.Migrations.Operations.DropForeignKeyOperation f => $"删外键 {f.Name}（{f.Table}）",
+            _ => d.GetType().Name,
+        })));
     }
 }

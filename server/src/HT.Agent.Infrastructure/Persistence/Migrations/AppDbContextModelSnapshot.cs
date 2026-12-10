@@ -1143,6 +1143,25 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.ToTable("signup");
                 });
 
+            modelBuilder.Entity("HT.Agent.Domain.Entities.DocShare", b =>
+                {
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.HasKey("DocumentId", "DepartmentId")
+                        .HasName("pk_doc_share");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_doc_share_department_id");
+
+                    b.ToTable("doc_share");
+                });
+
             modelBuilder.Entity("HT.Agent.Domain.Entities.DocFolder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1378,6 +1397,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("review");
+
+                    b.Property<DateTimeOffset?>("ScopeChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scope_changed_at");
 
                     b.Property<string>("ReviewNote")
                         .HasColumnType("text")
@@ -3440,6 +3463,16 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_document__knowledge_bases_kb_id");
 
                     b.Navigation("Kb");
+                });
+
+            modelBuilder.Entity("HT.Agent.Domain.Entities.DocShare", b =>
+                {
+                    b.HasOne("HT.Agent.Domain.Entities.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_doc_share__documents_document_id");
                 });
 
             modelBuilder.Entity("HT.Agent.Domain.Entities.DocumentKb", b =>

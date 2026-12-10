@@ -161,7 +161,7 @@ public class GenerationService(
             .Where(c => c.IsActive)
             .Join(db.DocMetadatas.AsNoTracking().Where(m => projectNos.Contains(m.ProjectNo!)),
                 c => c.DocId, m => m.DocumentId, (c, m) => new { m.ProjectNo, c.Text, c.DocId })
-            .Join(db.Documents.AsNoTracking().VisibleTo(await access.ViewerAsync(ct)).Where(d => d.ParseStatus == ParseStatus.Parsed),
+            .Join(db.Documents.AsNoTracking().VisibleTo(await access.ViewerAsync(ct), db.DocShares).Where(d => d.ParseStatus == ParseStatus.Parsed),
                 x => x.DocId, d => d.Id, (x, d) => new { x.ProjectNo, x.Text, d.Classification })
             .ToListAsync(ct);
         return rows
@@ -206,7 +206,7 @@ public class GenerationService(
         // 基准项目关联文档的分块（仅调用者可及密级——继承不是越权通道）
         var chunks = await db.Chunks.AsNoTracking()
             .Where(c => c.IsActive && db.DocMetadatas.Any(m => m.ProjectNo == projectNo && m.DocumentId == c.DocId))
-            .Join(db.Documents.AsNoTracking().VisibleTo(await access.ViewerAsync(ct)), c => c.DocId, d => d.Id, (c, d) => new
+            .Join(db.Documents.AsNoTracking().VisibleTo(await access.ViewerAsync(ct), db.DocShares), c => c.DocId, d => d.Id, (c, d) => new
             { c.SectionPath, c.Text, DocTitle = d.Title, d.Classification, Category = d.Metadata!.DocCategory, d.ParseStatus })
             .Where(x => x.ParseStatus == ParseStatus.Parsed)
             .ToListAsync(ct);

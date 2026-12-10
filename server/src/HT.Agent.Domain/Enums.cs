@@ -195,6 +195,8 @@ public enum DocVisibility
     Company,
     /// <summary>上传人所在部门的人，加上他的主管。</summary>
     Department,
+    /// <summary>指定的几个部门（doc_share 里；含它们的下级部门），加上上传人和他的主管。</summary>
+    Departments,
     /// <summary>只有上传人和他的主管（本部门及上级部门的主管）。</summary>
     Owner
 }

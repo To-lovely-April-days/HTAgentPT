@@ -164,9 +164,16 @@ public class DocumentService(
                     d.Metadata == null ? null : d.Metadata.CustomerName,
                     d.Metadata == null ? null : d.Metadata.ProjectNo,
                     d.UploadedById, d.Review, d.ReviewNote),
-                d.Sha256
+                d.Sha256,
+                d.Visibility
             })
             .ToListAsync(ct);
+
+        // 「指定部门」分享给了哪些部门
+        var shareIds = rows.Where(r => r.Visibility == DocVisibility.Departments).Select(r => r.Row.Id).ToList();
+        var shareNames = shareIds.Count == 0 ? [] : (await db.DocShares.AsNoTracking().Where(s => shareIds.Contains(s.DocumentId))
+                .Join(db.Departments, s => s.DepartmentId, d => d.Id, (s, d) => new { s.DocumentId, d.Name }).ToListAsync(ct))
+            .GroupBy(x => x.DocumentId).ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(x => x.Name).ToList());
 
         // 上传人：显示名 + 角色
         var userIds = rows.Select(r => r.Row.UploadedById).Distinct().ToList();
@@ -207,7 +214,8 @@ public class DocumentService(
                     : null;
             var names = new List<string> { r.Row.KbName };
             if (extraNames.TryGetValue(r.Row.Id, out var more)) names.AddRange(more);
-            return r.Row with { UploaderName = u?.DisplayName ?? "已删除账号", UploaderRole = u?.Role, ReviewHint = hint, KbNames = names };
+            return r.Row with { UploaderName = u?.DisplayName ?? "已删除账号", UploaderRole = u?.Role, ReviewHint = hint, KbNames = names,
+                Visibility = r.Visibility, ShareDeptNames = shareNames.GetValueOrDefault(r.Row.Id) };
         }).ToList();
     }
 
@@ -613,7 +621,9 @@ public class DocumentService(
     private async Task<string?> VisibilityDenyAsync(Document doc, CancellationToken ct)
     {
         if (doc.Visibility == DocVisibility.Company || doc.UploadedById == me.UserId || me.Permissions.Contains(PermissionKeys.CorpusManage)) return null;
-        return (await access.ViewerAsync(ct)).CanSee(doc.Visibility, doc.UploadedById) ? null : "visibility";
+        var shared = doc.Visibility == DocVisibility.Departments
+            ? await db.DocShares.AsNoTracking().Where(s => s.DocumentId == doc.Id).Select(s => s.DepartmentId).ToListAsync(ct) : null;
+        return (await access.ViewerAsync(ct)).CanSee(doc.Visibility, doc.UploadedById, shared) ? null : "visibility";
     }
 
     /// <summary>下载拒绝原因（进审计详情）；null 为放行。对外消息统一模糊，不泄露文档属性。</summary>

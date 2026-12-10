@@ -132,6 +132,8 @@ export interface DocRow {
   customerName: string | null; projectNo: string | null;
   uploadedById: string; review: ReviewStatus; reviewNote: string | null;
   uploaderName: string | null; uploaderRole: string | null; reviewHint: string | null; kbNames?: string[];
+  /** 上传人定的分享范围（审核时只显示） */
+  visibility?: DocVisibility; shareDeptNames?: string[] | null;
 }
 
 /** 上传审核：员工上传先待审核，管理员通过后才解析。 */
@@ -583,11 +585,18 @@ export interface PptTemplateRow { id: string; name: string; tags: string[]; slid
 
 // ── 资料夹 ──────────────────────────────────────────
 /** 谁能在助手里查到：Company 按原来的规则；Department 上传人部门 + 主管；Owner 只有本人和主管。 */
-export type DocVisibility = 'Company' | 'Department' | 'Owner';
+export type DocVisibility = 'Company' | 'Department' | 'Departments' | 'Owner';
+export interface ShareDept { id: string; name: string }
+export interface DriveDept { id: string; name: string; parentId: string | null; members: number }
+/** 别人分享给我的一份文件：谁分享的、分享给谁、什么时候。 */
+export interface SharedFileRow {
+  id: string; fileName: string; fileSize: number; docCategory: string | null; sharerId: string; sharerName: string; sharerDept: string | null;
+  visibility: DocVisibility; shareDepts: ShareDept[]; sharedAt: string; reviewerName: string | null; reviewedAt: string | null; parseStatus: ParseStatus;
+}
 export interface DrivePerson { id: string; name: string; pending: number }
 export interface DriveGroup { deptId: string | null; deptName: string; people: DrivePerson[] }
 export interface DrivePeople {
-  me: DrivePerson; myDept: string | null; autoApprove: boolean; approverName: string | null; canReview: boolean; groups: DriveGroup[];
+  me: DrivePerson; myDept: string | null; autoApprove: boolean; approverName: string | null; canReview: boolean; groups: DriveGroup[]; myDeptId?: string | null;
 }
 export interface DriveFolderRow { id: string; parentId: string | null; name: string; files: number; pending: number }
 export interface DriveFileRow {
@@ -595,7 +604,7 @@ export interface DriveFileRow {
   docCategory: string | null; customerName: string | null; review: ReviewStatus; reviewNote: string | null;
   reviewedAt: string | null; reviewerName: string | null; parseStatus: ParseStatus; parseError: string | null;
   visibility: DocVisibility; classification: Classification; version: number; olderLive: boolean;
-  deletedAt: string | null; folderPath: string | null;
+  deletedAt: string | null; folderPath: string | null; shareDepts?: ShareDept[] | null;
 }
 export interface DriveListing { ownerId: string; ownerName: string; mine: boolean; folders: DriveFolderRow[]; files: DriveFileRow[] }
 

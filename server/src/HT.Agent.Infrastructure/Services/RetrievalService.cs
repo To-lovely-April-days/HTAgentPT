@@ -155,7 +155,9 @@ public class RetrievalService(
               -- 资料夹里的资料：只给本人和主管（或本部门）查
               AND (d.visibility = 'Company'
                    OR (d.visibility = 'Owner' AND d.uploaded_by_id = ANY(@owner_ok))
-                   OR (d.visibility = 'Department' AND d.uploaded_by_id = ANY(@dept_ok)))
+                   OR (d.visibility = 'Department' AND d.uploaded_by_id = ANY(@dept_ok))
+                   OR (d.visibility = 'Departments' AND (d.uploaded_by_id = ANY(@owner_ok)
+                       OR EXISTS (SELECT 1 FROM doc_share s WHERE s.document_id = d.id AND s.department_id = ANY(@dept_chain)))))
               AND (c.kb_id IN (SELECT kb.id FROM knowledge_base kb
                                WHERE kb.is_active AND kb.tier = ANY(@tiers)
                                  AND (kb.tier = 'Shared' OR kb.company_id = @company)
@@ -198,7 +200,9 @@ public class RetrievalService(
               -- 资料夹里的资料：只给本人和主管（或本部门）查
               AND (d.visibility = 'Company'
                    OR (d.visibility = 'Owner' AND d.uploaded_by_id = ANY(@owner_ok))
-                   OR (d.visibility = 'Department' AND d.uploaded_by_id = ANY(@dept_ok)))
+                   OR (d.visibility = 'Department' AND d.uploaded_by_id = ANY(@dept_ok))
+                   OR (d.visibility = 'Departments' AND (d.uploaded_by_id = ANY(@owner_ok)
+                       OR EXISTS (SELECT 1 FROM doc_share s WHERE s.document_id = d.id AND s.department_id = ANY(@dept_chain)))))
               AND (c.kb_id IN (SELECT kb.id FROM knowledge_base kb
                                WHERE kb.is_active AND kb.tier = ANY(@tiers)
                                  AND (kb.tier = 'Shared' OR kb.company_id = @company)
@@ -228,6 +232,7 @@ public class RetrievalService(
         {
             new("owner_ok", viewer.OwnerOk),
             new("dept_ok", viewer.DeptOk),
+            new("dept_chain", viewer.DeptChain),
             new("cls", me.Classifications.Select(c => c.ToString()).ToArray()),
             new("tiers", tiers.Select(t => t.ToString()).ToArray()),
             new("company", me.CompanyId),

@@ -86,7 +86,7 @@ public class ProjectService(AppDbContext db, IVocabService vocab, IAuditWriter a
         // 关联文档按调用者密级过滤：列表本身也不能暴露拿不到的机密文档存在
         var docs = await db.DocMetadatas.AsNoTracking()
             .Where(m => m.ProjectNo == projectNo)
-            .Join(db.Documents.AsNoTracking().VisibleTo(await access.ViewerAsync(ct)), m => m.DocumentId, d => d.Id, (m, d) => new { m, d })
+            .Join(db.Documents.AsNoTracking().VisibleTo(await access.ViewerAsync(ct), db.DocShares), m => m.DocumentId, d => d.Id, (m, d) => new { m, d })
             .Where(x => me.Classifications.Contains(x.d.Classification))
             .OrderByDescending(x => x.d.UploadedAt)
             .Select(x => new ProjectDocRow(x.d.Id, x.d.Title, x.m.DocCategory, x.d.Classification,

@@ -66,9 +66,18 @@ public class Document
     public int Version { get; set; } = 1;
     /// <summary>被新版本替换下来的时间（旧版留着记录，不再显示、不再能查）。</summary>
     public DateTimeOffset? SupersededAt { get; set; }
+    /// <summary>上传人最近一次改分享范围的时间（「分享给我的」按它排；没改过就看审核通过的时间）。</summary>
+    public DateTimeOffset? ScopeChangedAt { get; set; }
 }
 
 /// <summary>文档元数据（表 4-5），与 document 一对一；受控字段须校验取值合法性。</summary>
+/// <summary>分享给了哪些部门（可见范围是「指定部门」时）。分享给上级部门就含它下面所有部门。</summary>
+public class DocShare
+{
+    public Guid DocumentId { get; set; }
+    public Guid DepartmentId { get; set; }
+}
+
 /// <summary>资料夹里的文件夹：每个人自己的，可以一层层建。人本身就是最外层（不建记录）。</summary>
 public class DocFolder
 {

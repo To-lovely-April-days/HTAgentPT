@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, del, download, get, patch, post } from '../../lib/api';
-import type { DocRow, DocVisibility, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, SignupRow, VocabRow } from '../../lib/types';
+import type { DocRow, DocVisibility, DriveDept, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, SharedFileRow, SignupRow, VocabRow } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
 import { DocPreviewModal } from '../chat/ResultCards';
@@ -32,6 +32,7 @@ const CHIPS: { key: 'all' | Stage; label: string }[] = [
 const VIS: Record<DocVisibility, [string, string]> = {
   Owner: ['本人和主管', '只有上传的人和他的主管'],
   Department: ['本部门', '上传人所在部门的人都能查'],
+  Departments: ['指定部门', '选的几个部门（含它们下面的部门）都能查'],
   Company: ['全公司', '所有员工按密级都能查（客户门户看不到）'],
 };
 const EXT_COLOR: Record<string, [string, string]> = {
@@ -158,7 +159,7 @@ function MoveDialog({ folders, current, exclude, onOk, onClose }: {
 // ── 上传进度 ─────────────────────────────────────────
 interface UpItem { key: string; name: string; pct: number; state: 'wait' | 'up' | 'done' | 'err'; msg?: string }
 
-function UploadToast({ items, approver, auto, onClose }: { items: UpItem[]; approver: string | null; auto: boolean; onClose: () => void }) {
+function UploadToast({ items, approver, auto, scope, onClose }: { items: UpItem[]; approver: string | null; auto: boolean; scope: string; onClose: () => void }) {
   const done = items.filter((i) => i.state === 'done').length;
   const busy = items.some((i) => i.state === 'wait' || i.state === 'up');
   return (
@@ -185,8 +186,8 @@ function UploadToast({ items, approver, auto, onClose }: { items: UpItem[]; appr
         ))}
       </div>
       <div className="dv-toast-f">
-        {auto ? '你是部门主管，传完直接通过、自动解析入库。'
-          : <>传完自动交给 <b>{approver ?? '系统管理员'}</b> 审核；资料类型按文件名先猜好了，选中文件能改。</>}
+        {auto ? <>你是部门主管，传完直接通过、自动解析入库；<b>{scope}</b>能在助手里查到。</>
+          : <>传完交给 <b>{approver ?? '系统管理员'}</b> 审核；通过后，<b>{scope}</b>能在助手里查到。</>}
       </div>
     </div>
   );
@@ -202,11 +203,13 @@ function Step({ label, sub, state }: { label: string; sub: string; state: 'done'
   );
 }
 
-function FileDetail({ f, mine, approver, categories, folders, onPreview, onChanged, onClose, onDeleted, onNewVersion }: {
+function FileDetail({ f, mine, approver, categories, folders, depts, myDeptId, myDeptName, onPreview, onChanged, onClose, onDeleted, onNewVersion }: {
   f: DriveFileRow; mine: boolean; approver: string | null; categories: string[]; folders: DriveFolderRow[];
+  depts: DriveDept[]; myDeptId: string | null; myDeptName: string | null;
   onPreview: () => void; onChanged: () => void; onClose: () => void; onDeleted: () => void; onNewVersion: (file: File) => void;
 }) {
-  const [dlg, setDlg] = useState<'rename' | 'move' | 'delete' | null>(null);
+  const [dlg, setDlg] = useState<'rename' | 'move' | 'delete' | 'scope' | null>(null);
+  const shareNames = (f.shareDepts ?? []).map((d) => d.name);
   const [err, setErr] = useState<string | null>(null);
   const [customer, setCustomer] = useState(f.customerName ?? '');
   useEffect(() => setCustomer(f.customerName ?? ''), [f.id, f.customerName]);
@@ -237,7 +240,7 @@ function FileDetail({ f, mine, approver, categories, folders, onPreview, onChang
         <Step label="上传" sub={when(f.uploadedAt)} state="done" />
         {reviewStep}
         {parseStep}
-        <Step label="在助手里能查到" sub={VIS[f.visibility][0]} state={st === 'done' ? 'done' : 'todo'} />
+        <Step label="在助手里能查到" sub={scopeText(f.visibility, shareNames)} state={st === 'done' ? 'done' : 'todo'} />
       </div>
       {f.olderLive && <div className="dv-note">这是新版本，审核通过前旧版照常能查。</div>}
       <div className="dv-kv">
@@ -258,7 +261,15 @@ function FileDetail({ f, mine, approver, categories, folders, onPreview, onChang
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
         ) : <b>{f.customerName ?? '—'}</b>}
       </div>
-      <div className="dv-kv"><span>谁能查到</span><b className="dv-vis"><Icon name="lock" size={13} />{VIS[f.visibility][0]}</b></div>
+      <div className="dv-kv"><span>谁能查到</span>
+        <span className="dv-kv-r">
+          {f.visibility === 'Departments'
+            ? <span className="dv-chips-row">{shareNames.map((n) => <span key={n} className="dv-chip">{n}</span>)}</span>
+            : <b className="dv-vis"><Icon name={SCOPE_ICON[f.visibility]} size={13} />{scopeText(f.visibility)}</b>}
+          {mine && <button type="button" className="dv-link u" onClick={() => setDlg('scope')}>改</button>}
+        </span>
+        <em>{f.visibility === 'Owner' ? '只有你和你的部门主管。' : '加上你和你的部门主管。'}入库后按这个范围能查到；改了立刻生效。</em>
+      </div>
       {f.folderPath && <div className="dv-kv"><span>位置</span><b>{f.folderPath}</b></div>}
       {err && <div className="dv-err">{err}</div>}
       <div className="dv-acts">
@@ -273,6 +284,9 @@ function FileDetail({ f, mine, approver, categories, folders, onPreview, onChang
       </div>
       {mine && <span className="dv-foot">删除后库里也会下架；30 天内能在「最近删除」找回。</span>}
       <input ref={verRef} type="file" hidden onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ''; if (x) onNewVersion(x); }} />
+      {dlg === 'scope' && <ScopeDialog title="谁能查到" value={{ v: f.visibility, ids: (f.shareDepts ?? []).map((d) => d.id), names: shareNames }}
+        depts={depts} myDeptId={myDeptId} myDeptName={myDeptName} onClose={() => setDlg(null)}
+        onOk={(s) => save({ visibility: s.v, shareDeptIds: s.ids })} />}
       {dlg === 'rename' && <NameDialog title="重命名" initial={f.fileName} ok="改名" onOk={(v) => save({ name: v })} onClose={() => setDlg(null)} />}
       {dlg === 'move' && <MoveDialog folders={folders} current={f.folderId} onClose={() => setDlg(null)}
         onOk={(t) => save(t === null ? { toRoot: true } : { folderId: t })} />}
@@ -290,8 +304,165 @@ function FileDetail({ f, mine, approver, categories, folders, onPreview, onChang
   );
 }
 
+// ── 分享范围（上传人自己定，不用审，改了立刻生效） ─────────
+const SCOPE_ICON: Record<DocVisibility, string> = { Owner: 'lock', Department: 'users', Departments: 'share', Company: 'globe' };
+function scopeText(v: DocVisibility, names: string[] = []) {
+  if (v !== 'Departments') return VIS[v][0];
+  if (names.length === 0) return '指定部门';
+  return names.length <= 2 ? names.join('、') : `${names[0]} 等 ${names.length} 个部门`;
+}
+/** 一句话说谁能查到（上传进度里用）。 */
+function scopeSentence(v: DocVisibility, names: string[], myDept: string | null) {
+  if (v === 'Owner') return '只有你和你的部门主管';
+  if (v === 'Department') return `${myDept ?? '本部门'}的人和你们部门主管`;
+  if (v === 'Departments') return `${names.join('、') || '选的部门'}的人和你们部门主管`;
+  return '全公司';
+}
+function ScopeTag({ v, names }: { v: DocVisibility; names?: string[] }) {
+  return <span className="dv-scope"><Icon name={SCOPE_ICON[v]} size={13} /><span className="dv-ell">{scopeText(v, names)}</span></span>;
+}
+interface Share { v: DocVisibility; ids: string[]; names: string[] }
+
+/** 选部门：按组织架构勾；勾了上级就含下面所有部门（下面的自动勾上、不能单独去掉）。 */
+function DeptPicker({ depts, value, myDeptId, onOk, onClose }: {
+  depts: DriveDept[]; value: string[]; myDeptId: string | null; onOk: (ids: string[]) => void; onClose: () => void;
+}) {
+  const [sel, setSel] = useState<Set<string>>(() => new Set(value));
+  const [q, setQ] = useState('');
+  const byId = useMemo(() => new Map(depts.map((d) => [d.id, d])), [depts]);
+  const kids = useMemo(() => {
+    const m = new Map<string | null, DriveDept[]>();
+    for (const d of depts) { const k = d.parentId && byId.has(d.parentId) ? d.parentId : null; m.set(k, [...(m.get(k) ?? []), d]); }
+    return m;
+  }, [depts, byId]);
+  const covered = (id: string) => { for (let p = byId.get(id)?.parentId ?? null; p; p = byId.get(p)?.parentId ?? null) if (sel.has(p)) return true; return false; };
+  const toggle = (id: string) => setSel((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else {
+      n.add(id);
+      const stack = [...(kids.get(id) ?? [])];   // 勾了上级，下面单独勾的就不用记了
+      while (stack.length) { const c = stack.pop()!; n.delete(c.id); stack.push(...(kids.get(c.id) ?? [])); }
+    }
+    return n;
+  });
+  const total = (id: string): number => (byId.get(id)?.members ?? 0) + (kids.get(id) ?? []).reduce((n, c) => n + total(c.id), 0);
+  const line = (d: DriveDept, depth: number) => {
+    const cov = covered(d.id);
+    const on = sel.has(d.id) || cov;
+    return (
+      <label key={d.id} className={'dv-dp-r' + (on ? ' on' : '')} style={{ paddingLeft: 8 + depth * 18 }}>
+        <input type="checkbox" checked={on} disabled={cov} onChange={() => toggle(d.id)} />
+        <span className="dv-ell">{d.name}</span>{d.id === myDeptId && <small>你所在的部门</small>}<em>{total(d.id)} 人</em>
+      </label>
+    );
+  };
+  const rows: React.ReactNode[] = [];
+  const key = q.trim();
+  if (key) depts.filter((d) => d.name.includes(key)).forEach((d) => rows.push(line(d, 0)));
+  else { const walk = (parent: string | null, depth: number) => { for (const d of kids.get(parent) ?? []) { rows.push(line(d, depth)); walk(d.id, depth + 1); } }; walk(null, 0); }
+  const chosen = [...sel].map((id) => byId.get(id)).filter((d): d is DriveDept => !!d);
+  return (
+    <Dialog title="分享给哪些部门" width={480} onClose={onClose} actions={<>
+      <button type="button" className="gbtn dv-b" onClick={onClose}>取消</button>
+      <button type="button" className="pbtn dv-b" disabled={sel.size === 0} onClick={() => onOk([...sel])}>确定</button>
+    </>}>
+      <label className="dv-search wide"><Icon name="search" size={15} /><input placeholder="找部门" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></label>
+      <div className="dv-dp">{rows.length > 0 ? rows : <div className="dv-empty" style={{ padding: '24px 0' }}>没找到这个部门</div>}</div>
+      <div className="dv-chips-row"><span className="dv-muted">已选 {chosen.length} 个部门：</span>
+        {chosen.map((d) => <span key={d.id} className="dv-chip">{d.name}<button type="button" aria-label={`去掉${d.name}`} onClick={() => toggle(d.id)}><Icon name="x" size={12} /></button></span>)}
+      </div>
+      <div className="dv-hintline">勾上级部门就是它下面所有部门。你和你的部门主管始终能查到。</div>
+    </Dialog>
+  );
+}
+
+/** 选谁能查到：本人和主管 / 本部门 / 指定部门 / 全公司。 */
+function ScopeDialog({ title, value, depts, myDeptId, myDeptName, onOk, onClose }: {
+  title: string; value: Share; depts: DriveDept[]; myDeptId: string | null; myDeptName: string | null;
+  onOk: (s: Share) => Promise<void> | void; onClose: () => void;
+}) {
+  const [v, setV] = useState<DocVisibility>(value.v);
+  const [ids, setIds] = useState<string[]>(value.ids);
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const names = ids.map((id) => depts.find((d) => d.id === id)?.name ?? '').filter((n) => n);
+  const opts: [DocVisibility, string, string][] = [
+    ['Owner', '本人和主管', '只有你和你的部门主管'],
+    ['Department', '本部门', `${myDeptName ?? '你所在部门'}的人都能查`],
+    ['Departments', '指定部门', '选几个部门（含它们下面的部门）'],
+    ['Company', '全公司', '所有员工都能查（客户门户看不到）'],
+  ];
+  const ok = async () => {
+    if (v === 'Departments' && ids.length === 0) { setPicking(true); return; }
+    setBusy(true); setErr(null);
+    try { await onOk({ v, ids: v === 'Departments' ? ids : [], names: v === 'Departments' ? names : [] }); onClose(); }
+    catch (e) { setErr(errText(e, '没改成')); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Dialog title={title} width={430} onClose={onClose} actions={<>
+        <button type="button" className="gbtn dv-b" onClick={onClose}>取消</button>
+        <button type="button" className="pbtn dv-b" disabled={busy} onClick={() => void ok()}>确定</button>
+      </>}>
+        <div className="dv-radios">
+          {opts.map(([k, t, sub]) => (
+            <button key={k} type="button" className={'dv-radio' + (v === k ? ' on' : '')} onClick={() => { setV(k); if (k === 'Departments' && ids.length === 0) setPicking(true); }}>
+              <i /><span><b className="dv-radio-t"><Icon name={SCOPE_ICON[k]} size={14} />{t}</b><em>{sub}</em></span>
+            </button>
+          ))}
+        </div>
+        {v === 'Departments' && (
+          <div className="dv-chips-row" style={{ marginTop: 10 }}>
+            {names.map((n) => <span key={n} className="dv-chip">{n}</span>)}
+            <button type="button" className="dv-link u" onClick={() => setPicking(true)}>{ids.length > 0 ? '改选部门' : '选部门'}</button>
+          </div>
+        )}
+        <div className="dv-hintline">文件入库后就按这个范围能查到；以后随时能改，改了立刻生效，不用再审。</div>
+        {err && <div className="dv-err">{err}</div>}
+      </Dialog>
+      {picking && <DeptPicker depts={depts} value={ids} myDeptId={myDeptId} onClose={() => setPicking(false)}
+        onOk={(x) => { setIds(x); setV('Departments'); setPicking(false); }} />}
+    </>
+  );
+}
+
+/** 别人分享给我的一份：谁分享的、什么时候、分享给谁、谁审核通过的；只能看和下载。 */
+function SharedDetail({ f, myDeptName, onPreview, onClose }: { f: SharedFileRow; myDeptName: string | null; onPreview: () => void; onClose: () => void }) {
+  const [err, setErr] = useState<string | null>(null);
+  const why = f.visibility === 'Company' ? '分享给了全公司，所以你能看到。'
+    : f.visibility === 'Department' ? `你和${f.sharerName}在同一个部门，所以能看到。`
+      : `分享给了你所在的部门${myDeptName ? `（${myDeptName}）` : ''}或它的上级部门，所以你能看到。`;
+  return (
+    <aside className="dv-side">
+      <div className="dv-side-h"><span>文件详情</span><button type="button" className="dv-x" onClick={onClose} aria-label="关掉"><Icon name="x" size={15} /></button></div>
+      <button type="button" className="dv-thumb" onClick={onPreview} title="预览"><ExtBadge name={f.fileName} size={52} /></button>
+      <div className="dv-name"><b>{f.fileName}</b><span>{fmtSize(f.fileSize)}{f.docCategory ? ` · ${f.docCategory}` : ''}</span></div>
+      <div className="dv-sharer">
+        <span className="dv-ava">{f.sharerName.slice(0, 1)}</span>
+        <div><b>{f.sharerName}{f.sharerDept && <small>{f.sharerDept}</small>}</b><span>{when(f.sharedAt)} 分享</span></div>
+      </div>
+      <div className="dv-kv"><span>分享给</span>
+        {f.visibility === 'Departments'
+          ? <span className="dv-chips-row">{f.shareDepts.map((d) => <span key={d.id} className="dv-chip">{d.name}</span>)}</span>
+          : <b className="dv-vis"><Icon name={SCOPE_ICON[f.visibility]} size={13} />{scopeText(f.visibility)}</b>}
+        <em>{why}</em>
+      </div>
+      {f.reviewerName && <div className="dv-kv"><span>审核</span><b>{f.reviewerName} 通过{f.reviewedAt ? ` · ${when(f.reviewedAt)}` : ''}</b></div>}
+      {err && <div className="dv-err">{err}</div>}
+      <div className="dv-acts">
+        <button type="button" className="gbtn dv-b" onClick={onPreview}><Icon name="eye" size={15} />预览</button>
+        <button type="button" className="gbtn dv-b" onClick={() => void download(`/api/files/${f.id}`, f.fileName).catch((e) => setErr(errText(e, '下载失败')))}><Icon name="download" size={15} />下载</button>
+      </div>
+      <span className="dv-foot">别人分享的只能看和下载，不能改、不能删。有问题直接找{f.sharerName}。</span>
+    </aside>
+  );
+}
+
 // ── 右边：主管审核 ───────────────────────────────────
-interface ReviewItem { id: string; title: string; fileName: string; fileSize: number; uploadedAt: string; docCategory: string | null; customerName: string | null; uploaderName: string | null }
+interface ReviewItem { id: string; title: string; fileName: string; fileSize: number; uploadedAt: string; docCategory: string | null; customerName: string | null; uploaderName: string | null;
+  visibility?: DocVisibility; shareDeptNames?: string[] | null }
 
 function ReviewPanel({ item, pos, total, categories, onNext, onDone, onPreview, onClose }: {
   item: ReviewItem; pos: number; total: number; categories: string[];
@@ -299,11 +470,10 @@ function ReviewPanel({ item, pos, total, categories, onNext, onDone, onPreview, 
 }) {
   const [cat, setCat] = useState(item.docCategory ?? '');
   const [customer, setCustomer] = useState(item.customerName ?? '');
-  const [vis, setVis] = useState<DocVisibility>('Owner');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { setCat(item.docCategory ?? ''); setCustomer(item.customerName ?? ''); setVis('Owner'); setReason(''); setErr(null); }, [item.id, item.docCategory, item.customerName]);
+  useEffect(() => { setCat(item.docCategory ?? ''); setCustomer(item.customerName ?? ''); setReason(''); setErr(null); }, [item.id, item.docCategory, item.customerName]);
   const who = item.uploaderName ?? '他';
   const approve = async () => {
     setBusy(true); setErr(null);
@@ -312,7 +482,7 @@ function ReviewPanel({ item, pos, total, categories, onNext, onDone, onPreview, 
       if (cat && cat !== item.docCategory) changed.docCategory = cat;
       if (customer.trim() && customer.trim() !== item.customerName) changed.customerName = customer.trim();
       if (Object.keys(changed).length > 0) await patch(`/api/drive/files/${item.id}`, changed);
-      await post('/api/approvals/files/approve', { docIds: [item.id], visibility: vis });
+      await post('/api/approvals/files/approve', { docIds: [item.id] });
       onDone();
     } catch (e) { setErr(errText(e, '没通过成')); } finally { setBusy(false); }
   };
@@ -345,13 +515,10 @@ function ReviewPanel({ item, pos, total, categories, onNext, onDone, onPreview, 
         </label>
         <label><span>客户</span><input className="inp dv-sel" value={customer} maxLength={100} onChange={(e) => setCustomer(e.target.value)} /></label>
       </div>
-      <div className="dv-radios">
-        <span>谁能在助手里查到</span>
-        {(['Owner', 'Department', 'Company'] as DocVisibility[]).map((v) => (
-          <button key={v} type="button" className={'dv-radio' + (vis === v ? ' on' : '')} onClick={() => setVis(v)}>
-            <i /><span><b>{VIS[v][0]}{v === 'Owner' ? '（默认）' : ''}</b><em>{v === 'Owner' ? `只有${who}和你（及上级主管）` : VIS[v][1]}</em></span>
-          </button>
-        ))}
+      <div className="dv-scopebox">
+        <span>分享范围（{who}自己定，不用你审）</span>
+        <b><Icon name={SCOPE_ICON[item.visibility ?? 'Owner']} size={15} />{scopeText(item.visibility ?? 'Owner', item.shareDeptNames ?? [])}</b>
+        <em>{(item.visibility ?? 'Owner') === 'Owner' ? `通过入库后，只有${who}和主管能查到。` : '通过入库后，按这个范围能在助手里查到。'}你只看文件内容对不对、该不该入库。</em>
       </div>
       <label className="dv-reason"><span>驳回时写原因（会显示给{who}）</span>
         <textarea className="inp" rows={2} value={reason} maxLength={500} placeholder="比如：客户名写错了，应为……" onChange={(e) => setReason(e.target.value)} />
@@ -446,7 +613,9 @@ function FolderBranch({ folders, parent, depth, active, open, onToggle, onOpen }
 }
 
 // ── 页面 ─────────────────────────────────────────────
-type View = { kind: 'drive'; owner: string | null; folder: string | null } | { kind: 'trash' } | { kind: 'queue' } | { kind: 'signups' };
+type SharedKind = 'all' | 'company' | 'dept';
+type View = { kind: 'drive'; owner: string | null; folder: string | null } | { kind: 'trash' } | { kind: 'queue' } | { kind: 'signups' }
+  | { kind: 'shared'; sub: SharedKind };
 
 export default function FilesPage() {
   const qc = useQueryClient();
@@ -472,6 +641,16 @@ export default function FilesPage() {
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // 传上去后谁能查到：上传人自己定，下次上传沿用（存在这台电脑的浏览器里）
+  const [share, setShare] = useState<Share>(() => {
+    try { const s = JSON.parse(localStorage.getItem('drive-share') ?? 'null') as Share | null; if (s && s.v) return s; } catch { /* 没存过 */ }
+    return { v: 'Owner', ids: [], names: [] };
+  });
+  const saveShare = (s: Share) => { setShare(s); try { localStorage.setItem('drive-share', JSON.stringify(s)); } catch { /* 无痕模式 */ } };
+  const [scopeDlg, setScopeDlg] = useState(false);
+  // 分享给我的：上次看过的时间（之后新分享的标红点）
+  const [seenAt, setSeenAt] = useState<string>(() => { try { return localStorage.getItem('drive-shared-seen') ?? ''; } catch { return ''; } });
+  const [seenBase, setSeenBase] = useState('');
 
   const folderId = view.kind === 'drive' ? view.folder : null;
   const items = useQuery({
@@ -493,11 +672,21 @@ export default function FilesPage() {
   const signups = useQuery({ queryKey: ['signups', false], enabled: canReview, queryFn: () => get<SignupRow[]>('/api/signups'), refetchInterval: 60_000 });
   const signupRows = signups.data ?? [];
   const signupIdx = signupRows.findIndex((r) => r.id === sel);
+  const depts = useQuery({ queryKey: ['drive-depts'], queryFn: () => get<DriveDept[]>('/api/drive/departments'), staleTime: 300_000 });
+  const sharedAll = useQuery({ queryKey: ['drive-shared', 'all', ''], queryFn: () => get<SharedFileRow[]>('/api/drive/shared?kind=all'), refetchInterval: 120_000 });
+  const sharedSub: SharedKind = view.kind === 'shared' ? view.sub : 'all';
+  const shared = useQuery({
+    queryKey: ['drive-shared', sharedSub, dq], enabled: view.kind === 'shared',
+    queryFn: () => get<SharedFileRow[]>(`/api/drive/shared?kind=${sharedSub}${dq ? `&q=${encodeURIComponent(dq)}` : ''}`),
+  });
+  const allShared = sharedAll.data ?? [];
+  const newShared = seenAt ? allShared.filter((r) => Date.parse(r.sharedAt) > Date.parse(seenAt)).length : allShared.length;
+  const selShared = view.kind === 'shared' ? (shared.data ?? []).find((r) => r.id === sel) ?? null : null;
   const cats = useQuery({ queryKey: ['vocab', 'doc_category'], queryFn: () => get<VocabRow[]>('/api/vocab/doc_category'), staleTime: 60_000 });
   const categories = useMemo(() => (cats.data ?? []).filter((v) => v.isActive).map((v) => v.value), [cats.data]);
 
   const refresh = () => {
-    for (const k of ['drive-items', 'drive-folders', 'drive-people', 'drive-trash', 'approvals-files', 'approvals-summary', 'signups']) void qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ['drive-items', 'drive-folders', 'drive-people', 'drive-trash', 'approvals-files', 'approvals-summary', 'signups', 'drive-shared']) void qc.invalidateQueries({ queryKey: [k] });
   };
 
   const listing = items.data;
@@ -525,6 +714,14 @@ export default function FilesPage() {
   }, [folderId, folders]);
 
   const go = (v: View) => { setView(v); setSel(null); setChip('all'); setSearch(''); setDq(''); };
+  const openShared = (sub: SharedKind) => {
+    // 记下这次之前看过的时间（列表里比它新的标红点），再把「看过」更新到现在
+    setSeenBase(seenAt);
+    const now = new Date().toISOString();
+    setSeenAt(now);
+    try { localStorage.setItem('drive-shared-seen', now); } catch { /* 无痕模式 */ }
+    go({ kind: 'shared', sub });
+  };
   const crumbs = useMemo(() => {
     const byId = new Map(folders.map((f) => [f.id, f]));
     const out: { id: string | null; name: string }[] = [];
@@ -570,8 +767,9 @@ export default function FilesPage() {
           if (c === 'skip') { set(i, { state: 'err', msg: '跳过了' }); continue; }
           opts = c === 'version' ? { folderId: target, replaceId: same.id } : { folderId: target, asCopy: true };
         } else if (!replaceId && p.dirs.length > 0) opts = { ...opts, asCopy: true };
+        const withScope = opts.replaceId ? opts : { ...opts, visibility: share.v, shareDeptIds: share.v === 'Departments' ? share.ids : undefined };
         set(i, { state: 'up' });
-        await uploadOne(p.file, opts, (pct) => set(i, { pct }));
+        await uploadOne(p.file, withScope, (pct) => set(i, { pct }));
         set(i, { state: 'done', pct: 100 });
       } catch (e) {
         set(i, { state: 'err', msg: errText(e, '没传上去') });
@@ -622,6 +820,18 @@ export default function FilesPage() {
           </div>
         </>
       )}
+      <div className="dv-tl">分享给我的</div>
+      {([['all', '全部', 'share'], ['company', '全公司共享', 'globe'], ['dept', `分享给${p?.myDept ?? '我们部门'}`, 'users']] as const).map(([k, t, icn]) => {
+        const n = k === 'all' ? allShared.length : allShared.filter((r) => (k === 'company' ? r.visibility === 'Company' : r.visibility !== 'Company')).length;
+        return (
+          <div key={k} className={'dv-tr' + (view.kind === 'shared' && view.sub === k ? ' on' : '')} style={k === 'all' ? undefined : { paddingLeft: 22 }}>
+            <span className="dv-caret" />
+            <button type="button" className="dv-tr-b" onClick={() => openShared(k)}>
+              <Icon name={icn} size={15} /><span className="dv-ell">{t}</span>{k === 'all' && newShared > 0 ? <i className="dv-red">{newShared}</i> : <em>{n}</em>}
+            </button>
+          </div>
+        );
+      })}
       {(p?.groups.length ?? 0) > 0 && <div className="dv-tl">同事的资料夹</div>}
       {p?.groups.map((g) => {
         const gk = g.deptId ?? 'none';
@@ -676,12 +886,13 @@ export default function FilesPage() {
     <div className="dv-head">
       <div className="dv-head-t">
         <h1>资料夹</h1>
-        <span>{viewingMine || view.kind !== 'drive' ? '自己的资料放这里：拖进来就上传，部门主管审核通过后入库' : `${listing?.ownerName ?? ''} 的资料夹 · 只能看，不能改`}</span>
+        <span>{view.kind === 'shared' ? '同事分享给全公司、给你们部门的资料；只能看和下载'
+          : viewingMine || view.kind !== 'drive' ? '自己的资料放这里：拖进来就上传，部门主管审核通过后入库' : `${listing?.ownerName ?? ''} 的资料夹 · 只能看，不能改`}</span>
       </div>
       <div className="dv-head-a">
-        {view.kind === 'drive' && (
+        {(view.kind === 'drive' || view.kind === 'shared') && (
           <label className="dv-search"><Icon name="search" size={15} />
-            <input placeholder={viewingMine ? '在资料夹里找文件' : '在他的资料夹里找'} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input placeholder={view.kind === 'shared' ? '找文件名、分享人' : viewingMine ? '在资料夹里找文件' : '在他的资料夹里找'} value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
         )}
         {view.kind === 'drive' && (
@@ -729,9 +940,9 @@ export default function FilesPage() {
           </div>
         </div>
         <span><StatusPill r={f} /></span>
+        <span><ScopeTag v={f.visibility} names={(f.shareDepts ?? []).map((d) => d.name)} /></span>
         <span className="dv-m">{f.docCategory ?? '—'}</span>
         <span className="dv-m">{when(f.uploadedAt)}</span>
-        <span className="dv-m">{fmtSize(f.fileSize)}</span>
       </div>
     );
   };
@@ -799,6 +1010,33 @@ export default function FilesPage() {
         )}
       </div>
     );
+  } else if (view.kind === 'shared') {
+    const rowsS = shared.data ?? [];
+    const title = view.sub === 'company' ? '全公司共享' : view.sub === 'dept' ? `分享给${p?.myDept ?? '我们部门'}` : '分享给我的';
+    middle = (
+      <div className="dv-mid">
+        <div className="dv-bar"><b className="dv-crumb-last">{dq ? `找「${dq}」` : title}</b><span className="dv-muted">同事分享给全公司、给你们部门的资料；只能看和下载</span></div>
+        {shared.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : rowsS.length === 0 ? <div className="dv-empty">{dq ? '没找到。' : '还没有人分享资料给你。'}</div> : (
+          <div className="dv-list sc">
+            <div className="dv-row dv-hd shared"><span>名称</span><span>分享人</span><span>分享给</span><span>资料类型</span><span>分享时间</span></div>
+            {rowsS.map((r) => {
+              const isNew = !!seenBase && Date.parse(r.sharedAt) > Date.parse(seenBase);
+              return (
+                <div key={r.id} className={'dv-row shared' + (sel === r.id ? ' on' : '')} onClick={() => setSel(r.id)} onDoubleClick={() => setPreview({ id: r.id, name: r.fileName })}>
+                  <div className="dv-c-name"><ExtBadge name={r.fileName} /><div className="dv-c-t"><span className="dv-c-n">
+                    <span className="dv-ell" style={isNew ? { fontWeight: 600 } : undefined}>{r.fileName}</span>{isNew && <i className="dv-newdot" title="新分享的" />}
+                  </span></div></div>
+                  <span className="dv-who"><span className="dv-ava sm">{r.sharerName.slice(0, 1)}</span><span><b>{r.sharerName}</b><small>{r.sharerDept ?? ''}</small></span></span>
+                  <span><ScopeTag v={r.visibility} names={r.shareDepts.map((d) => d.name)} /></span>
+                  <span className="dv-m">{r.docCategory ?? '—'}</span>
+                  <span className="dv-m">{when(r.sharedAt)}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
   } else if (view.kind === 'queue') {
     middle = (
       <div className="dv-mid">
@@ -810,9 +1048,9 @@ export default function FilesPage() {
                 <div className="dv-c-name"><ExtBadge name={r.fileName} /><div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{r.fileName}</span></span>
                   <span className="dv-sub dv-ell">{r.uploaderName ?? '同事'} 交的{r.reviewHint ? ` · ${r.reviewHint}` : ''}</span></div></div>
                 <span><StatusPill r={r} /></span>
+                <span><ScopeTag v={r.visibility ?? 'Company'} names={r.shareDeptNames ?? []} /></span>
                 <span className="dv-m">{r.docCategory ?? '—'}</span>
                 <span className="dv-m">{when(r.uploadedAt)}</span>
-                <span className="dv-m">{fmtSize(r.fileSize)}</span>
               </div>
             ))}
           </div>
@@ -850,7 +1088,7 @@ export default function FilesPage() {
             <div className="dv-empty">{dq ? '没找到。' : viewingMine ? '这里还是空的。手册、方案、图纸、技术协议都可以拖进来。' : '这里还是空的。'}</div>
           ) : layout === 'list' ? (
             <div className="dv-list sc">
-              <div className="dv-row dv-hd"><span>名称</span><span>状态</span><span>资料类型</span><span>更新</span><span>大小</span></div>
+              <div className="dv-row dv-hd"><span>名称</span><span>状态</span><span>谁能查到</span><span>资料类型</span><span>更新</span></div>
               {chip === 'all' && folderRows.map(folderRow)}
               {shownFiles.map((f) => row(f))}
             </div>
@@ -869,9 +1107,15 @@ export default function FilesPage() {
             </div>
           )}
         {viewingMine && (
-          <button type="button" className="dv-drop" onClick={() => fileRef.current?.click()}>
-            <Icon name="cloudUpload" size={18} />把文件或整个文件夹拖到这里上传<span>· PDF、Word、Excel、PPT，可以一次拖很多个</span>
-          </button>
+          <div className="dv-dropbar">
+            <button type="button" className="dv-drop" onClick={() => fileRef.current?.click()}>
+              <Icon name="cloudUpload" size={18} />把文件或整个文件夹拖到这里上传<span>· PDF、Word、Excel、PPT，可以一次拖很多个</span>
+            </button>
+            <div className="dv-dropscope">
+              <span>传上去后谁能查到</span>
+              <button type="button" className="dv-scope-btn" onClick={() => setScopeDlg(true)}><ScopeTag v={share.v} names={share.names} /><Icon name="down" size={14} /></button>
+            </div>
+          </div>
         )}
       </div>
     );
@@ -879,7 +1123,9 @@ export default function FilesPage() {
 
   // ── 渲染：右边 ──
   let side: React.ReactNode = null;
-  if (view.kind === 'signups' && signupIdx >= 0) {
+  if (view.kind === 'shared' && selShared) {
+    side = <SharedDetail f={selShared} myDeptName={p?.myDept ?? null} onPreview={() => setPreview({ id: selShared.id, name: selShared.fileName })} onClose={() => setSel(null)} />;
+  } else if (view.kind === 'signups' && signupIdx >= 0) {
     const r = signupRows[signupIdx];
     side = <SignupPanel r={r} pos={signupIdx + 1} total={signupRows.length}
       onNext={signupRows.length > 1 ? () => setSel(signupRows[(signupIdx + 1) % signupRows.length].id) : undefined}
@@ -894,9 +1140,10 @@ export default function FilesPage() {
   } else if (view.kind === 'drive' && selFile) {
     const reviewable = !viewingMine && canReview && selFile.review === 'Pending';
     side = reviewable
-      ? <ReviewPanel item={{ ...selFile, uploaderName: listing?.ownerName ?? null }} pos={0} total={0} categories={categories}
+      ? <ReviewPanel item={{ ...selFile, uploaderName: listing?.ownerName ?? null, shareDeptNames: (selFile.shareDepts ?? []).map((d) => d.name) }} pos={0} total={0} categories={categories}
         onDone={() => { setSel(null); refresh(); }} onPreview={() => setPreview({ id: selFile.id, name: selFile.fileName })} onClose={() => setSel(null)} />
       : <FileDetail f={selFile} mine={viewingMine} approver={p?.approverName ?? null} categories={categories} folders={myFolders.data ?? []}
+        depts={depts.data ?? []} myDeptId={p?.myDeptId ?? null} myDeptName={p?.myDept ?? null}
         onPreview={() => setPreview({ id: selFile.id, name: selFile.fileName })} onChanged={refresh} onClose={() => setSel(null)}
         onDeleted={() => { setSel(null); refresh(); }}
         onNewVersion={(file) => void startUpload([{ file, dirs: [] }], selFile.id)} />;
@@ -915,7 +1162,9 @@ export default function FilesPage() {
         const list = Array.from(e.target.files ?? []); e.target.value = '';
         void startUpload(list.map((file) => ({ file, dirs: [] })));
       }} />
-      {ups && <UploadToast items={ups} approver={p?.approverName ?? null} auto={!!p?.autoApprove} onClose={() => setUps(null)} />}
+      {ups && <UploadToast items={ups} approver={p?.approverName ?? null} auto={!!p?.autoApprove} scope={scopeSentence(share.v, share.names, p?.myDept ?? null)} onClose={() => setUps(null)} />}
+      {scopeDlg && <ScopeDialog title="传上去后谁能查到" value={share} depts={depts.data ?? []} myDeptId={p?.myDeptId ?? null} myDeptName={p?.myDept ?? null}
+        onOk={(s) => saveShare(s)} onClose={() => setScopeDlg(false)} />}
       {preview && <DocPreviewModal src={`/api/files/${preview.id}`} fileName={preview.name} onClose={() => setPreview(null)} />}
       {conflict && (
         <Dialog title="已经有同名文件" onClose={() => { conflict.resolve('skip'); setConflict(null); }} actions={<>

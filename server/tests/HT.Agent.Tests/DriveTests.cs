@@ -23,6 +23,21 @@ public class DriveTests
         Assert.True(staff.CanSee(DocVisibility.Department, Mate));
     }
 
+    [Fact]
+    public void 分享给指定部门_含下级部门的人能看到()
+    {
+        Guid company = Guid.NewGuid(), tech = Guid.NewGuid(), techSub = Guid.NewGuid(), sales = Guid.NewGuid();
+        var nodes = new OrgTree.Node[] { new(company, null, null, "公司"), new(tech, company, null, "技术部"), new(techSub, tech, null, "研发组"), new(sales, company, null, "销售部") };
+        Assert.Equal([techSub, tech, company], DocViewer.ChainOf(techSub, nodes));
+
+        var dev = DocViewer.Of(Other, [], [], DocViewer.ChainOf(techSub, nodes));   // 研发组的人
+        Assert.True(dev.CanSee(DocVisibility.Departments, Staff, [tech]));            // 分享给技术部，研发组在它下面
+        Assert.False(dev.CanSee(DocVisibility.Departments, Staff, [sales]));
+        Assert.True(dev.CanSee(DocVisibility.Departments, Staff, [company]));         // 分享给整个公司这一层
+        var uploader = DocViewer.Of(Staff, [], [], DocViewer.ChainOf(sales, nodes));
+        Assert.True(uploader.CanSee(DocVisibility.Departments, Staff, [tech]));      // 上传人自己总能看到
+    }
+
     [Theory]
     [InlineData("滨化250ml反应釜-技术协议.docx", "技术协议")]
     [InlineData("高陵蓝晓 100L高压釜技术方案.docx", "方案")]

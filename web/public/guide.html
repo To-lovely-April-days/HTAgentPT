@@ -249,7 +249,7 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
     <div><b>账号是什么？</b><span>姓名的全拼，小写连写，比如张伟就是 zhangwei。和别人同音的后面带数字（如 zhanglei2），以通知为准。</span></div>
     <div><b>忘了口令怎么办？</b><span>系统不能自己找回口令，请找系统管理员重置。重置后登录，会再让你改一次口令。</span></div>
     <div><b>哪些文件能传？</b><span>PDF、Word、Excel、PPT 都行，可以一次拖很多个，或者直接拖整个文件夹，里面的子文件夹会照样建好。</span></div>
-    <div><b>谁能看到我传的资料？</b><span>审核通过后，默认只有你和你的部门主管能在助手里查到。主管审核时可以放宽到本部门或全公司。</span></div>
+    <div><b>谁能看到我传的资料？</b><span>上传时自己选：本人和主管（默认）、本部门、指定几个部门、全公司。审核通过入库后按这个范围能查到，在文件详情里随时能改。别人分享给你的，在左边「分享给我的」里，写着是谁分享的。</span></div>
     <div><b>被驳回了怎么办？</b><span>文件下面会写驳回原因。改好后选中这份文件点「换新版本」，或者删掉重新传。</span></div>
     <div><b>删错了能找回吗？</b><span>能。删掉的文件在左边「最近删除」里留 30 天，点「找回」就回来了，找回后要重新审核。</span></div>
   </section>
@@ -279,6 +279,7 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
     eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
     shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
     building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
@@ -302,9 +303,9 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
   ];
   const FOLDERS = [{ name: '华东新材料', n: 4 }, { name: '江南精细化工', n: 2 }];
   const QUEUE = [
-    { name: '250ml反应釜-技术协议.docx', by: '张伟', cat: '技术协议', cust: '华东新材料', when: '今天 09:12', size: '820 KB' },
-    { name: '冷却水系统改造方案.docx', by: '张伟', cat: '方案', cust: '江南精细化工', when: '今天 08:40', size: '1.1 MB' },
-    { name: '客户回访记录.xlsx', by: '李娜', cat: '资料', cust: '未注明客户', when: '昨天 16:40', size: '48 KB' },
+    { name: '250ml反应釜-技术协议.docx', by: '张伟', cat: '技术协议', cust: '华东新材料', when: '今天 09:12', size: '820 KB', scope: '技术部、售后服务部' },
+    { name: '冷却水系统改造方案.docx', by: '张伟', cat: '方案', cust: '江南精细化工', when: '今天 08:40', size: '1.1 MB', scope: '全公司' },
+    { name: '客户回访记录.xlsx', by: '李娜', cat: '资料', cust: '未注明客户', when: '昨天 16:40', size: '48 KB', scope: '本人和主管' },
   ];
 
   // ── 每一步开始时界面的样子（跳到任意一步都能直接画出来） ──
@@ -408,12 +409,11 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
   }
   function review(st) {
     const q = QUEUE[st.qi]; if (!q) return '';
-    const radio = (v, t, e) => `<div class="u-radio${st.vis === v ? ' on' : ''}" data-k="vis-${v}"><i></i><div><b>${t}</b><em>${e}</em></div></div>`;
     return `<div class="u-side review"><div class="u-side-h"><b>审核 · ${st.qi + 1} / ${QUEUE.length}</b><span>下一份 ›</span></div>
       <div class="u-thumb">${ext(q.name, 52)}</div>
       <div class="u-fname"><b>${q.name}</b><span>${q.by} · ${q.when} · ${q.size} · <u>打开看全文</u></span></div>
       <div class="u-two"><div><span>资料类型</span><div class="u-sel">${q.cat}${ic('down', 14)}</div></div><div><span>客户</span><div class="u-sel">${q.cust}</div></div></div>
-      <div class="u-radios"><span>谁能在助手里查到</span>${radio('Owner', '本人和主管（默认）', `只有${q.by}和你（及上级主管）`)}${radio('Department', '本部门', '上传人所在部门的人都能查')}${radio('Company', '全公司', '所有员工按密级都能查（客户门户看不到）')}</div>
+      <div class="u-radios" data-k="scopebox"><span>分享范围（${q.by}自己定，不用你审）</span><div class="u-radio on" style="cursor:default"><i style="display:none"></i><div><b>${ic('globe', 14)} ${q.scope}</b><em>通过入库后按这个范围能在助手里查到</em></div></div></div>
       <div class="u-radios"><span>驳回时写原因（会显示给${q.by}）</span><div class="u-reason">比如：客户名写错了，应为……</div></div>
       <div class="u-review-a"><span class="u-btn">${ic('x', 15)}驳回</span><span class="u-btn dark go" data-k="approve">${ic('check', 15, 2.4)}通过并入库</span></div></div>`;
   }
@@ -573,9 +573,9 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
     { ch: 6, cap: '<b>部门主管</b>登录后，顶上会提示有几份资料等你审核，点「<b>一份份审</b>」。',
       st: () => S({ role: 'head', rows: BASE.slice(0, 4), folders: [] }),
       run: async (a) => { await a.spot($app.querySelector('.u-banner'), 3); await a.wait(1600); a.unspot(); await a.click('review', 0.5); a.set({ mode: 'queue' }); await a.wait(600); } },
-    { ch: 6, cap: '右边核对<b>资料类型和客户</b>；再选<b>谁能在助手里查到</b>：默认「本人和主管」，觉得对大家有用可以放宽到本部门或全公司。',
+    { ch: 6, cap: '右边核对<b>资料类型和客户</b>。<b>分享范围</b>是上传人自己定的（本人和主管 / 本部门 / 指定部门 / 全公司），主管不用管，只看文件内容对不对、该不该入库。',
       st: () => S({ role: 'head', mode: 'queue', rows: BASE.slice(0, 4), folders: [] }),
-      run: async (a) => { await a.spot($app.querySelector('.u-two'), 4); await a.wait(1800); a.unspot(); await a.click('vis-Department', 0.3); a.set({ vis: 'Department' }); await a.wait(700); } },
+      run: async (a) => { await a.spot($app.querySelector('.u-two'), 4); await a.wait(1800); await a.spot('scopebox', 4); await a.wait(2200); a.unspot(); } },
     { ch: 6, cap: '没问题点「<b>通过并入库</b>」，系统自动解析，接着审下一份。有问题就在下面写原因点「驳回」，对方会看到原因。',
       st: () => S({ role: 'head', mode: 'queue', vis: 'Department', rows: BASE.slice(0, 4), folders: [] }),
       run: async (a) => { await a.click('approve'); a.set({ qi: 1, vis: 'Owner', ok: '已通过，正在解析入库' }); await a.wait(1800); a.set({ ok: null }); } },

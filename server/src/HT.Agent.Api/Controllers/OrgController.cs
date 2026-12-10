@@ -98,12 +98,12 @@ public class ApprovalsController(IOrgService org, IDocumentService docs, ICorpus
         return Ok(scope.IsApprover ? await FilesInScopeAsync(scope, ct) : []);
     }
 
-    public record FilesBody(List<Guid> DocIds, DocVisibility? Visibility = null);
+    public record FilesBody(List<Guid> DocIds);
     public record RejectFilesBody(List<Guid> DocIds, string Reason);
 
     [HttpPost("files/approve")]
     public async Task<IActionResult> Approve([FromBody] FilesBody b, CancellationToken ct)
-        => Ok(new { approved = await review.ApproveAsync(b.DocIds, ct, b.Visibility) });
+        => Ok(new { approved = await review.ApproveAsync(b.DocIds, ct) });
 
     [HttpPost("files/reject")]
     public async Task<IActionResult> Reject([FromBody] RejectFilesBody b, CancellationToken ct)

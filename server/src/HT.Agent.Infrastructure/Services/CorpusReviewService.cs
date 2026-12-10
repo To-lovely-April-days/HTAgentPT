@@ -113,7 +113,7 @@ public class CorpusReviewService(
         return list.Where(d => scope.Covers(d.UploadedById)).ToList();
     }
 
-    public async Task<int> ApproveAsync(IReadOnlyList<Guid> docIds, CancellationToken ct = default, DocVisibility? visibility = null)
+    public async Task<int> ApproveAsync(IReadOnlyList<Guid> docIds, CancellationToken ct = default)
     {
         var pending = await PendingInScopeAsync(docIds, ct);
         if (pending.Count == 0) return 0;
@@ -124,13 +124,12 @@ public class CorpusReviewService(
             d.ReviewNote = null;
             d.ReviewedById = me.UserId;
             d.ReviewedAt = now;
-            if (visibility is not null && d.InDrive) d.Visibility = visibility.Value;
         }
         await DriveVersions.SupersedeAsync(db, pending, now, ct);
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(new AuditEntry("doc.approve", AuditResult.Success,
             UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
-            Detail: new { count = pending.Count, visibility = visibility?.ToString(), titles = pending.Select(d => d.Title).Take(20).ToArray() }), ct);
+            Detail: new { count = pending.Count, titles = pending.Select(d => d.Title).Take(20).ToArray() }), ct);
         // 通过即排队解析，不用再点一次
         await docs.QueueParseAsync(pending.Select(d => d.Id).ToList(), ct);
         return pending.Count;

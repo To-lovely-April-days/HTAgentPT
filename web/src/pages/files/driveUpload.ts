@@ -32,7 +32,7 @@ export async function pickedFromDrop(dt: DataTransfer): Promise<Picked[]> {
 }
 
 /** 传一个文件，onProgress 给 0–100。出错时抛 ApiError（同名冲突 code = NAME_TAKEN）。 */
-export function uploadOne(file: File, opts: { folderId: string | null; replaceId?: string; asCopy?: boolean },
+export function uploadOne(file: File, opts: { folderId: string | null; replaceId?: string; asCopy?: boolean; visibility?: string; shareDeptIds?: string[] },
   onProgress: (pct: number) => void): Promise<DriveFileRow> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
@@ -40,6 +40,8 @@ export function uploadOne(file: File, opts: { folderId: string | null; replaceId
     if (opts.folderId) form.append('folderId', opts.folderId);
     if (opts.replaceId) form.append('replaceId', opts.replaceId);
     form.append('asCopy', opts.asCopy ? 'true' : 'false');
+    if (opts.visibility) form.append('visibility', opts.visibility);
+    for (const id of opts.shareDeptIds ?? []) form.append('shareDeptIds', id);
     const x = new XMLHttpRequest();
     x.open('POST', '/api/drive/files');
     const token = getToken();
