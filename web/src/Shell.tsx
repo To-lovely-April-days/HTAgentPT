@@ -6,7 +6,7 @@ import type { ApprovalSummary } from './lib/types';
 import { adminNavFor, canEnterAdmin } from './pages/admin/AdminLayout';
 import { useAuth } from './lib/auth';
 import { ClsBadge } from './components/Common';
-import { BrandLockup, LogoMark } from './components/BrandLogo';
+import { BrandLockup } from './components/BrandLogo';
 import { Icon } from './components/Icons';
 import { Splash } from './components/Splash';
 import { Perm } from './lib/types';
@@ -82,9 +82,6 @@ export default function Shell() {
     queryKey: ['approvals-summary'], enabled: isEmployee, refetchInterval: 60_000, retry: false,
     queryFn: () => get<ApprovalSummary>('/api/approvals/summary'),
   });
-  // 侧栏「对话 N」的条数（和对话页同一个缓存）
-  const canQa = !!profile && (profile.permissions.includes(Perm.QaInternal) || profile.permissions.includes(Perm.QaPublic) || profile.permissions.includes(Perm.CaseRead));
-  const chatCount = useQuery({ queryKey: ['qa-sessions'], enabled: canQa, queryFn: () => get<{ id: string }[]>('/api/qa-sessions') }).data?.length;
   if (!profile) return null;
   const has = (p: string) => profile.permissions.includes(p);
   const isHead = !!approvals.data?.isHead;
@@ -96,104 +93,103 @@ export default function Shell() {
     items.push({ to: '/admin', label: '管理后台', icon: 'settings' });
   const canChat = items.some((i) => i.to === '/chat');
   const adminNav = adminNavFor(has, isHead);
-  // 侧栏底部的功能入口（历史项目、我的文档、故障案例……）；「首页」就是新建对话，不再单列
-  const tools = items.filter((i) => i.to !== '/chat');
-  // 在管理后台里：侧栏直接换成后台的分组菜单
+  // 在管理后台里：左栏换成后台的分组菜单，顶栏写「管理后台」
   const inAdmin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+  // 左栏只在对话页（放对话列表）和后台（放菜单）出现；别的页面只有顶栏
+  const onChat = location.pathname === '/chat';
+  const hasSide = inAdmin || (onChat && canChat);
+  // 顶栏的入口：前台各功能按固定顺序排，名字取短的；「管理后台」放右边
+  const topNav = items.filter((i) => i.to !== '/admin')
+    .map((i) => ({ ...i, label: TOP_LABEL[i.to] ?? i.label }))
+    .sort((a, b) => order(a.to) - order(b.to));
+  const canAdmin = items.some((i) => i.to === '/admin');
 
   // 只开资料夹：员工打开主界面也转到资料夹的独立入口（/drive）；后台照常进
   if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
 
   return (
-    <div className={'shell' + (inAdmin ? ' admin' : '')}>
+    <div className={'shell' + (inAdmin ? ' admin' : '') + (hasSide ? '' : ' noside')}>
       <Splash sub="企业智能协作平台" />
-      {/* 后台：顶上一条横栏（标志 · 管理后台，右边回到前台），下面左菜单、右内容 */}
-      {inAdmin && (
-        <header className="adm-top">
-          <NavLink to="/admin" end className="adm-top-brand" aria-label="后台首页"><BrandLockup size={22} sub="管理后台" /></NavLink>
-          <span className="adm-top-r">
-            {(canChat || profile.driveOnly) && (
-              <NavLink to={canChat ? '/chat' : '/drive'} className="adm-top-a"><Icon name="back" size={15} />{canChat ? '回到对话' : '回到资料夹'}</NavLink>
-            )}
-            <span className="adm-top-me"><span className="side-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</span>{profile.displayName}</span>
-          </span>
-        </header>
-      )}
-      <aside className={'side' + (min ? ' min' : '') + (inAdmin ? ' admin' : '')} aria-label="侧栏">
-        <div className="side-top">
-          {min ? <LogoMark size={24} /> : <BrandLockup size={24} />}
-          <button className="side-icon side-collapse" aria-label={min ? '展开侧栏' : '收起侧栏'} title={(min ? '展开侧栏' : '收起侧栏') + (isMac ? ' ⌘B' : ' Ctrl+B')}
-            onClick={() => setMin((v) => !v)}>
-            <Icon name="panel" size={18} />
-          </button>
-        </div>
-
-        {canChat && !inAdmin && !min && (
-          <div className="side-head">对话{chatCount ? <span>{chatCount}</span> : null}</div>
-        )}
-        {canChat && (
-          <button className="side-new" title="新建对话"
-            onClick={() => nav('/chat', { state: { fresh: Date.now() } })}>
-            <Icon name="edit" size={16} />
-            {!min && <span className="side-label">新建对话</span>}
-            {!min && <kbd className="side-kbd">{isMac ? '⌘' : 'Ctrl'} K</kbd>}
-          </button>
-        )}
-
-        {inAdmin && (
-          <nav className="side-nav" aria-label="后台菜单">
-            {adminNav.map((g) => (
-              <Fragment key={g.label || 'home'}>
-                {!min && g.label && <div className="side-grp side-label">{g.label}</div>}
-                {g.items.map((it) => (
-                  <NavLink key={it.to} to={it.to} end={it.end} title={it.name}
-                    className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
-                    <Icon name={it.icon} />
-                    {!min && <span className="side-label">{it.name}</span>}
-                  </NavLink>
-                ))}
-              </Fragment>
-            ))}
-          </nav>
-        )}
-
-        <div className="side-slot" ref={setSlot} />
-
-        {!inAdmin && tools.length > 0 && (
-          <nav className="side-nav side-foot" aria-label="功能">
-            {tools.map((i) => (
-              <NavLink key={i.to} to={i.to} title={i.label}
-                className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
-                <Icon name={i.icon} size={16} />
-                {!min && <span className="side-label">{i.label}</span>}
-                {!min && !!i.badge && <span className="side-badge">{i.badge}</span>}
+      {/* 顶栏（和设计稿一样）：左边标志，中间各功能入口（选中的图标变成靛蓝实心圆、字加粗），右边管理后台和自己 */}
+      <header className="app-top">
+        <NavLink to={inAdmin ? '/admin' : (topNav[0]?.to ?? '/chat')} end className="app-brand" aria-label={inAdmin ? '后台首页' : '首页'}>
+          <BrandLockup size={22} sub={inAdmin ? '管理后台' : undefined} />
+        </NavLink>
+        {!inAdmin && (
+          <nav className="app-nav" aria-label="功能">
+            {topNav.map((i) => (
+              <NavLink key={i.to} to={i.to} title={i.label} className={({ isActive }) => 'app-nv' + (isActive ? ' on' : '')}>
+                <span className="app-nv-i"><Icon name={i.icon} size={14} /></span>
+                <span className="app-nv-t">{i.label}</span>
+                {!!i.badge && <em className="app-nv-b">{i.badge}</em>}
               </NavLink>
             ))}
           </nav>
         )}
-
-        <div className="side-me">
-          <button className="side-me-btn" aria-haspopup="menu" aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}>
-            <div className="side-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</div>
-            <div className="side-me-txt" style={{ minWidth: 0 }}>
-              <div className="side-me-n">{profile.displayName}</div>
-              <div className="side-me-r">{profile.roleName}{profile.companyName ? ` · ${profile.companyName}` : ''}</div>
-            </div>
-          </button>
-          {menuOpen && (
-            <div className="side-menu" role="menu" onMouseLeave={() => setMenuOpen(false)}>
-              <div className="side-cls">
-                可访问密级 {profile.classifications.map((c) => <ClsBadge key={c} cls={c} />)}
+        <span className="app-top-r">
+          {inAdmin
+            ? (canChat || profile.driveOnly) && (
+              <NavLink to={canChat ? '/chat' : '/drive'} className="app-top-a"><Icon name="back" size={15} /><span>{canChat ? '回到对话' : '回到资料夹'}</span></NavLink>
+            )
+            : canAdmin && <NavLink to="/admin" className="app-top-a"><Icon name="settings" size={15} /><span>管理后台</span></NavLink>}
+          <span className="app-me">
+            <button type="button" className="app-me-btn" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+              <span className="side-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</span>
+              <span className="app-me-t"><b>{profile.displayName}</b><small>{profile.roleName}{profile.companyName ? ` · ${profile.companyName}` : ''}</small></span>
+            </button>
+            {menuOpen && (
+              <div className="side-menu app-menu" role="menu" onMouseLeave={() => setMenuOpen(false)}>
+                <div className="side-cls">
+                  可访问密级 {profile.classifications.map((c) => <ClsBadge key={c} cls={c} />)}
+                </div>
+                <button className="item" role="menuitem"
+                  onClick={() => { setMenuOpen(false); nav('/profile'); }}>个人中心</button>
+                <button className="item" role="menuitem"
+                  onClick={() => { void logout().then(() => nav('/login')); }}>退出登录</button>
               </div>
-              <button className="item" role="menuitem"
-                onClick={() => { setMenuOpen(false); nav('/profile'); }}>个人中心</button>
-              <button className="item" role="menuitem"
-                onClick={() => { void logout().then(() => nav('/login')); }}>退出登录</button>
-            </div>
+            )}
+          </span>
+        </span>
+      </header>
+
+      {hasSide && (
+        <aside className={'side' + (min ? ' min' : '') + (inAdmin ? ' admin' : '')} aria-label={inAdmin ? '后台菜单' : '对话'}>
+          <div className="side-top">
+            {!inAdmin && (
+              <button className="side-new" title={'新建对话 ' + (isMac ? '⌘K' : 'Ctrl+K')}
+                onClick={() => nav('/chat', { state: { fresh: Date.now() } })}>
+                <Icon name="edit" size={16} />
+                {!min && <span className="side-label">新建对话</span>}
+                {!min && <kbd className="side-kbd">{isMac ? '⌘' : 'Ctrl'} K</kbd>}
+              </button>
+            )}
+            <button className="side-icon side-collapse" aria-label={min ? '展开左栏' : '收起左栏'} title={(min ? '展开左栏' : '收起左栏') + (isMac ? ' ⌘B' : ' Ctrl+B')}
+              onClick={() => setMin((v) => !v)}>
+              <Icon name="panel" size={18} />
+            </button>
+          </div>
+
+          {inAdmin && (
+            <nav className="side-nav" aria-label="后台菜单">
+              {adminNav.map((g) => (
+                <Fragment key={g.label || 'home'}>
+                  {!min && g.label && <div className="side-grp side-label">{g.label}</div>}
+                  {g.items.map((it) => (
+                    <NavLink key={it.to} to={it.to} end={it.end} title={it.name}
+                      className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
+                      <Icon name={it.icon} />
+                      {!min && <span className="side-label">{it.name}</span>}
+                    </NavLink>
+                  ))}
+                </Fragment>
+              ))}
+            </nav>
           )}
-        </div>
-      </aside>
+
+          {/* 对话页把「找对话、技能、项目、最近的对话」放进来（经 portal） */}
+          <div className="side-slot" ref={setSlot} />
+        </aside>
+      )}
 
       <main className="shell-main">
         <SideSlotCtx.Provider value={slot}>
@@ -203,3 +199,11 @@ export default function Shell() {
     </div>
   );
 }
+
+/** 顶栏上的短名字。 */
+const TOP_LABEL: Record<string, string> = {
+  '/chat': '对话', '/files': '资料夹', '/projects': '项目', '/cases': '案例', '/prices': '价格',
+  '/generate': '文档', '/tickets': '工单', '/approvals': '审批', '/review': '审核台',
+};
+const TOP_ORDER = ['/review', '/chat', '/files', '/projects', '/cases', '/prices', '/generate', '/tickets', '/approvals'];
+const order = (to: string) => { const i = TOP_ORDER.indexOf(to); return i < 0 ? 99 : i; };
