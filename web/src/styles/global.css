@@ -2270,3 +2270,61 @@ a:hover { color: var(--accent); }
 @media (max-width: 1180px) { .app-me-t { display: none; } .app-top-a span { display: none; } }
 @media (max-width: 960px) { .app-nv-t { display: none; } .app-nv { padding: 0 4px; } }
 .side-ava { background: var(--accent); }
+
+/* 资料管理 · 文档列表（pages/admin/CorpusPage.tsx，设计稿 AdminCorpus2）：上面一排状态带条数，勾几份一起操作；点一份右边写现在怎样、为什么没成功 */
+.cp { flex: 1; min-height: 0; display: flex; background: var(--panel); }
+.cp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cp-bar { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 12px 18px 8px 40px; flex-wrap: wrap; }
+.cp-search { width: 240px; margin: 0; }
+.cp-sel { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); font: inherit; font-size: 12.5px; color: var(--ink-2); }
+.cp-b { height: 32px; gap: 6px; }
+.cp-del { color: var(--brand-fg); }
+.cp-chips { flex-shrink: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 18px 12px 40px; border-bottom: 1px solid var(--line); }
+.cp-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); font: inherit; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+.cp-chip b { font-weight: 600; font-size: 11.5px; color: var(--ink-3); }
+.cp-chip:hover { border-color: var(--accent-line); }
+.cp-chip.on { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); font-weight: 600; }
+.cp-chip.on b { color: var(--accent); }
+.cp-chip.bad b { color: var(--brand-fg); }
+.cp-pick { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-3); }
+.cp-pick > b { color: var(--ink); }
+.cp-list { flex: 1; min-height: 0; overflow: auto; }
+.cp-table th:first-child, .cp-table td:first-child { padding-left: 40px; }
+.cp-table tbody tr.on td { background: var(--accent-bg); }
+.cp-table tbody tr.picked td { background: var(--bg-soft); }
+.cp-table tbody tr.on.picked td { background: var(--accent-bg); }
+.cp-file { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 0; }
+.cp-file-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-file-t b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+.cp-file-t small { font-size: 11px; color: var(--ink-3); }
+.cp-state { white-space: normal !important; }
+.cp-state small { display: block; max-width: 240px; margin-top: 2px; font-size: 11px; color: var(--brand-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-side { width: 320px; flex-shrink: 0; overflow-y: auto; padding: 14px 18px 20px; border-left: 1px solid var(--line); box-sizing: border-box; font-size: 13px; }
+.cp-side-name { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.cp-side-name b { font-size: 14px; font-weight: 600; line-height: 1.5; word-break: break-all; }
+.cp-why { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--brand-bg); color: var(--brand-fg); font-size: 12.5px; line-height: 1.65; }
+.cp-tip { margin: 12px 0 0; font-size: 12px; line-height: 1.7; color: var(--ink-3); }
+.cp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+@media (max-width: 1100px) { .cp-side { width: 280px; } }
+/* 后台菜单后面的待办数、顶栏的模型状态 */
+.side-n { margin-left: auto; font-style: normal; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--line-soft); color: var(--ink-2); font-size: 11px; line-height: 18px; text-align: center; box-sizing: border-box; }
+.side-link.on .side-n { background: var(--panel); color: var(--accent); }
+.app-status { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border: 1px solid var(--line); border-radius: 14px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.app-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(8, 122, 69, .12); }
+.app-status.bad { color: var(--brand-fg); border-color: #F5C9CB; }
+.app-status.bad i { background: var(--brand); box-shadow: 0 0 0 3px var(--brand-bg); }
+@media (max-width: 1180px) { .app-status { display: none; } }
+
+/* 系统设置（pages/admin/SettingsPage.tsx，设计稿 AdminSettings2）：左边分区目录，右边内容 */
+.st { flex: 1; min-height: 0; display: flex; }
+.st-nav { width: 200px; flex-shrink: 0; padding: 14px 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; overflow-y: auto; box-sizing: border-box; }
+.st-nv { display: block; width: 100%; height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; text-align: left; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.st-nv:hover { background: var(--bg-soft); color: var(--ink); }
+.st-nv.on { background: var(--accent-bg); color: var(--accent-ink); font-weight: 600; }
+.st-nav p { margin: 14px 12px 0; font-size: 11.5px; line-height: 1.7; color: var(--ink-3); }
+.st-body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.st-sec { scroll-margin-top: 16px; }
+.st-sec > h2 { margin: 8px 0 10px; font-size: 14px; font-weight: 600; }
+section.st-sec { margin-bottom: 22px; }
+.st-sec .os { padding: 0; }
+@media (max-width: 860px) { .st { flex-direction: column; } .st-nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); } .st-nav p { display: none; } .st-nv { width: auto; } }

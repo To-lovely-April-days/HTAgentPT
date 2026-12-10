@@ -178,3 +178,17 @@
 
 .ev-level { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
 .ev-level select { height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; font-size: 12.5px; background: var(--panel); }
+
+/* ── 新风格（设计稿 AdminQuality2 / AdminSkills2）：页名已在后台页头里，这里不再写；选中淡紫底、不加色条；概况不做数字方块 ── */
+.qy-tabs b { display: none; }
+.qy-tabs { padding-left: 40px; }
+.qy-tabs button.on { color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
+.qy-kpis { gap: 0; padding: 10px 40px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.qy-kpi { flex: 0 1 auto; flex-direction: row; align-items: baseline; gap: 8px; padding: 2px 18px; border: 0; border-left: 1px solid var(--line-soft); border-radius: 0; background: none; }
+.qy-kpi:first-child { padding-left: 0; border-left: 0; }
+.qy-kpi b { font-family: var(--mono); font-size: 16px; letter-spacing: 0; }
+.qy-kpi b.bad { color: var(--brand-fg); }
+.qy-kpi span { color: var(--ink-3); }
+.qy-split { border-top: 0; }
+.qy-row.sel, .sk-row.sel { background: var(--accent-bg); box-shadow: none; }
+.q-chip.on { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); font-weight: 600; }

@@ -11,6 +11,7 @@ import { ErrorBox, Spinner } from '../../components/Common';
 import UploadModal from './UploadModal';
 import CorpusReviewTab from './CorpusReviewTab';
 import { Icon } from '../../components/Icons';
+import { FileTile } from '../../components/FileTypeIcon';
 
 const STATUS_PILL: Record<ParseStatus, React.CSSProperties> = {
   Parsed: { background: '#e6f2ec', color: '#1c6b45', border: '1px solid #c2ded1' },
@@ -29,10 +30,28 @@ const JOB_PILL: Record<string, React.CSSProperties> = {
   Waiting: { background: 'var(--cls-int-bg)', color: 'var(--cls-int-fg)', border: '1px solid var(--cls-int-line)' },
   Succeeded: STATUS_PILL.Parsed, Failed: STATUS_PILL.Failed, Cancelled: STATUS_PILL.Queued,
 };
-const REVIEW_PILL = {
-  Pending: { background: '#fbf0d9', color: '#8a5a00', border: '1px solid #f0dcae' },
-  Rejected: { background: 'var(--cls-conf-bg)', color: 'var(--cls-conf-fg)', border: '1px solid var(--cls-conf-line)' },
-} satisfies Record<string, React.CSSProperties>;
+
+/** 文档列表上面那排状态：按「人要不要管」分，不按引擎内部状态分。 */
+type Chip = 'all' | 'parsing' | 'failed' | 'review' | 'todo' | 'done';
+const CHIPS: [Chip, string][] = [['all', '全部'], ['parsing', '解析中'], ['failed', '没成功'], ['review', '等审核'], ['todo', '还没解析'], ['done', '已入库']];
+function chipOf(r: DocRow): Chip {
+  if (r.review === 'Pending') return 'review';
+  if (r.review === 'Rejected') return 'all';
+  if (r.parseStatus === 'Failed') return 'failed';
+  if (['Queued', 'Parsing', 'Reparsing', 'Waiting'].includes(r.parseStatus)) return 'parsing';
+  if (r.parseStatus === 'NotParsed') return 'todo';
+  return 'done';
+}
+/** 每份文档一句话的状态和颜色点。 */
+function stateOf(r: DocRow): [string, string] {
+  if (r.review === 'Pending') return ['等审核', 'var(--cls-int)'];
+  if (r.review === 'Rejected') return ['已驳回', 'var(--brand)'];
+  if (r.parseStatus === 'Failed') return ['解析没成功', 'var(--brand)'];
+  if (r.parseStatus === 'Waiting') return ['等解析服务', 'var(--cls-int)'];
+  if (r.parseStatus === 'Parsed') return ['已入库', 'var(--ok)'];
+  if (r.parseStatus === 'NotParsed') return ['还没解析', 'var(--ink-4)'];
+  return [PARSE_LABEL[r.parseStatus], 'var(--accent)'];
+}
 const KIND_LABEL: Record<string, string> = { Parse: '解析', Reparse: '重新解析', EmbedOnly: '重算向量', EmbedDoc: '整篇重算向量' };
 
 export default function CorpusPage() {
@@ -43,7 +62,8 @@ export default function CorpusPage() {
   const setTab = (t: 'docs' | 'queue' | 'review') => setParams(t === 'docs' ? {} : { tab: t }, { replace: true });
   const reviewCount = useQuery({ queryKey: ['docs-review-count'], queryFn: () => get<{ pending: number }>('/api/documents/review/count'), refetchInterval: 30_000 });
   const [kbId, setKbId] = useState('');
-  const [status, setStatus] = useState('');
+  const [chip, setChip] = useState<Chip>('all');
+  const [sel, setSel] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [uploading, setUploading] = useState(false);
@@ -51,12 +71,10 @@ export default function CorpusPage() {
 
   const kbs = useQuery({ queryKey: ['kbs'], queryFn: () => get<KbRow[]>('/api/kbs'), staleTime: 60_000 });
   const docs = useQuery({
-    queryKey: ['docs', kbId, status, search],
+    queryKey: ['docs', kbId],
     queryFn: () => {
       const p = new URLSearchParams();
       if (kbId) p.set('kbId', kbId);
-      if (status) p.set('status', status);
-      if (search.trim()) p.set('search', search.trim());
       return get<DocRow[]>(`/api/documents${p.size ? `?${p}` : ''}`);
     },
   });
@@ -66,13 +84,17 @@ export default function CorpusPage() {
     refetchInterval: tab === 'queue' ? 4000 : false,
   });
 
-  const rows = docs.data ?? [];
-  const stats = useMemo(() => ({
-    total: rows.length,
-    parsed: rows.filter((r) => r.parseStatus === 'Parsed').length,
-    waiting: rows.filter((r) => r.parseStatus === 'NotParsed' && r.review === 'Approved').length,
-    failed: rows.filter((r) => r.parseStatus === 'Failed').length,
-  }), [rows]);
+  // 按文件名、上传人找（本页上筛）；上面那排状态的条数按找出来的算
+  const found = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const all = docs.data ?? [];
+    return q ? all.filter((r) => [r.title, r.fileName, r.uploaderName ?? ''].some((v) => v.toLowerCase().includes(q))) : all;
+  }, [docs.data, search]);
+  const chipCount = (c: Chip) => (c === 'all' ? found.length : found.filter((r) => chipOf(r) === c).length);
+  const rows = chip === 'all' ? found : found.filter((r) => chipOf(r) === chip);
+  const cur = sel ? (docs.data ?? []).find((r) => r.id === sel) ?? null : null;
+  // 这份文档最近的解析任务（试过几次、最后一次什么时候、为什么没成功）
+  const curJobs = cur ? (queue.data ?? []).filter((j) => j.docId === cur.id).sort((a, b) => b.queuedAt.localeCompare(a.queuedAt)) : [];
   const activeJobs = (queue.data ?? []).filter((j) => j.status === 'Queued' || j.status === 'Running' || j.status === 'Waiting').length;
 
   const refresh = () => {
@@ -135,7 +157,6 @@ export default function CorpusPage() {
   };
 
   const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-  const fi: React.CSSProperties = { height: 28, padding: '0 9px', background: 'var(--panel)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 12.5, fontFamily: 'var(--font)' };
   const tabStyle = (on: boolean): React.CSSProperties => ({
     height: 40, padding: '0 13px', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, cursor: 'pointer',
     borderBottom: on ? '2px solid var(--accent)' : '2px solid transparent',
@@ -155,123 +176,138 @@ export default function CorpusPage() {
       </div>
 
       {tab === 'docs' && (
-        <>
-          <div style={{ height: 48, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '0 40px', background: 'var(--panel)', borderBottom: '1px solid var(--line)' }}>
-            <select style={fi} value={kbId} onChange={(e) => { setKbId(e.target.value); setSelected(new Set()); }}>
-              <option value="">知识库：全部</option>
-              {(kbs.data ?? []).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-            </select>
-            <select style={fi} value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">状态：全部</option>
-              {Object.entries(PARSE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-            <input style={{ ...fi, width: 200 }} placeholder="搜索文档名" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <div style={{ flexGrow: 1 }} />
-            {selected.size > 0 && <span className="hint">已选 <span className="m" style={{ color: 'var(--ink)', fontWeight: 500 }}>{selected.size}</span> 份</span>}
-            <button className="gbtn" disabled={selected.size === 0} onClick={() => void submitParse([...selected])}>提交解析</button>
-            <button className="gbtn" style={{ color: 'var(--cls-conf-fg)', borderColor: 'var(--cls-conf-line)' }} disabled={selected.size === 0}
-              onClick={() => {
-                const sel = rows.filter((r) => selected.has(r.id));
-                void removeDocs([...selected], sel.slice(0, 3).map((r) => r.title).join('、') + (sel.length > 3 ? ' 等' : ''));
-              }}>删除</button>
-            <button className="gbtn" style={{ height: 28, padding: '0 12px' }} onClick={() => void reparseAll()}>全部重新解析</button>
-            <button className="pbtn" style={{ height: 28, padding: '0 13px' }} onClick={() => setUploading(true)}>上传文档</button>
+        <div className="cp">
+          <div className="cp-main">
+            <div className="cp-bar">
+              <label className="pj-search cp-search">
+                <Icon name="search" size={14} />
+                <input placeholder="按文件名、上传人找" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </label>
+              <select className="cp-sel" value={kbId} onChange={(e) => { setKbId(e.target.value); setSelected(new Set()); }}>
+                <option value="">知识库：全部</option>
+                {(kbs.data ?? []).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+              </select>
+              <div style={{ flexGrow: 1 }} />
+              <button className="gbtn cp-b" onClick={() => void reparseAll()} title="切片规则升级后做一次；文档多时要跑一段时间">全部重新解析</button>
+              <button className="pbtn cp-b" onClick={() => setUploading(true)}><Icon name="upload" size={14} />批量上传</button>
+            </div>
+            <div className="cp-chips" role="tablist" aria-label="按状态看">
+              {CHIPS.map(([k, label]) => {
+                const n = chipCount(k);
+                if (k !== 'all' && n === 0 && chip !== k) return null;
+                return (
+                  <button key={k} type="button" role="tab" aria-selected={chip === k} className={'cp-chip' + (chip === k ? ' on' : '') + (k === 'failed' && n > 0 ? ' bad' : '')}
+                    onClick={() => { setChip(k); setSelected(new Set()); }}>
+                    {label}{k !== 'all' && <b className="m">{n}</b>}
+                  </button>
+                );
+              })}
+              {selected.size > 0 && (
+                <span className="cp-pick">
+                  选了 <b className="m">{selected.size}</b> 份
+                  <button className="gbtn cp-b" onClick={() => void submitParse([...selected])}>解析 / 重新解析</button>
+                  <button className="gbtn cp-b cp-del" onClick={() => {
+                    const picked = rows.filter((r) => selected.has(r.id));
+                    void removeDocs([...selected], picked.slice(0, 3).map((r) => r.title).join('、') + (picked.length > 3 ? ' 等' : ''));
+                  }}>删除</button>
+                  <button className="dv-link" onClick={() => setSelected(new Set())}>不选了</button>
+                </span>
+              )}
+            </div>
+
+            {actError && <div style={{ padding: '10px 18px' }}><ErrorBox message={actError} /></div>}
+
+            <div className="cp-list sc">
+              {docs.isLoading && <div style={{ padding: 30 }}><Spinner text="正在载入…" /></div>}
+              {!docs.isLoading && (
+                <table className="pj-table cp-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 36 }}>
+                        <input type="checkbox" aria-label="全选" checked={rows.length > 0 && rows.every((r) => selected.has(r.id))}
+                          onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} />
+                      </th>
+                      <th>文件</th><th>谁传的</th><th>类别</th><th>密级</th><th>状态</th><th className="r">大小</th><th className="r">时间</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => {
+                      const [label, dot] = stateOf(r);
+                      const why = r.review === 'Rejected' ? r.reviewNote : (r.parseStatus === 'Failed' || r.parseStatus === 'Waiting') ? r.parseError : null;
+                      return (
+                        <tr key={r.id} className={(sel === r.id ? 'on' : '') + (selected.has(r.id) ? ' picked' : '')} onClick={() => setSel(sel === r.id ? null : r.id)}>
+                          <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} /></td>
+                          <td>
+                            <div className="cp-file">
+                              <FileTile name={r.fileName} size={24} />
+                              <span className="cp-file-t">
+                                <b title={r.title}>{r.title}</b>
+                                <small>{(r.kbNames?.length ? r.kbNames : [r.kbName]).join('、')}{r.customerName ? ` · ${r.customerName}` : ''}{r.projectNo ? ` · ${r.projectNo}` : ''}</small>
+                              </span>
+                            </div>
+                          </td>
+                          <td>{r.uploaderName ?? '—'}</td>
+                          <td className="pj-mute">{r.docCategory ?? '—'}</td>
+                          <td><span className={CLS_PILL[r.classification]}>{CLS_LABEL[r.classification]}</span></td>
+                          <td className="cp-state">
+                            <span className="pj-st"><i style={{ background: dot }} />{label}</span>
+                            {why && <small title={why}>{why}</small>}
+                          </td>
+                          <td className="m r pj-mute">{fmtSize(r.fileSize)}</td>
+                          <td className="m r pj-mute">{r.uploadedAt.slice(5, 16).replace('T', ' ').replace('-', '/')}</td>
+                        </tr>
+                      );
+                    })}
+                    {rows.length === 0 && (
+                      <tr><td colSpan={8} className="pj-mute" style={{ height: 64 }}>{chip === 'all' ? '没有匹配的文档。' : '这一类现在没有文档。'}</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
 
-          <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 40px', background: 'var(--bg-soft)', borderBottom: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--ink-2)', lineHeight: 1.6 }}>
-              上传后不会自动解析。挑好要解析的文档再提交——解析占算力，与在线问答共用同一批资源。
-            </span>
-          </div>
-
-          {actError && <div style={{ padding: '10px 40px' }}><ErrorBox message={actError} /></div>}
-
-          <div className="sc" style={{ flexGrow: 1, minHeight: 0, background: 'var(--panel)' }}>
-            {docs.isLoading && <div style={{ padding: 30 }}><Spinner text="正在载入…" /></div>}
-            {!docs.isLoading && (
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr>
-                    {['', '文档', '上传人', '类别', '密级', '大小', '上传', '解析状态', '操作'].map((h, i) => (
-                      <th key={i} style={{ ...th, width: [42, undefined, 110, 100, 84, 90, 110, 230, 130][i] }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => {
-                    // 勾选用于批量操作（提交解析/删除），任何状态都可选
-                    const selectable = true;
-                    const on = selected.has(r.id);
-                    return (
-                      <tr key={r.id} style={{ background: on ? 'var(--accent-bg)' : undefined }}>
-                        <td style={td}>
-                          <input type="checkbox" checked={on} disabled={!selectable} onChange={() => toggle(r.id)} />
-                        </td>
-                        <td style={td}>
-                          <div style={{ fontSize: 12.5, fontWeight: 500, lineHeight: 1.45, whiteSpace: 'normal' }}>{r.title}</div>
-                          <div style={{ fontSize: 10.5, color: 'var(--ink-3)', marginTop: 2 }}>
-                            {(r.kbNames?.length ? r.kbNames : [r.kbName]).join('、')}{r.customerName ? ` · ${r.customerName}` : ''}{r.projectNo ? ` · ${r.projectNo}` : ''}
-                          </div>
-                        </td>
-                        <td style={{ ...td, color: 'var(--ink-2)' }}>
-                          <div>{r.uploaderName ?? '—'}</div>
-                          {r.uploaderRole && <div style={{ fontSize: 10.5, color: 'var(--ink-3)', marginTop: 2 }}>{r.uploaderRole}</div>}
-                        </td>
-                        <td style={{ ...td, color: 'var(--ink-2)' }}>{r.docCategory ?? '—'}</td>
-                        <td style={td}><span className={CLS_PILL[r.classification]}>{CLS_LABEL[r.classification]}</span></td>
-                        <td className="m" style={{ ...td, color: 'var(--ink-3)', fontSize: 11.5 }}>{fmtSize(r.fileSize)}</td>
-                        <td className="m" style={{ ...td, color: 'var(--ink-3)', fontSize: 11.5 }}>{r.uploadedAt.slice(5, 16).replace('T', ' ')}</td>
-                        <td style={td}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'normal' }}>
-                            {r.review === 'Approved'
-                              ? <span className="pill" style={STATUS_PILL[r.parseStatus]}>{PARSE_LABEL[r.parseStatus]}</span>
-                              : <span className="pill" style={r.review === 'Pending' ? REVIEW_PILL.Pending : REVIEW_PILL.Rejected}>{r.review === 'Pending' ? '待审核' : '已驳回'}</span>}
-                            {r.review === 'Rejected' && r.reviewNote && (
-                              <span style={{ fontSize: 11, lineHeight: 1.5, color: 'var(--ink-3)' }}>{r.reviewNote}</span>
-                            )}
-                            {(r.parseStatus === 'Failed' || r.parseStatus === 'Waiting') && r.parseError && (
-                              <span style={{ fontSize: 11, lineHeight: 1.5, color: 'var(--cls-conf-fg)' }}>{r.parseError}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td style={td}>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            {r.review === 'Pending' && (
-                              <button className="gbtn" style={{ height: 24, fontSize: 11.5 }} onClick={() => setTab('review')}>去审核</button>
-                            )}
-                            {r.review === 'Approved' && (r.parseStatus === 'NotParsed' || r.parseStatus === 'Failed') && (
-                              <button className="gbtn" style={{ height: 24, fontSize: 11.5 }} onClick={() => void submitParse([r.id])}>提交解析</button>
-                            )}
-                            {r.parseStatus === 'Parsed' && (
-                              <>
-                                <button className="gbtn" style={{ height: 24, fontSize: 11.5 }}
-                                  onClick={() => nav(`/admin/corpus/${r.id}/preview`, { state: { title: r.title } })}>对照预览</button>
-                                <button className="gbtn" style={{ height: 24, fontSize: 11.5 }} onClick={() => void reparse(r.id)}>重新解析</button>
-                              </>
-                            )}
-                            <button className="gbtn" style={{ height: 24, fontSize: 11.5, color: 'var(--cls-conf-fg)', borderColor: 'var(--cls-conf-line)' }}
-                              onClick={() => void removeDocs([r.id], r.title)}>删除</button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {rows.length === 0 && (
-                    <tr><td colSpan={9} style={{ ...td, color: 'var(--ink-3)', padding: '20px 12px' }}>没有匹配的文档。</td></tr>
-                  )}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          <div style={{ height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '0 40px', background: 'var(--panel)', borderTop: '1px solid var(--line)' }}>
-            <span className="hint">
-              共 <span className="m">{stats.total}</span> 份　·　已解析 <span className="m">{stats.parsed}</span>
-              　·　待解析 <span className="m">{stats.waiting}</span>
-              　·　失败 <span className="m" style={{ color: stats.failed > 0 ? 'var(--cls-conf-fg)' : undefined }}>{stats.failed}</span>
-            </span>
-          </div>
-        </>
+          {/* 右：选中的文档现在怎样、为什么没成功、能怎么办 */}
+          {cur && (
+            <aside className="cp-side sc" aria-label="文档详情">
+              <div className="cs-side-h"><span>文档详情</span><button type="button" className="dv-x" aria-label="关掉" onClick={() => setSel(null)}><Icon name="x" size={14} /></button></div>
+              <div className="cp-side-name"><FileTile name={cur.fileName} size={30} /><b>{cur.title}</b></div>
+              <div className="cs-kv"><span>状态</span><b><span className="pj-st"><i style={{ background: stateOf(cur)[1] }} />{stateOf(cur)[0]}</span></b></div>
+              {(cur.parseStatus === 'Failed' || cur.parseStatus === 'Waiting') && (
+                <>
+                  <div className="cs-sec">{cur.parseStatus === 'Failed' ? '为什么没成功' : '为什么在等'}</div>
+                  <p className="cp-why">{cur.parseError || (curJobs[0]?.lastError ?? '没记下具体原因')}</p>
+                  {cur.parseStatus === 'Waiting' && <p className="cp-tip">解析服务暂时不可用，进度保留着，服务恢复后自动接着做，不用管。</p>}
+                </>
+              )}
+              {cur.review === 'Rejected' && cur.reviewNote && (<><div className="cs-sec">驳回原因</div><p className="cp-why">{cur.reviewNote}</p></>)}
+              {curJobs.length > 0 && (
+                <>
+                  <div className="cs-kv"><span>试过</span><b className="m">{Math.max(...curJobs.map((j) => j.attempts))} 次</b></div>
+                  <div className="cs-kv"><span>最后一次</span><b className="m">{(curJobs[0].finishedAt ?? curJobs[0].startedAt ?? curJobs[0].queuedAt).slice(5, 16).replace('T', ' ').replace('-', '/')}</b></div>
+                </>
+              )}
+              <div className="cs-kv"><span>知识库</span><b>{(cur.kbNames?.length ? cur.kbNames : [cur.kbName]).join('、')}</b></div>
+              <div className="cs-kv"><span>类别</span><b>{cur.docCategory ?? '—'}</b></div>
+              <div className="cs-kv"><span>谁传的</span><b>{cur.uploaderName ?? '—'}{cur.uploaderRole ? ` · ${cur.uploaderRole}` : ''}</b></div>
+              <div className="cs-kv"><span>大小</span><b className="m">{fmtSize(cur.fileSize)}</b></div>
+              <div className="cp-acts">
+                {cur.review === 'Pending' && <button className="pbtn cp-b" onClick={() => setTab('review')}>去审核</button>}
+                {cur.review === 'Approved' && (cur.parseStatus === 'NotParsed' || cur.parseStatus === 'Failed') && (
+                  <button className="pbtn cp-b" onClick={() => void submitParse([cur.id])}>{cur.parseStatus === 'Failed' ? '重新解析' : '提交解析'}</button>
+                )}
+                {cur.parseStatus === 'Parsed' && (
+                  <>
+                    <button className="gbtn cp-b" onClick={() => nav(`/admin/corpus/${cur.id}/preview`, { state: { title: cur.title } })}>对照预览</button>
+                    <button className="gbtn cp-b" onClick={() => void reparse(cur.id)}>重新解析</button>
+                  </>
+                )}
+                <button className="gbtn cp-b cp-del" onClick={() => void removeDocs([cur.id], cur.title)}>删除</button>
+              </div>
+              <p className="cp-tip">上传后不会自动解析：解析占算力，和在线问答共用一批资源，挑好再提交。</p>
+            </aside>
+          )}
+        </div>
       )}
 
       {tab === 'review' && <CorpusReviewTab onChanged={refresh}

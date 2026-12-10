@@ -70,22 +70,34 @@ const GROUPS: { title: string; keys: [string, string][] }[] = [
   },
 ];
 
+/** 系统设置左边的分区目录（设计稿 AdminSettings2）：前几项在同一页上，点了跳过去；助手工具、备份单独一页。 */
+const SECTIONS: [string, string][] = [
+  ['st-open', '开放给员工'], ['st-model', '模型与思考档位'], ['st-services', '向量、重排与解析'],
+  ['st-检索与问答', '检索与问答'], ['st-切分与解析', '切分与解析'], ['tools', '助手工具'], ['backup', '备份与远程接入'],
+];
+
 export default function SettingsPage() {
   const [tab, setTab] = useState<'params' | 'tools' | 'backup'>('params');
-  const tabStyle = (on: boolean): React.CSSProperties => ({
-    height: 40, padding: '0 13px', display: 'inline-flex', alignItems: 'center', fontSize: 12.5, cursor: 'pointer',
-    borderBottom: on ? '2px solid var(--accent)' : '2px solid transparent',
-    color: on ? 'var(--accent)' : 'var(--ink-2)', fontWeight: on ? 600 : 400,
-  });
+  const [cur, setCur] = useState('st-open');
+  const go = (id: string) => {
+    setCur(id);
+    if (id === 'tools' || id === 'backup') { setTab(id); return; }
+    setTab('params');
+    // 切回参数页后等它画出来再跳
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
   return (
-    <>
-      <div style={{ flexShrink: 0, display: 'flex', gap: 2, padding: '0 40px', background: 'var(--panel)', borderBottom: '1px solid var(--line)' }}>
-        <span style={tabStyle(tab === 'params')} onClick={() => setTab('params')}>模型与运行参数</span>
-        <span style={tabStyle(tab === 'tools')} onClick={() => setTab('tools')}>助手工具</span>
-        <span style={tabStyle(tab === 'backup')} onClick={() => setTab('backup')}>备份与远程接入</span>
+    <div className="st">
+      <nav className="st-nav" aria-label="设置分区">
+        {SECTIONS.map(([id, label]) => (
+          <button key={id} type="button" className={'st-nv' + (cur === id ? ' on' : '')} onClick={() => go(id)}>{label}</button>
+        ))}
+        <p>改完立刻生效；会影响所有人的，改之前想清楚为什么。</p>
+      </nav>
+      <div className="st-body">
+        {tab === 'params' ? <ParamsTab /> : tab === 'tools' ? <ToolsTab /> : <BackupTab />}
       </div>
-      {tab === 'params' ? <><OpenSwitches /><ParamsTab /></> : tab === 'tools' ? <ToolsTab /> : <BackupTab />}
-    </>
+    </div>
   );
 }
 
@@ -366,11 +378,17 @@ function ParamsTab() {
   return (
     <div className="sc" style={{ flexGrow: 1, minHeight: 0, padding: '24px 40px 40px' }}>
       <div className="admin-wrap">
+        <section id="st-open" className="st-sec"><h2>开放给员工</h2><OpenSwitches /></section>
+
+        <section id="st-model" className="st-sec"><h2>模型与思考档位</h2>
         <ChatModelPicker cfg={cfg.data ?? {}} />
 
         <LevelsCard values={values} onChange={(k, val) => setDraft((d) => ({ ...d, [k]: val }))} />
         <DelegateCard values={values} onChange={(k, val) => setDraft((d) => ({ ...d, [k]: val }))} />
         <ToolLoadingCard values={values} onChange={(k, val) => setDraft((d) => ({ ...d, [k]: val }))} />
+        </section>
+
+        <section id="st-services" className="st-sec"><h2>向量、重排与解析</h2>
 
         <ServicePicker
           title="向量化模型"
@@ -408,9 +426,10 @@ function ParamsTab() {
           keys={{ provider: 'parser.provider', url: 'parser.url', apiKey: 'parser.api_key' }}
           appliedNote="已应用，约 5 秒内对新的解析任务生效。"
         />
+        </section>
 
         {GROUPS.map((g) => (
-          <div key={g.title} className="card" style={{ padding: '14px 16px', marginBottom: 12 }}>
+          <div key={g.title} id={`st-${g.title}`} className="card st-sec" style={{ padding: '14px 16px', marginBottom: 12 }}>
             <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 10 }}>{g.title}</div>
             {g.keys.map(([key, label]) => (
               <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 0', borderBottom: '1px solid var(--line-soft)' }}>

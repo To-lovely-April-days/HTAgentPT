@@ -16,14 +16,14 @@ import type { SignupRow } from '../../lib/types';
 type Tab = 'org' | 'positions' | 'accounts' | 'signups' | 'roles';
 
 export default function UsersPage() {
-  const [tab, setTab] = useState<Tab>('org');
+  const [tab, setTab] = useState<Tab>('accounts');
   const pending = useQuery({ queryKey: ['signups', false], queryFn: () => get<SignupRow[]>('/api/signups'), refetchInterval: 60_000 }).data?.length ?? 0;
   const tabStyle = (on: boolean): React.CSSProperties => ({
     height: 48, display: 'inline-flex', alignItems: 'center', fontSize: 14, cursor: 'pointer', background: 'none', border: 'none',
     fontFamily: 'var(--font)', padding: 0, borderBottom: on ? '2px solid var(--accent)' : '2px solid transparent',
     color: on ? 'var(--accent-ink)' : 'var(--ink-2)', fontWeight: on ? 600 : 400,
   });
-  const tabs: [Tab, string][] = [['org', '组织架构'], ['positions', '职位'], ['accounts', '账号'], ['signups', '待审批注册'], ['roles', '角色与功能权限']];
+  const tabs: [Tab, string][] = [['accounts', '账号'], ['org', '组织架构'], ['positions', '职位'], ['roles', '角色与功能权限'], ['signups', '注册申请']];
   return (
     <>
       <div role="tablist" style={{ flexShrink: 0, display: 'flex', gap: 28, padding: '0 40px', background: 'var(--panel)', borderBottom: '1px solid var(--line)' }}>

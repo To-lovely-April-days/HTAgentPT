@@ -82,8 +82,23 @@ export default function Shell() {
     queryKey: ['approvals-summary'], enabled: isEmployee, refetchInterval: 60_000, retry: false,
     queryFn: () => get<ApprovalSummary>('/api/approvals/summary'),
   });
+  // 后台菜单后面的待办数、顶栏的模型状态（和各页同一个缓存；只在后台里取，按权限取）
+  const inAdminPath = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+  const perm = (p: string) => inAdminPath && !!profile?.permissions.includes(p);
+  const reviewCount = useQuery({ queryKey: ['docs-review-count'], enabled: perm(Perm.CorpusManage), refetchInterval: 60_000, queryFn: () => get<{ pending: number }>('/api/documents/review/count') });
+  const qOpen = useQuery({ queryKey: ['quality-summary', 7], enabled: perm(Perm.CorpusManage), queryFn: () => get<{ open: number }>('/api/quality/summary?days=7') });
+  const signups = useQuery({ queryKey: ['signups', false], enabled: perm(Perm.UserManage), refetchInterval: 60_000, queryFn: () => get<unknown[]>('/api/signups') });
+  const tickets = useQuery({ queryKey: ['tickets'], enabled: perm(Perm.TicketHandle), queryFn: () => get<{ status: string }[]>('/api/tickets') });
+  const model = useQuery({ queryKey: ['ops-model'], enabled: perm(Perm.SystemConfig), refetchInterval: 60_000, queryFn: () => get<{ mode: string; online: boolean; name: string }>('/api/ops/model-status') });
   if (!profile) return null;
   const has = (p: string) => profile.permissions.includes(p);
+  const menuBadge: Record<string, number> = {
+    '/admin/corpus': reviewCount.data?.pending ?? 0,
+    '/admin/quality': qOpen.data?.open ?? 0,
+    '/admin/users': signups.data?.length ?? 0,
+    '/tickets': (tickets.data ?? []).filter((t) => t.status !== 'Resolved' && t.status !== 'Closed').length,
+  };
+  const m = model.data;
   const isHead = !!approvals.data?.isHead;
   const items = navFor(profile.roleCode, has);
   if (canUpload && approvals.data?.isApprover)
@@ -127,6 +142,11 @@ export default function Shell() {
           </nav>
         )}
         <span className="app-top-r">
+          {inAdmin && m && (
+            <span className={'app-status' + (m.online ? '' : ' bad')} title={m.name}>
+              <i />{m.mode === 'stub' ? '演示应答' : m.online ? '对话模型在线' : '对话模型不在线'}
+            </span>
+          )}
           {inAdmin
             ? (canChat || profile.driveOnly) && (
               <NavLink to={canChat ? '/chat' : '/drive'} className="app-top-a"><Icon name="back" size={15} /><span>{canChat ? '回到对话' : '回到资料夹'}</span></NavLink>
@@ -179,6 +199,7 @@ export default function Shell() {
                       className={({ isActive }) => 'side-link' + (isActive ? ' on' : '')}>
                       <Icon name={it.icon} />
                       {!min && <span className="side-label">{it.name}</span>}
+                      {!min && (menuBadge[it.to] ?? 0) > 0 && <em className="side-n m">{menuBadge[it.to]}</em>}
                     </NavLink>
                   ))}
                 </Fragment>
