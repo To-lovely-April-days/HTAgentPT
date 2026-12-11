@@ -267,6 +267,42 @@ public class AssistantLoopTests
         Assert.Equal(3, model.Calls);
     }
 
+    /// <summary>vLLM 的报法：输入长度只给下限（上限 − 这次要的回答长度 + 1）。第一次说放不下，之后正常答。</summary>
+    private sealed class OverflowAtLeast : IToolChatClient
+    {
+        public readonly List<int> Asked = [];
+        public Task<ToolRoundResult> RunRoundAsync(IReadOnlyList<AgentMessage> messages, IReadOnlyList<ToolSpec> tools,
+            ToolRoundOptions options, Func<string, Task>? onText, CancellationToken ct = default)
+        {
+            Asked.Add(options.MaxTokens);
+            if (Asked.Count == 1) throw new ContextOverflowException("超出", 32768, 32768 - options.MaxTokens + 1);
+            return Task.FromResult(new ToolRoundResult("好了", [], "stop"));
+        }
+    }
+
+    [Fact]
+    public async Task 模型服务报的输入长度只是下限_回答长度减半再发()
+    {
+        // 2026-12-11 线上：要了 27137 个 token 的回答，模型服务说输入「至少 5632」——正好是上限减回答长度加一，拿它重估等于没估
+        var model = new OverflowAtLeast();
+        var r = await new AssistantLoop(model, new AssistantLoopOptions(MaxTokens: 32768, ContextTokens: 32768))
+            .RunAsync([new("system", new string('字', 7000)), new("user", "我们公司的入职流程")], Tools,
+                (_, _) => Task.FromResult(new ToolOutcome("x", "x", "搜索资料", "", null)), _ => Task.CompletedTask, CancellationToken.None);
+
+        Assert.Equal("好了", r.Answer);
+        Assert.Equal(2, model.Asked.Count);
+        Assert.Equal(model.Asked[0] / 2, model.Asked[1]);
+    }
+
+    [Fact]
+    public void 回答上限留出余量_粗估差一点也不会刚好顶满上下文()
+    {
+        var msgs = new List<AgentMessage> { new("system", new string('字', 7000)), new("user", "问题") };
+        var o = new AssistantLoopOptions(MaxTokens: 32768, ContextTokens: 32768);
+        var est = AssistantLoop.EstimateTokens(AssistantLoop.PromptChars(msgs, 0));
+        Assert.True(AssistantLoop.RoundMaxTokens(msgs, 0, o) + est <= 32768 - 1024);
+    }
+
     private sealed class AlwaysOverflow : IToolChatClient
     {
         public int Calls;

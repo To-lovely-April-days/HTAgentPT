@@ -159,10 +159,11 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             var roundOptions = widen ? options with { MaxTokens = options.MaxTokens * 2 } : options;
             widen = false;
             ToolRoundResult result;
+            var asked = RoundMaxTokens(messages, allowTools ? toolChars : 0, roundOptions);
             try
             {
                 result = await client.RunRoundAsync(messages, tools,
-                    new ToolRoundOptions(allowTools, think, RoundMaxTokens(messages, allowTools ? toolChars : 0, roundOptions), options.Temperature,
+                    new ToolRoundOptions(allowTools, think, asked, options.Temperature,
                         options.Effort, options.TopP, options.TopK, options.PresencePenalty),
                     async text => { streamed = true; await emit(new QaEvent("delta", new { text })); }, ct);
             }
@@ -172,11 +173,17 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                 // 上限也按它报的；下一轮开头照新的比例把早先的内容压短，再发一次（不算一轮）
                 overflows++;
                 var chars = PromptChars(messages, allowTools ? toolChars : 0);
-                var cpt = ox.PromptTokens > 0 ? chars / (double)ox.PromptTokens : options.CharsPerToken * 0.8;
+                var ctx = ox.ContextTokens > 0 ? ox.ContextTokens : options.ContextTokens;
+                // vLLM 报的「prompt contains at least N」常常只是下限：N = 上限 − 这次要的回答长度 + 1，不是真的输入长度。
+                // 拿它定比例算出来和原来一样，重发还是超（2026-12-11 线上：要了 27137，报 at least 5632，两次重发都被拒）。
+                // 是下限时不信它：比例按粗估再收两成，这一轮要的回答长度减半
+                var known = ox.PromptTokens > 0 && ox.PromptTokens + asked != ctx + 1;
+                var cpt = known ? chars / (double)ox.PromptTokens : options.CharsPerToken * 0.8;
                 options = options with
                 {
                     CharsPerToken = Math.Max(0.5, Math.Min(options.CharsPerToken, cpt) * 0.9),
-                    ContextTokens = ox.ContextTokens > 0 ? ox.ContextTokens : options.ContextTokens,
+                    ContextTokens = ctx,
+                    MaxTokens = known ? options.MaxTokens : Math.Max(Math.Min(256, options.MaxTokens), Math.Min(options.MaxTokens, asked / 2)),
                 };
                 round--;
                 continue;
@@ -348,11 +355,13 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
     public static int PromptChars(IReadOnlyList<AgentMessage> messages, int toolChars)
         => toolChars + messages.Sum(m => (m.Content?.Length ?? 0) + 8 + (m.ToolCalls?.Sum(c => c.Name.Length + c.ArgumentsJson.Length) ?? 0));
 
-    /// <summary>这一轮的回答上限：不超过本档的「回答最长」，也不超过上下文里剩下的。</summary>
+    /// <summary>这一轮的回答上限：不超过本档的「回答最长」，也不超过上下文里剩下的。
+    /// 剩下的要再扣一截余量（上下文的 1/32、粗估输入的 1/8，取大的）：粗估差一个 token 模型服务也会整个拒掉。</summary>
     public static int RoundMaxTokens(IReadOnlyList<AgentMessage> messages, int toolChars, AssistantLoopOptions o)
     {
         if (o.ContextTokens <= 0) return o.MaxTokens;
-        var left = o.ContextTokens - EstimateTokens(PromptChars(messages, toolChars), o.CharsPerToken);
+        var est = EstimateTokens(PromptChars(messages, toolChars), o.CharsPerToken);
+        var left = o.ContextTokens - est - Math.Max(256, Math.Max(o.ContextTokens / 32, est / 8));
         return Math.Clamp(left, Math.Min(256, o.MaxTokens), o.MaxTokens);
     }
 
