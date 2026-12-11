@@ -5,7 +5,7 @@ import { ApiError, download, fetchBlobUrl } from '../../lib/api';
 import type { ToolArtifact } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { exportXlsx } from './blocks/util';
-import { Btn, FootNote, Notice, ResultCard, Seg, Status } from '../../components/Kit';
+import { Btn, FootNote, Notice, ResultCard, Seg, Tag } from '../../components/Kit';
 import { FileGlyph } from '../../components/FileTypeIcon';
 
 type Sim = Extract<ToolArtifact, { kind: 'sim' }>;
@@ -70,11 +70,7 @@ export function SimCard({ a }: { a: Sim }) {
   return (
     <ResultCard className="sim" icon="flow" title={`${a.title} · 流程模拟`}
       sub={<>DWSIM · 物性方法 {a.package} · <span className="m">{a.seconds} s</span></>}
-      right={<>
-        <Status kind="ok">已收敛</Status>
-        <Seg label="看什么" value={tab} onChange={setTab}
-          items={[{ value: 'streams', label: `物流 ${a.streams.length}` }, { value: 'units', label: `设备 ${a.units.length}` }, ...(a.imageUrl ? [{ value: 'dwsim' as const, label: 'DWSIM 原图' }] : [])]} />
-      </>}
+      right={<Tag kind="ok">已收敛</Tag>}
       foot={<>
         <FootNote>{msg ? <span style={{ color: '#C8262B' }}>{msg}</span> : '模拟估算：物性方法和给定条件决定结果，正式设计请工艺工程师核对。DWSIM 文件可用 DWSIM 桌面版打开、接着改。'}</FootNote>
         {a.fileUrl && (
@@ -83,6 +79,8 @@ export function SimCard({ a }: { a: Sim }) {
         <Btn icon={<FileGlyph name="x.xlsx" />} onClick={excel}>导出物流表（Excel）</Btn>
       </>}>
       <div className="sim-body">
+        <Seg label="看什么" value={tab} onChange={setTab}
+          items={[{ value: 'streams', label: `物流 ${a.streams.length}` }, { value: 'units', label: `设备 ${a.units.length}` }, ...(a.imageUrl ? [{ value: 'dwsim' as const, label: 'DWSIM 原图' }] : [])]} />
         {tab === 'streams' && (
           <div className="sim-tw">
             <table className="sim-t">

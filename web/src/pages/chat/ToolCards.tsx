@@ -93,7 +93,7 @@ function CalcGroup({ runs: given }: { runs: CalcRun[] }) {
       {(open || images.length > 0) && <>
         {open && runs.map((r, i) => (
           <div key={i} className="calc-run">
-            {runs.length > 1 && <div className="calc-run-hd">第 {i + 1} 次 · <span className="m">{r.seconds.toFixed(1)} s</span> · {r.error ? '出错' : '跑通'}</div>}
+            {runs.length > 1 && <div className="calc-run-hd">第 {i + 1} 次 · <span className="m">{r.seconds.toFixed(1)} s</span> · <span className={r.error ? 'run-bad' : 'run-ok'}>{r.error ? '出错' : '跑通'}</span></div>}
             <pre className="tool-code">{r.code}</pre>
             {(r.stdout || r.error) && (
               <div className="tool-card-body">
@@ -118,18 +118,18 @@ function ChemCard({ a }: { a: Extract<ToolArtifact, { kind: 'chem' }> }) {
   const props = Object.entries(a.props);
   return (
     <ResultCard icon="flask" title={a.title} sub={a.cas ? <>CAS <span className="m">{a.cas}</span></> : undefined}
-      right={<>
+      foot={<FootNote>来自 PubChem 公开数据库（英文原文），用于选型参考前请核实。</FootNote>}>
+      <div className="rc-tags">
         {a.hazchem === true && <Tag kind="err">列入《危险化学品目录》</Tag>}
         {a.hazchem === false && <Tag>未列入本地危化品目录</Tag>}
         <a className="kb kb-text kb-sm" href={a.url} target="_blank" rel="noopener noreferrer">PubChem<Icon name="external" size={12} /></a>
-      </>}
-      foot={<FootNote>来自 PubChem 公开数据库（英文原文），用于选型参考前请核实。</FootNote>}>
-      <KvList className="kvl-2" items={[
+      </div>
+      <KvList items={[
         ...(a.formula ? [{ name: '分子式', value: <>{a.formula}{a.weight ? ` · ${a.weight}` : ''}</> }] : []),
         ...props.slice(0, 7).map(([k, v]) => ({ name: k, value: <span title={v.join('；')}>{v[0]}</span> })),
       ]} />
       {a.hazards.length > 0 && (
-        <div className="chem-ghs">{a.hazards.map((h) => <Tag key={h} kind="err">{h}</Tag>)}</div>
+        <div className="chem-ghs">{a.hazards.map((h) => <Tag key={h}>{h}</Tag>)}</div>
       )}
     </ResultCard>
   );
@@ -316,8 +316,8 @@ function LitCard({ a }: { a: Extract<ToolArtifact, { kind: 'lit' }> }) {
       <div className="lit-list">
         {a.items.map((it) => (
           <div key={it.n} className="lit-row">
-            <span className="refs-n">{it.n}</span>
-            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span className="lit-n m">{it.n}</span>
+            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span><Tag>{it.kind}</Tag>{' '}
                 <a href={it.url} target="_blank" rel="noopener noreferrer" className="lit-t">{it.title}</a></span>
               <span className="hint">{it.meta}{it.fullText && <> · <a className="lit-ft" href={it.fullText} target="_blank" rel="noopener noreferrer">开放全文<Icon name="external" size={12} className="gi" /></a></>}</span>
@@ -335,11 +335,11 @@ function LitCard({ a }: { a: Extract<ToolArtifact, { kind: 'lit' }> }) {
 // ── 看图 / 识别文字 ──────────────────────────────────
 function ImageCard({ a }: { a: Extract<ToolArtifact, { kind: 'image' }> }) {
   return (
-    <ResultCard icon="image" title={a.file} sub={`看图：${a.question}`} flush
+    <ResultCard icon="image" title="看图" sub={a.file}
       foot={<FootNote>模型看图得出，位号和数字请对照原图。</FootNote>}>
       <div className="img-body">
         {a.thumb && <img src={a.thumb} alt={a.file} className="img-thumb" />}
-        <div className="tool-out" style={{ fontFamily: 'inherit' }}>{a.answer}</div>
+        <div className="img-qa"><b>问：{a.question}</b><span>{a.answer}</span></div>
       </div>
     </ResultCard>
   );
@@ -352,7 +352,7 @@ function OcrCard({ a }: { a: Extract<ToolArtifact, { kind: 'ocr' }> }) {
     <ResultCard icon="scan" title="识别出的文字" sub={a.file}
       right={<Btn icon="copy" onClick={() => void copy()}>{msg ?? '复制全部'}</Btn>}
       foot={a.note ? <FootNote>{a.note}</FootNote> : undefined}>
-      <pre className="tool-out" style={{ fontFamily: 'inherit' }}>{a.text}</pre>
+      <pre className="tool-out ocr-out">{a.text}</pre>
     </ResultCard>
   );
 }
@@ -362,12 +362,16 @@ function OcrCard({ a }: { a: Extract<ToolArtifact, { kind: 'ocr' }> }) {
 function WebPageCard({ a }: { a: Extract<ToolArtifact, { kind: 'webpage' }> }) {
   const open = usePreview();
   return (
-    <ResultCard className="rc-file" icon={<span className="site-box" aria-hidden="true"><SiteIcon host={a.host || hostOf(a.url)} size={18} /></span>}
-      title={a.title} sub={<>{a.host} · 已读，用了 <span className="m">{a.pieces}</span> 段</>}
-      right={<Btn iconRight={open ? 'right' : 'external'}
-        onClick={() => (open ? open({ kind: 'web', url: a.url, title: a.title }) : window.open(a.url, '_blank', 'noopener,noreferrer'))}>
-        {open ? '在右侧打开' : '打开网页'}
-      </Btn>} />
+    <ResultCard icon="globe" title="读了 1 个网页">
+      <div className="web-row">
+        <span className="site-box" aria-hidden="true"><SiteIcon host={a.host || hostOf(a.url)} size={16} /></span>
+        <span className="web-t"><b>{a.title}</b><span>{a.host} · 已读，用了 <span className="m">{a.pieces}</span> 段</span></span>
+        <Btn iconRight={open ? 'right' : 'external'}
+          onClick={() => (open ? open({ kind: 'web', url: a.url, title: a.title }) : window.open(a.url, '_blank', 'noopener,noreferrer'))}>
+          {open ? '在右侧打开' : '打开网页'}
+        </Btn>
+      </div>
+    </ResultCard>
   );
 }
 
@@ -379,8 +383,9 @@ function FileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>; o
   const canPreview = !!open && !['DXF', 'STEP', 'STP'].includes(ext);
   if (a.pages?.length || a.template) return <PptFileCard a={a} onSend={onSend} />;
   return (
-    <ResultCard className="rc-file" icon={<FileTile name={a.title} />} title={a.title}
-      sub={<>{a.ok && !msg && <Icon name="check" size={12} stroke={2.4} className="rc-ok" />}{msg ?? a.detail}</>}
+    <ResultCard className="rc-file" icon={<FileTile name={a.title} size={30} />}
+      title={<>{a.title}{a.ok && !msg && <Icon name="check" size={13} stroke={2.4} className="rc-ok" />}</>}
+      sub={msg ?? a.detail}
       right={<>
         {canPreview && <Btn icon="eye" onClick={() => open!({ kind: 'file', src: a.url, fileName: a.title })}>预览</Btn>}
         <Btn kind="pri" icon="download" onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</Btn>
@@ -393,19 +398,20 @@ function PptFileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>
   const [msg, setMsg] = useState<string | null>(null);
   const tight = !!a.checks?.some((c) => c.includes('放不下'));
   return (
-    <ResultCard className="rc-file ppt-card" icon={<FileTile name={a.title.toLowerCase().endsWith('.pptx') ? a.title : 'x.pptx'} />} title={a.title}
+    <ResultCard className="ppt-card" icon="present" title={a.title}
       sub={<>{msg ?? a.detail}{a.template?.license ? `（${a.template.license}）` : ''}</>}
       right={<>
         {onSend && <Restyle current={a.template} fileName={a.title} onSend={onSend} />}
         <Btn kind="pri" icon="download" onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</Btn>
       </>}
-      foot={!!a.checks?.length && (
+      >
+      {!!a.pages?.length && <PptPages pages={a.pages} title={a.title} />}
+      {!!a.checks?.length && (
         <span className={'ppt-checks' + (tight ? ' warn' : '')}>
-          <Icon name={tight ? 'warn' : 'check'} size={13} stroke={2.2} />
+          <Icon name={tight ? 'warn' : 'check'} size={12} stroke={2.2} />
           <span>检查过：{a.checks.join(' · ')}</span>
         </span>
-      )}>
-      {!!a.pages?.length && <PptPages pages={a.pages} title={a.title} />}
+      )}
     </ResultCard>
   );
 }

@@ -7,7 +7,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, get, post } from '../../lib/api';
 import type { LitSpec, LitTaskRow, ToolArtifact } from '../../lib/types';
 import { Icon } from '../../components/Icons';
-import { PixelSprite } from '../../components/pet/PixelSprite';
 import { Btn, FootNote, ResultCard, Tag } from '../../components/Kit';
 
 /** 对话页给的：这条对话的编号、做完后重新载入对话（结果是后台加的一条回答）、发一句话。 */
@@ -138,22 +137,16 @@ export function LitTaskCard({ id }: { id: string }) {
           : `没做成：${t.error ?? '原因没记下'}`;
 
   return (
-    <ResultCard className={'lit-task' + (live ? ' live' : '')} error={t.status === 'Failed'} flush
-      icon={live ? (
-        <span className="ts-pet lit-pet" style={{ ['--ts-speed' as string]: '0.6s' }} aria-hidden="true">
-          <PixelSprite pose="read1" width={30} className="ts-f1" />
-          <PixelSprite pose="read2" width={30} className="ts-f2" />
-        </span>
-      ) : 'book'}
+    <ResultCard className="lit-task" error={t.status === 'Failed'} flush live={live} icon="book"
       title={`文献任务 · ${t.title}`} sub={status}
-      right={<>
+      right={live && t.status !== 'Stopping' ? <Btn kind="danger" icon="stop" disabled={stopping} onClick={() => void stop()}>停下</Btn> : undefined}
+      foot={<>
         {readItems.length > 0 && <Btn kind="text" iconRight={showRead ? 'chevUp' : 'down'} onClick={() => setShowRead(!showRead)}>{showRead ? '收起' : `先看已读的 ${readItems.length} 篇`}</Btn>}
-        {live && t.status !== 'Stopping' && <Btn kind="danger" icon="stop" disabled={stopping} onClick={() => void stop()}>停下</Btn>}
-      </>}
-      foot={<FootNote>
-        沙箱只能连 <span className="m">api.openalex.org</span>、<span className="m">ops.epo.org</span> 和开放全文 · 已下载 <span className="m">{p.downloaded}</span> 个 PDF（<span className="m">{(p.bytes / 1048576).toFixed(1)} MB</span>）
-        {p.notes.map((n, i) => <span key={i} className="lit-note">{n}</span>)}
-      </FootNote>}>
+        <FootNote>
+          沙箱只能连 <span className="m">api.openalex.org</span>、<span className="m">ops.epo.org</span> 和开放全文 · 已下载 <span className="m">{p.downloaded}</span> 个 PDF（<span className="m">{(p.bytes / 1048576).toFixed(1)} MB</span>）
+          {p.notes.map((n, i) => <span key={i} className="lit-note">{n}</span>)}
+        </FootNote>
+      </>}>
 
       <div className="lit-stages">
         {STAGES.map(([k, label], i) => {
@@ -207,9 +200,18 @@ export function LitTaskCard({ id }: { id: string }) {
 export function LitResultCard({ a }: { a: Extract<ToolArtifact, { kind: 'lit_result' }> }) {
   const [all, setAll] = useState(false);
   const rows = all ? a.rows : a.rows.slice(0, 8);
+  const exportIt = async () => {
+    const XLSX = await import('xlsx');
+    const head = ['编号', '标题', '来源', '年份', ...a.fields, '读的是', '页码', '链接'];
+    const body = a.rows.map((r) => [r.n, r.title, r.kind, r.year ?? '', ...a.fields.map((f) => r.values[f] ?? '—'), r.full ? '读了全文' : '只读了摘要', r.page ?? '', r.url ?? '']);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), '对比表');
+    XLSX.writeFile(wb, `${a.title || '文献'}对比表.xlsx`);
+  };
   return (
-    <ResultCard className="lit-result" icon="table" title="对比表" sub="每篇的条件照原文摘录，原文里没有的写「—」" flush
-      right={<Tag>{a.rows.length} 行</Tag>}
+    <ResultCard className="lit-result" icon="table" title="对比表" flush
+      sub={`${a.rows.length} 篇 · 读全文 ${a.stats.full} · 条件照原文摘录，原文里没有的写「—」`}
+      right={<Btn icon="download" onClick={() => void exportIt()}>导出 Excel</Btn>}
       foot={<>
         <FootNote>
           检索 <b className="m">{a.stats.found}</b> 篇 · 相关 <b className="m">{a.stats.relevant}</b> 篇 · 读全文 <b className="m">{a.stats.full}</b> 篇 · 只读摘要 <b className="m">{a.stats.abstractOnly}</b> 篇 · 用时 <b className="m">{a.stats.minutes}</b> min
@@ -227,7 +229,7 @@ export function LitResultCard({ a }: { a: Extract<ToolArtifact, { kind: 'lit_res
                 <td className="m"><a href={r.url} target="_blank" rel="noopener noreferrer" title={r.title}>[{r.n}]</a></td>
                 <td className="pj-mute" title={r.title}>{r.kind}{r.year ? ` · ${r.year}` : ''}</td>
                 {a.fields.map((f) => <td key={f} className="m">{r.values[f] ?? '—'}</td>)}
-                <td><Tag kind={r.full ? 'mute' : 'warn'}>{r.full ? '读了全文' : '只读了摘要'}</Tag>{r.page ? <span className="pj-mute m"> p.{r.page}</span> : null}</td>
+                <td><Tag kind={r.full ? 'ok' : 'mute'}>{r.full ? '读了全文' : '只读了摘要'}</Tag>{r.page ? <span className="pj-mute m"> p.{r.page}</span> : null}</td>
               </tr>
             ))}
           </tbody>

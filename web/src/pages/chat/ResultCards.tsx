@@ -173,21 +173,15 @@ export function TranslationCard({ data }: {
   const zh2en = data.direction === 'zh2en';
   const [copied, setCopied] = useState(false);
   return (
-    <ResultCard className="rc-mt" icon="lang" title={zh2en ? '中译英' : '英译中'} sub={data.source ? `译自${data.source}` : undefined} flush
+    <ResultCard className="rc-mt" icon="lang" title={zh2en ? '中译英' : '英译中'}
+      sub={[data.source ? `译自 ${data.source}` : null, data.termsApplied.length > 0 ? `${data.termsApplied.length} 条术语已套用` : null].filter(Boolean).join(' · ') || undefined}
       right={<>
-        {data.termsApplied.length > 0 && <Tag>{data.termsApplied.length} 条术语已套用</Tag>}
-        {data.pairs.length > 0 && <Seg label="怎么看" value={side} onChange={setSide} items={[{ value: 'pair', label: '对照' }, { value: 'target', label: '只看译文' }]} />}
+        {data.pairs.length > 0 && <Seg label="怎么看" value={side} onChange={setSide} items={[{ value: 'pair', label: '看对照' }, { value: 'target', label: '只看译文' }]} />}
         <Btn icon="copy" onClick={() => void navigator.clipboard?.writeText(data.translation).then(() => setCopied(true))}>{copied ? '已复制' : '复制译文'}</Btn>
-      </>}
-      foot={data.termsApplied.length > 0 && <>
-        <span className="rc-note" style={{ flex: '0 0 auto' }}>已套用术语</span>
-        {data.termsApplied.slice(0, 8).map((t) => (
-          <Tag key={t.zh + t.en}>{t.zh}<Icon name="forward" size={11} />{t.en}</Tag>
-        ))}
       </>}>
-      {data.contractNotice && <div style={{ padding: '10px 14px 0' }}><Notice tone="warn" title="合同类文字" detail={data.contractNotice} /></div>}
+      {data.contractNotice && <div className="tr-warn"><Icon name="warn" size={13} />{data.contractNotice}</div>}
       {side === 'target' || data.pairs.length === 0 ? (
-        <div className="rc-text" style={{ padding: '10px 14px', fontSize: 13, color: 'var(--ink)' }}>{data.translation}</div>
+        <div className="rc-text" style={{ fontSize: 13, color: 'var(--ink)' }}>{data.translation}</div>
       ) : (
         data.pairs.map((p, i) => (
           <div key={i} className="tpair">
@@ -195,6 +189,13 @@ export function TranslationCard({ data }: {
             <div className="tpair-t">{p.target}</div>
           </div>
         ))
+      )}
+      {data.termsApplied.length > 0 && (
+        <div className="rc-tags tr-terms">
+          {data.termsApplied.slice(0, 8).map((t) => (
+            <Tag key={t.zh + t.en}>{t.zh}<Icon name="forward" size={11} />{t.en}</Tag>
+          ))}
+        </div>
       )}
     </ResultCard>
   );
@@ -464,23 +465,23 @@ export function TranslatedCard({ data }: { data: GenTranslated }) {
   const [more, setMore] = useState(false);
   const zh2en = data.direction === 'zh2en';
   const src = `/api/generate/translated/${data.taskId}.docx`;
-  const hasBody = !!data.notice || data.draftBlank > 0 || more;
   return (<>
-    <ResultCard className="rc-mt" icon={<FileGlyph name={data.fileName} size={16} />} title={data.fileName}
-      sub={zh2en ? '英文版' : '中文版'}
-      right={<>
-        <Tag>{data.translated}/{data.paragraphs} 段</Tag>
-        {data.unfillable.length > 0 && <Tag kind="warn">{data.unfillable.length} 处未回填</Tag>}
-      </>}
+    <ResultCard className="rc-mt" icon="lang" title={zh2en ? '英文版' : '中文版'} sub={data.fileName}
+      right={data.unfillable.length > 0 ? <Tag kind="warn">{data.unfillable.length} 处未回填</Tag> : undefined}
       foot={<>
-        <FootNote>{data.terms.length > 0 ? `${data.terms.length} 条术语按已审定译法统一` : '译文能不能对外，请先看一遍版式'}</FootNote>
-        {(data.terms.length > 0 || data.unfillable.length > 0) && (
-          <Btn kind="text" iconRight={more ? 'chevUp' : 'down'} onClick={() => setMore(!more)}>{more ? '收起明细' : '看术语与未回填明细'}</Btn>
-        )}
+        {(data.terms.length > 0 || data.unfillable.length > 0)
+          ? <Btn kind="text" iconRight={more ? 'chevUp' : 'down'} onClick={() => setMore(!more)}>{more ? '收起明细' : '看术语与未回填明细'}</Btn>
+          : <FootNote>译文能不能对外，请先看一遍版式</FootNote>}
+        <span className="rc-sp" />
         <Btn icon="eye" onClick={() => setPeek(true)}>看版式</Btn>
         <Btn kind="pri" icon="download" onClick={() => void download(src, data.fileName)}>下载</Btn>
       </>}>
-      {hasBody && <>
+      <KvList items={[
+        { name: '翻好', value: `${data.translated} / ${data.paragraphs}`, unit: '段' },
+        { name: '术语已套用', value: data.terms.length, unit: '条' },
+        { name: '没能回填', value: data.unfillable.length, unit: '处', note: data.unfillable.length > 0 ? '仍是原文' : undefined, tone: data.unfillable.length > 0 ? 'warn' : undefined },
+      ]} />
+      {(data.notice || data.draftBlank > 0 || more) && <div style={{ marginTop: 10 }}>
         {data.notice && <Notice tone="warn" title="请先核对" detail={data.notice} />}
         {data.draftBlank > 0 && (
           <Notice title={`中文稿里还有 ${data.draftBlank} 项留空`} detail="译文里同样是空的。补齐后说一声「再出一版英文的」即可。" />
@@ -507,7 +508,7 @@ export function TranslatedCard({ data }: { data: GenTranslated }) {
             )}
           </div>
         )}
-      </>}
+      </div>}
     </ResultCard>
     {peek && <DocPreviewModal src={src} fileName={data.fileName} onClose={() => setPeek(false)} />}
   </>);

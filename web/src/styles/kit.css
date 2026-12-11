@@ -556,3 +556,65 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .fb-cancel { color: var(--accent); font-weight: 500; font-size: 12px; }
 .fb-send { height: 28px; padding: 0 12px; border-radius: 9px; background: var(--accent); font-weight: 600; font-size: 12px; box-shadow: 0 0 0 3px var(--accent-halo); }
 .fb-send:hover:not(:disabled) { background: var(--accent-ink); }
+
+/* ── 对话组件库 ④ 结果文件和工具卡 ─────────────────────────────────────── */
+.rc-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.rc-sp { flex: 1 1 auto; }
+.rc-t .rc-ok { margin-left: 6px; vertical-align: -2px; }
+/* 网页：一行 = 站点图标 · 标题 + 网址 · 在右侧打开 */
+.web-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rc .site-box { width: 28px; height: 28px; border-radius: 7px; background: var(--bg-soft); }
+.web-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.web-t b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.web-t > span { font-size: 11px; color: var(--ink-3); }
+/* 做好的 PPT：页缩略图 82×46 一排；检查过的一行灰字 */
+.rc.ppt-card .ppt-strip { grid-template-columns: repeat(8, minmax(0, 82px)); gap: 6px; }
+.rc.ppt-card .ppt-pg span:last-child { font-size: 9px; color: var(--ink-4); }
+.rc .ppt-checks { display: flex; align-items: center; gap: 6px; margin-top: 9px; padding: 0; background: none; font-size: 11.5px; color: var(--ink-3); }
+.rc .ppt-checks svg { color: var(--ok); flex-shrink: 0; }
+.rc .ppt-checks.warn { background: none; color: var(--ink-3); }
+.rc .ppt-checks.warn svg { color: #B76E00; }
+/* 看图、识别文字 */
+.rc .img-body { display: flex; gap: 12px; padding: 0; align-items: flex-start; }
+.rc .img-thumb { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; border: 0; background: #EEF0F3; flex-shrink: 0; }
+.img-qa { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12.5px; line-height: 1.6; }
+.img-qa b { font-weight: 600; }
+.img-qa span { white-space: pre-wrap; }
+.ocr-out { font-size: 12px; line-height: 1.7; color: var(--ink-2); }
+/* 计算过程：代码浅灰底（原来黑底）；出错那次红字，跑通的绿字 */
+.rc.calc-group .tool-code { margin: 0 14px; padding: 8px 10px; border-radius: 8px; background: var(--bg-soft); color: var(--ink); font-size: 11.5px; }
+.rc.calc-group .calc-run { padding: 4px 0 8px; }
+.rc.calc-group .calc-run + .calc-run { border-top: 1px solid var(--line-soft); }
+.rc.calc-group .calc-run-hd { padding: 8px 14px 6px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.rc.calc-group .tool-out { font-size: 11.5px; }
+.rc.calc-group .tool-out.err { padding: 8px 10px; border-radius: 8px; background: var(--bg-soft); color: #C8262B; }
+.run-bad { color: #C8262B; } .run-ok { color: var(--ok); }
+/* 翻译：合同类文字一行琥珀提示；对照两列，原文灰；术语灰标签 */
+.tr-warn { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11.5px; color: #9A5B00; }
+.tr-warn svg { flex-shrink: 0; color: #B76E00; }
+.rc .tpair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 7px 0; border-top: 0; border-bottom: 1px solid var(--line-soft); }
+.rc .tpair-s, .rc .tpair-t { font-size: 12.5px; line-height: 1.6; }
+.rc .tpair-s { color: var(--ink-3); }
+.tr-terms { margin: 9px 0 0; }
+@media (max-width: 720px) { .rc .tpair { grid-template-columns: minmax(0, 1fr); gap: 3px; } }
+/* 化学品：GHS 灰标签 */
+.rc .chem-ghs { padding-top: 9px; }
+/* 国家目录 */
+.rc .hz-proc-hd b { font-size: 13px; }
+.rc .hz-kv { grid-template-columns: 112px 1fr; gap: 0 14px; font-size: 12.5px; }
+.rc .hz-kv dt, .rc .hz-kv dd { padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+.rc .hz-kv dt { color: var(--ink-2); }
+.rc .hz-chem { font-size: 12.5px; }
+/* 查文献：一篇一行，编号等宽灰字 */
+.rc .lit-row { gap: 9px; padding: 8px 14px; font-size: 12.5px; }
+.lit-n { flex-shrink: 0; width: 16px; font-size: 11px; color: var(--ink-4); padding-top: 3px; }
+.rc .lit-t { font-weight: 500; }
+.rc .lit-abs { font-size: 12px; }
+/* 文献任务：「范围」是名字—值；沙箱说明一行灰字 */
+.rc .lit-kv { font-size: 12.5px; }
+.rc .lit-kv > span { color: var(--ink-2); padding: 6px 0; }
+.rc .lit-kv > b { padding: 6px 0; }
+.rc .lit-box { margin: 10px 14px 0; padding: 0; border: 0; background: none; font-size: 11.5px; color: var(--ink-3); }
+.rc .lit-box svg { color: var(--ink-3); margin-top: 2px; }
+/* 流程模拟：切换放在身体最上面 */
+.rc .sim-body > .sg { align-self: flex-start; }
