@@ -445,22 +445,25 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .pl-ic { flex-shrink: 0; color: var(--ink-2); }
 .pl-state { margin-left: auto; display: inline-flex; }
 .pl-clock { font-size: 11px; color: var(--ink-3); }
-.pl-seg { gap: 3px; padding: 12px 14px 0; }
-.pl-seg i { height: 4px; background: #EEF0F3; }
-.pl-seg i.done { background: var(--ok); }
-.pl-seg i.now { background: var(--accent); }
-.pl-seg i.skip { background: repeating-linear-gradient(45deg, #E2E4E9 0 3px, #fff 3px 6px); }
+/* A 安静清单：没有分段彩条；进行中头部下面一条 2 px 细线，靛蓝是做完的比例；时间靠右，有「没做完」标签时跟在标签后面 */
+.pl-hd.live { border-bottom: 0; }
+.pl-hd .pl-clock, .pl-one .pl-clock { margin-left: auto; }
+.pl-hd .pl-state + .pl-clock, .pl-one .tg + .pl-clock { margin-left: 0; }
+.pl-track { height: 2px; background: #F2F3F6; }
+.pl-track i { display: block; height: 2px; background: var(--accent); transition: width .4s ease; }
 .pl-note { margin: 8px 14px 0; padding: 0; background: none; color: var(--ink-3); font-size: 11.5px; }
 .pl-list { padding: 4px 14px 4px; }
 .pl-it { grid-template-columns: 26px minmax(0, 1fr) auto; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
 .pl-mk { width: 18px; height: 18px; font-family: var(--mono); font-size: 10px; margin-top: 1px; }
-.pl-mk.done { background: #E8F5EE; color: var(--ok); }
+.pl-mk.done { background: none; color: var(--ink-4); }
 .pl-mk.todo { border: 1px solid #C3C7CF; color: var(--ink-4); }
 .pl-mk.skip { border: 1px dashed #C3C7CF; color: var(--ink-4); }
 .pl-mk.now { background: var(--accent); color: #fff; box-shadow: 0 0 0 3px var(--accent-halo); }
 .pl-mk.now::before { display: none; }
 .pl-t { color: var(--ink); }
-.pl-it.todo .pl-t { color: var(--ink-2); }
+.pl-it.done .pl-t { color: var(--ink-2); }
+.pl-it.now .pl-t { font-weight: 600; }
+.pl-it.todo .pl-t { color: var(--ink-3); }
 .pl-it.skip .pl-t { color: var(--ink-4); }
 .pl-sub-note { font-size: 11.5px; color: var(--ink-3); }
 .pl-calls { border-color: var(--line-soft); border-radius: 8px; background: var(--bg-soft); }
@@ -487,7 +490,7 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .pl-one b { font-size: 13px; }
 .pl-one .hint { font-size: 11.5px; color: var(--ink-3); }
 .pl-one .pl-r, .pl-assume .pl-r { color: var(--accent); font-size: 12px; font-weight: 500; gap: 3px; }
-.pl-one .tg + .pl-r { margin-left: 8px; }
+.pl-one .pl-clock + .pl-r { margin-left: 0; }
 .pl-one:has(.tg) .tg { margin-left: auto; }
 .pl-one:hover { border-color: var(--line-strong); }
 

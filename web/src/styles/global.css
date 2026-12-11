@@ -1559,9 +1559,6 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .pl-state.run { color: #2a4a85; }
 .pl-state.ok { color: #1c6b45; }
 .pl-state.wait { color: #7a4f00; background: #fbf4e4; border: 1px solid #f0e0ba; border-radius: 4px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
-.pl-seg { display: flex; gap: 3px; padding: 12px 18px 0; }
-.pl-seg i { flex: 1; height: 3px; border-radius: 2px; background: #e6e6e2; }
-.pl-seg i.done { background: #1c6b45; } .pl-seg i.now { background: #2a4a85; }
 .pl-note { margin: 10px 18px 0; padding: 7px 10px; border-radius: 6px; background: #fbf4e4; color: #7a4f00; font-size: 12px; line-height: 1.6; }
 .pl-list { list-style: none; margin: 0; padding: 6px 18px 4px; }
 .pl-it { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 10px; padding: 10px 0; border-bottom: 1px solid #f3f3f1; font-size: 13.5px; line-height: 1.55; }

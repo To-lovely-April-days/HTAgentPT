@@ -1,12 +1,11 @@
-// 回答里的执行计划：模型先列计划，每一步一个带序号的圈（做完打勾、正在做的外圈有彗星尾在转、没做的虚线圈），
-// 上面一条按步数分段的进度条；正在做的那一步展开它调过的工具；最下面一行说正在干什么、这一下用了多久。
+// 回答里的执行计划（设计稿「执行计划卡 · 四个方案」A 安静清单）：每一步前面一个记号——做完是灰勾，正在做的是唯一的靛蓝圆，
+// 没做的灰圈、暂缓的虚线圈；进行中头部下面一条 2 px 细进度线；正在做的那一步展开它调过的工具；最下面一行说正在干什么、这一下用了多久。
 // 前提假设收在卡片底部；有没做的步骤时，底部说明为什么停、还差什么。答完收成一行（几步 · 用时 · 调用几次），点开还能看。
 // 简单问题没有计划，照旧显示「查资料」记录（StepsCard）。
 import { useEffect, useState } from 'react';
 import type { AssistantStep, PlanState } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { Btn, Tag } from '../../components/Kit';
-import type { Tone } from '../../components/Kit';
 
 // 列计划、思考、翻看技能不挂在步骤下面给用户看
 const QUIET = new Set(['plan', 'think', 'use_skill']);
@@ -31,9 +30,9 @@ const since = (now: number, iso: string | null | undefined, end?: string | null)
 
 type Status = PlanState['items'][number]['status'];
 
-/** 步骤前面的圈：做完打勾，正在做的外圈有彗星尾，还没做的灰圈，没做的虚线圈。 */
+/** 步骤前面的记号：做完是灰勾（不带底），正在做的靛蓝实心圆，还没做的灰圈，没做的虚线圈。 */
 function Mark({ s, n }: { s: Status; n: number }) {
-  if (s === 'done') return <span className="pl-mk done" role="img" aria-label="做完"><Icon name="check" size={12} stroke={3} /></span>;
+  if (s === 'done') return <span className="pl-mk done" role="img" aria-label="做完"><Icon name="check" size={14} stroke={2.4} /></span>;
   const label = s === 'now' ? '正在做' : s === 'skip' ? '没做' : '还没做';
   return <span className={'pl-mk ' + s} role="img" aria-label={label}>{n}</span>;
 }
@@ -58,38 +57,43 @@ export function PlanCard({ plan, steps, streaming, seconds }: { plan: PlanState;
   const lastReason = plan.reasons.length > 0 ? plan.reasons[plan.reasons.length - 1] : null;
   const assumptions = plan.assumptions ?? [];
   const allDone = done === plan.items.length;
+  // 做完以后头部那一行：几步做完 · 调了几次工具 · 计划改了几次
+  const summary = [
+    allDone ? `${plan.items.length} 步做完` : `做完 ${done} / ${plan.items.length} 步`,
+    skipped.length > 0 ? `暂缓 ${skipped.length} 步` : '',
+    calls > 0 ? `调用工具 ${calls} 次` : '',
+    plan.revisions > 0 ? `计划调整 ${plan.revisions} 次` : '',
+  ].filter(Boolean).join(' · ');
+  const nowAt = plan.items.findIndex((i) => i.status === 'now');
 
   if (!expanded) {
     return (
       <button type="button" className="pl-one" aria-expanded={false} onClick={() => setOpen(true)}>
         <Icon name="checks" size={15} className="pl-ic" />
-        <b>{allDone ? `执行计划 · ${plan.items.length} 步全部完成` : `执行计划 · 完成 ${done} / ${plan.items.length} 步`}</b>
-        <span className="hint tn">
-          用时 <span className="m">{clock(total)}</span>{calls > 0 ? ` · 调用工具 ${calls} 次` : ''}{plan.revisions > 0 ? ` · 计划调整 ${plan.revisions} 次` : ''}
-          {skipped.length > 0 ? ` · ${skipped.length} 步没做` : ''}
-        </span>
+        <b>执行计划</b>
+        <span className="hint tn">{summary}</span>
         {!allDone && <Tag kind="warn">{skipped.length > 0 ? '有步骤暂缓' : '没做完'}</Tag>}
+        <span className="m pl-clock">{clock(total)}</span>
         <span className="pl-r">展开<Icon name="down" size={12} /></span>
       </button>
     );
   }
 
-  const state: { kind: Tone; text: string } = live ? { kind: 'acc', text: '进行中' } : allDone ? { kind: 'ok', text: '已完成' } : { kind: 'warn', text: skipped.length > 0 ? '有步骤暂缓' : '没做完' };
   return (
     <section className="pl" aria-label="执行计划">
-      <div className="pl-hd">
-        <Icon name="checks" size={15} className="pl-ic" />
+      <div className={'pl-hd' + (live ? ' live' : '')}>
+        {live ? <span className="comet sm pl-ic" aria-hidden="true" /> : <Icon name="checks" size={15} className="pl-ic" />}
         <b>执行计划</b>
-        <span className="hint">
-          共 {plan.items.length} 步 · 已完成 {done} 步{skipped.length > 0 ? ` · 暂缓 ${skipped.length} 步` : ''}{plan.revisions > 0 ? ` · 计划调整 ${plan.revisions} 次` : ''}
+        <span className="hint tn">
+          {live
+            ? [nowAt >= 0 ? `第 ${nowAt + 1} 步 / 共 ${plan.items.length} 步` : `做完 ${done} / ${plan.items.length} 步`, plan.revisions > 0 ? `计划调整 ${plan.revisions} 次` : ''].filter(Boolean).join(' · ')
+            : summary}
         </span>
-        <span className="pl-state"><Tag kind={state.kind}>{state.text}</Tag></span>
+        {!live && !allDone && <span className="pl-state"><Tag kind="warn">{skipped.length > 0 ? '有步骤暂缓' : '没做完'}</Tag></span>}
         <span className="m pl-clock">{clock(total)}</span>
         {!live && <Btn kind="text" iconRight="chevUp" onClick={() => setOpen(false)}>收起</Btn>}
       </div>
-      <div className="pl-seg" aria-hidden="true">
-        {plan.items.map((it, i) => <i key={i} className={it.status} />)}
-      </div>
+      {live && <div className="pl-track" aria-hidden="true"><i style={{ width: `${(done / Math.max(1, plan.items.length)) * 100}%` }} /></div>}
       {lastReason && live && <div className="pl-note">调整了计划：{lastReason}</div>}
       <ol className="pl-list">
         {plan.items.map((it, i) => {
