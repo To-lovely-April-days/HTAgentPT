@@ -9,6 +9,13 @@ import { Splash } from './components/Splash';
 import { Perm } from './lib/types';
 import { SideSlotCtx } from './Shell';
 import './styles/drive.css';
+import { GuideHost, HelpButton } from './components/guide/Guide';
+import type { GuidePaths } from './components/guide/Guide';
+import type { Group } from './components/guide/scenes';
+
+// 资料夹员工只看资料夹那几章（审核那章主管才用得上，放着也不碍事）
+const DRIVE_GROUPS: Group[] = ['drive', 'review'];
+const DRIVE_PATHS: GuidePaths = { drive: '/drive', approvals: '/drive' };
 
 export default function DriveShell() {
   const { profile, logout } = useAuth();
@@ -21,7 +28,7 @@ export default function DriveShell() {
       <header className="dshell-top">
         <NavLink to="/drive" end className="dshell-brand" aria-label="资料夹"><BrandLockup size={24} sub="资料夹" /></NavLink>
         <span className="dshell-r">
-          <a href="/guide.html" target="_blank" rel="noopener" className="dshell-a"><Icon name="book" size={15} />使用教程</a>
+          <HelpButton />
           {ADMIN_PERMS.some(has) && <NavLink to="/admin" className="dshell-a"><Icon name="settings" size={15} />管理后台</NavLink>}
           <NavLink to="/drive/profile" className="dshell-me" title="个人中心">
             <span className="dshell-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</span>
@@ -30,6 +37,7 @@ export default function DriveShell() {
           <button type="button" className="dshell-a" onClick={() => { void logout().then(() => nav('/drive/login')); }}><Icon name="logout" size={15} />退出</button>
         </span>
       </header>
+      <GuideHost groups={DRIVE_GROUPS} here="drive" paths={DRIVE_PATHS} />
       <main className="dshell-main">
         <SideSlotCtx.Provider value={null}>
           {has(Perm.CorpusUpload) ? <Outlet /> : (

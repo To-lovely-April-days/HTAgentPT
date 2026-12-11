@@ -10,6 +10,11 @@ import { BrandLockup } from './components/BrandLogo';
 import { Icon } from './components/Icons';
 import { Splash } from './components/Splash';
 import { Perm } from './lib/types';
+import { GuideHost, HelpButton } from './components/guide/Guide';
+import type { GuidePaths } from './components/guide/Guide';
+import type { Group } from './components/guide/scenes';
+
+const GUIDE_PATHS: GuidePaths = { chat: '/chat', drive: '/files', approvals: '/approvals', projects: '/projects' };
 
 interface NavItem { to: string; label: string; icon: string; badge?: number; }
 
@@ -121,13 +126,25 @@ export default function Shell() {
     .sort((a, b) => order(a.to) - order(b.to));
   const canAdmin = items.some((i) => i.to === '/admin');
 
+  // 使用教程：按能用的功能给章节；从现在所在页面那一章开始
+  const guideGroups: Group[] = [
+    ...(canChat ? ['chat', 'project'] as Group[] : []),
+    ...(canUpload ? ['drive'] as Group[] : []),
+    ...(isHead || approvals.data?.isApprover ? ['review'] as Group[] : []),
+    ...(has(Perm.ProjectSearch) || has(Perm.CaseRead) ? ['more'] as Group[] : []),
+  ];
+  const p = location.pathname;
+  const guideHere: Group = p.startsWith('/files') ? 'drive' : p.startsWith('/approvals') ? 'review'
+    : p.startsWith('/projects') || p.startsWith('/cases') ? 'more' : canChat ? 'chat' : 'drive';
+
   // 只开资料夹：员工打开主界面也转到资料夹的独立入口（/drive）；后台照常进
   if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
 
   return (
     <div className={'shell' + (inAdmin ? ' admin' : '') + (hasSide ? '' : ' noside')}>
       <Splash sub="企业智能协作平台" />
-      {/* 顶栏（和设计稿一样）：左边标志，中间各功能入口（选中的图标变成靛蓝实心圆、字加粗），右边管理后台和自己 */}
+      <GuideHost groups={guideGroups} here={guideHere} paths={GUIDE_PATHS} />
+      {/* 顶栏（和设计稿一样）：左边标志，中间各功能入口（选中的图标变成靛蓝实心圆、字加粗），右边 ? 教程、管理后台和自己 */}
       <header className="app-top">
         <NavLink to={inAdmin ? '/admin' : (topNav[0]?.to ?? '/chat')} end className="app-brand" aria-label={inAdmin ? '后台首页' : '首页'}>
           <BrandLockup size={22} sub={inAdmin ? '管理后台' : undefined} />
@@ -150,6 +167,7 @@ export default function Shell() {
               <i />{m.mode === 'stub' ? '演示应答' : m.online ? '对话模型在线' : '对话模型不在线'}
             </span>
           )}
+          <HelpButton />
           {inAdmin
             ? (canChat || profile.driveOnly) && (
               <NavLink to={canChat ? '/chat' : '/drive'} className="app-top-a"><Icon name="back" size={15} /><span>{canChat ? '回到对话' : '回到资料夹'}</span></NavLink>

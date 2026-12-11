@@ -876,7 +876,7 @@ export default function FilesPage() {
           <div className="dv-tl">审核</div>
           <div className={'dv-tr' + (view.kind === 'queue' ? ' on' : '')}>
             <span className="dv-caret" />
-            <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'queue' })}>
+            <button type="button" className="dv-tr-b" data-guide="review" onClick={() => go({ kind: 'queue' })}>
               <Icon name="shield" size={15} /><span className="dv-ell">资料</span>{queueCount > 0 ? <i className="dv-red">{queueCount}</i> : <em>0</em>}
             </button>
           </div>
