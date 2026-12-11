@@ -41,30 +41,30 @@ const kindOf = (t: string): Kind => {
 function Symbol({ kind, x, y }: { kind: Kind; x: number; y: number }) {
   const [w, h] = SIZE[kind];
   const l = x - w / 2, t = y - h / 2;
-  const st = { fill: '#fff', stroke: '#2b2b2b', strokeWidth: 1.4 };
+  const st = { fill: '#fff', stroke: 'var(--ink-2)', strokeWidth: 1.4 };
   switch (kind) {
     case 'reactor':
-      return <g><rect x={l} y={t} width={w} height={h} rx={w / 2.6} {...st} /><line x1={x} y1={t - 10} x2={x} y2={y + 14} stroke="#2b2b2b" strokeWidth={1.4} />
-        <path d={`M${x - 14} ${y + 14} L${x + 14} ${y + 8} M${x - 14} ${y + 8} L${x + 14} ${y + 14}`} stroke="#2b2b2b" strokeWidth={1.4} />
-        <rect x={x - 5} y={t - 16} width={10} height={6} fill="#2b2b2b" /></g>;
+      return <g><rect x={l} y={t} width={w} height={h} rx={w / 2.6} {...st} /><line x1={x} y1={t - 10} x2={x} y2={y + 14} stroke="var(--ink-2)" strokeWidth={1.4} />
+        <path d={`M${x - 14} ${y + 14} L${x + 14} ${y + 8} M${x - 14} ${y + 8} L${x + 14} ${y + 14}`} stroke="var(--ink-2)" strokeWidth={1.4} />
+        <rect x={x - 5} y={t - 16} width={10} height={6} fill="var(--ink-2)" /></g>;
     case 'column':
       return <g><rect x={l} y={t} width={w} height={h} rx={w / 2} {...st} />
-        {[0.25, 0.4, 0.55, 0.7].map((f) => <line key={f} x1={l + 5} x2={l + w - 5} y1={t + h * f} y2={t + h * f} stroke="#9a9a9a" strokeDasharray="3 3" />)}</g>;
+        {[0.25, 0.4, 0.55, 0.7].map((f) => <line key={f} x1={l + 5} x2={l + w - 5} y1={t + h * f} y2={t + h * f} stroke="var(--ink-4)" strokeDasharray="3 3" />)}</g>;
     case 'exchanger': case 'heater': case 'cooler':
       return <g><circle cx={x} cy={y} r={w / 2} {...st} />
-        <path d={`M${l - 6} ${y} L${x - 12} ${y} L${x - 4} ${y - 12} L${x + 4} ${y + 12} L${x + 12} ${y} L${l + w + 6} ${y}`} fill="none" stroke="#2b2b2b" strokeWidth={1.3} />
-        {kind !== 'exchanger' && <text x={x} y={y + w / 2 - 6} textAnchor="middle" fontSize={9} fill="#6b6b6b">{kind === 'heater' ? '加热' : '冷却'}</text>}</g>;
+        <path d={`M${l - 6} ${y} L${x - 12} ${y} L${x - 4} ${y - 12} L${x + 4} ${y + 12} L${x + 12} ${y} L${l + w + 6} ${y}`} fill="none" stroke="var(--ink-2)" strokeWidth={1.3} />
+        {kind !== 'exchanger' && <text x={x} y={y + w / 2 - 6} textAnchor="middle" fontSize={9} fill="var(--ink-3)">{kind === 'heater' ? '加热' : '冷却'}</text>}</g>;
     case 'pump':
-      return <g><circle cx={x} cy={y} r={w / 2} {...st} /><path d={`M${x} ${t} L${l + w + 6} ${t} L${l + w + 6} ${t + 10}`} fill="none" stroke="#2b2b2b" strokeWidth={1.4} />
-        <path d={`M${l + 6} ${t + h + 6} L${l + w - 6} ${t + h + 6} L${x} ${y + 8} Z`} fill="#fff" stroke="#2b2b2b" strokeWidth={1.2} /></g>;
+      return <g><circle cx={x} cy={y} r={w / 2} {...st} /><path d={`M${x} ${t} L${l + w + 6} ${t} L${l + w + 6} ${t + 10}`} fill="none" stroke="var(--ink-2)" strokeWidth={1.4} />
+        <path d={`M${l + 6} ${t + h + 6} L${l + w - 6} ${t + h + 6} L${x} ${y + 8} Z`} fill="#fff" stroke="var(--ink-2)" strokeWidth={1.2} /></g>;
     case 'compressor':
       return <path d={`M${l} ${t} L${l + w} ${t + 12} L${l + w} ${t + h - 12} L${l} ${t + h} Z`} {...st} />;
     case 'tank':
       return <g><path d={`M${l} ${t + 12} L${x} ${t} L${l + w} ${t + 12} L${l + w} ${t + h} L${l} ${t + h} Z`} {...st} /></g>;
     case 'filter':
-      return <g><rect x={l} y={t} width={w} height={h} rx={6} {...st} /><line x1={l} y1={t + h} x2={l + w} y2={t} stroke="#2b2b2b" strokeDasharray="4 3" /></g>;
+      return <g><rect x={l} y={t} width={w} height={h} rx={6} {...st} /><line x1={l} y1={t + h} x2={l + w} y2={t} stroke="var(--ink-2)" strokeDasharray="4 3" /></g>;
     case 'mixer':
-      return <g><circle cx={x} cy={y} r={w / 2} {...st} /><path d={`M${x - 8} ${y - 8} L${x + 8} ${y + 8} M${x - 8} ${y + 8} L${x + 8} ${y - 8}`} stroke="#2b2b2b" /></g>;
+      return <g><circle cx={x} cy={y} r={w / 2} {...st} /><path d={`M${x - 8} ${y - 8} L${x + 8} ${y + 8} M${x - 8} ${y + 8} L${x + 8} ${y - 8}`} stroke="var(--ink-2)" /></g>;
     case 'valve':
       return <path d={`M${l} ${t} L${l + w} ${t + h} L${l + w} ${t} L${l} ${t + h} Z`} {...st} />;
     default:
@@ -161,16 +161,16 @@ function Diagram({ lay, children, label }: { lay: Layout; children?: ReactNode; 
         style={{ fontFamily: 'Inter, "Noto Sans SC", sans-serif' }}>
         <defs>
           <marker id="chem-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0 L10 5 L0 10 z" fill="#2b2b2b" />
+            <path d="M0 0 L10 5 L0 10 z" fill="var(--accent)" />
           </marker>
         </defs>
         <rect width={lay.width} height={lay.height} fill="#fff" />
-        {lay.edges.map(({ d }, i) => <path key={i} d={d} fill="none" stroke="#2b2b2b" strokeWidth={1.3} markerEnd="url(#chem-arrow)" />)}
+        {lay.edges.map(({ d }, i) => <path key={i} d={d} fill="none" stroke="var(--accent)" strokeWidth={1.3} markerEnd="url(#chem-arrow)" />)}
         {[...lay.nodes.values()].map((nd) => (
           <g key={nd.id}>
             <Symbol kind={nd.kind} x={nd.x} y={nd.y} />
-            <text x={nd.x} y={nd.y + nd.h / 2 + 16} textAnchor="middle" fontSize={11} fontWeight={600} fill="#141414">{nd.id}</text>
-            {nd.label && <text x={nd.x} y={nd.y + nd.h / 2 + 30} textAnchor="middle" fontSize={10} fill="#5a5a5a">{nd.label}</text>}
+            <text x={nd.x} y={nd.y + nd.h / 2 + 16} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--ink)">{nd.id}</text>
+            {nd.label && <text x={nd.x} y={nd.y + nd.h / 2 + 30} textAnchor="middle" fontSize={10} fill="var(--ink-3)">{nd.label}</text>}
           </g>
         ))}
         {children}
@@ -196,9 +196,9 @@ export function Pfd({ d }: { d: D }) {
       <Diagram lay={lay} label="工艺流程图">
         {lay.edges.map(({ e, mid }, i) => e.id && (
           <g key={i}>
-            <path d={`M${mid[0]} ${mid[1] - 9} L${mid[0] + 10} ${mid[1]} L${mid[0]} ${mid[1] + 9} L${mid[0] - 10} ${mid[1]} Z`} fill="#fff" stroke="#2a4a85" strokeWidth={1.2} />
-            <text x={mid[0]} y={mid[1] + 3.5} textAnchor="middle" fontSize={9.5} fontWeight={700} fill="#2a4a85">{e.id}</text>
-            {e.label && <text x={mid[0]} y={mid[1] - 13} textAnchor="middle" fontSize={9.5} fill="#4a4a4a">{e.label}</text>}
+            <path d={`M${mid[0]} ${mid[1] - 8} L${mid[0] + 9} ${mid[1]} L${mid[0]} ${mid[1] + 8} L${mid[0] - 9} ${mid[1]} Z`} fill="#fff" stroke="var(--accent)" strokeWidth={1.1} />
+            <text x={mid[0]} y={mid[1] + 3.5} textAnchor="middle" fontSize={9} fontWeight={600} fill="var(--accent)" fontFamily="var(--mono)">{e.id}</text>
+            {e.label && <text x={mid[0]} y={mid[1] - 13} textAnchor="middle" fontSize={9.5} fill="var(--ink-3)">{e.label}</text>}
           </g>
         ))}
       </Diagram>
@@ -354,40 +354,40 @@ export function Equipment({ d }: { d: D }) {
       <div className="chem-wrap sc">
         <svg className="chem-svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="设备简图" style={{ fontFamily: 'Inter, "Noto Sans SC", sans-serif' }}>
           <rect width={W} height={H} fill="#fff" />
-          <path d={shell} fill="#f6f8fc" stroke="#2b2b2b" strokeWidth={1.5} />
+          <path d={shell} fill="var(--bg-soft)" stroke="var(--ink-2)" strokeWidth={1.5} />
           {/* 切线 */}
           {horizontal
-            ? <><line x1={cx - ll / 2} x2={cx - ll / 2} y1={cy - dd / 2} y2={cy + dd / 2} stroke="#9a9a9a" strokeDasharray="4 3" /><line x1={cx + ll / 2} x2={cx + ll / 2} y1={cy - dd / 2} y2={cy + dd / 2} stroke="#9a9a9a" strokeDasharray="4 3" /></>
-            : <><line y1={cy - ll / 2} y2={cy - ll / 2} x1={cx - dd / 2} x2={cx + dd / 2} stroke="#9a9a9a" strokeDasharray="4 3" /><line y1={cy + ll / 2} y2={cy + ll / 2} x1={cx - dd / 2} x2={cx + dd / 2} stroke="#9a9a9a" strokeDasharray="4 3" /></>}
+            ? <><line x1={cx - ll / 2} x2={cx - ll / 2} y1={cy - dd / 2} y2={cy + dd / 2} stroke="var(--ink-4)" strokeDasharray="4 3" /><line x1={cx + ll / 2} x2={cx + ll / 2} y1={cy - dd / 2} y2={cy + dd / 2} stroke="var(--ink-4)" strokeDasharray="4 3" /></>
+            : <><line y1={cy - ll / 2} y2={cy - ll / 2} x1={cx - dd / 2} x2={cx + dd / 2} stroke="var(--ink-4)" strokeDasharray="4 3" /><line y1={cy + ll / 2} y2={cy + ll / 2} x1={cx - dd / 2} x2={cx + dd / 2} stroke="var(--ink-4)" strokeDasharray="4 3" /></>}
           {/* 塔盘 */}
           {/column|塔/.test(type) && !horizontal && Array.from({ length: 6 }, (_, i) => <line key={i} x1={cx - dd / 2 + 4} x2={cx + dd / 2 - 4} y1={cy - ll / 2 + (i + 1) * ll / 7} y2={cy - ll / 2 + (i + 1) * ll / 7} stroke="#b4b4b0" strokeDasharray="3 3" />)}
           {/* 支座 */}
           {horizontal
-            ? [-1, 1].map((sg) => <path key={sg} d={`M${cx + sg * ll / 3 - 14} ${cy + dd / 2 - 4} L${cx + sg * ll / 3 - 22} ${cy + dd / 2 + 24} H${cx + sg * ll / 3 + 22} L${cx + sg * ll / 3 + 14} ${cy + dd / 2 - 4}`} fill="#fff" stroke="#2b2b2b" />)
+            ? [-1, 1].map((sg) => <path key={sg} d={`M${cx + sg * ll / 3 - 14} ${cy + dd / 2 - 4} L${cx + sg * ll / 3 - 22} ${cy + dd / 2 + 24} H${cx + sg * ll / 3 + 22} L${cx + sg * ll / 3 + 14} ${cy + dd / 2 - 4}`} fill="#fff" stroke="var(--ink-2)" />)
             : /裙/.test(support)
-              ? <path d={`M${cx - dd / 2} ${cy + ll / 2 + head * 0.6} V${cy + ll / 2 + head + 34} M${cx + dd / 2} ${cy + ll / 2 + head * 0.6} V${cy + ll / 2 + head + 34} M${cx - dd / 2 - 8} ${cy + ll / 2 + head + 34} H${cx + dd / 2 + 8}`} stroke="#2b2b2b" fill="none" />
-              : [-1, 1].map((sg) => <line key={sg} x1={cx + sg * dd / 2} x2={cx + sg * dd / 2} y1={cy + ll / 3} y2={cy + ll / 2 + head + 34} stroke="#2b2b2b" strokeWidth={2} />)}
+              ? <path d={`M${cx - dd / 2} ${cy + ll / 2 + head * 0.6} V${cy + ll / 2 + head + 34} M${cx + dd / 2} ${cy + ll / 2 + head * 0.6} V${cy + ll / 2 + head + 34} M${cx - dd / 2 - 8} ${cy + ll / 2 + head + 34} H${cx + dd / 2 + 8}`} stroke="var(--ink-2)" fill="none" />
+              : [-1, 1].map((sg) => <line key={sg} x1={cx + sg * dd / 2} x2={cx + sg * dd / 2} y1={cy + ll / 3} y2={cy + ll / 2 + head + 34} stroke="var(--ink-2)" strokeWidth={2} />)}
           {/* 管口 */}
           {placed.map(({ x, px, py, dx, dy }, i) => {
             const ex = px + dx * 26, ey = py + dy * 26;
             return (
               <g key={i}>
-                <line x1={px} y1={py} x2={ex} y2={ey} stroke="#2b2b2b" strokeWidth={4} />
-                <line x1={ex - (dy ? 8 : 0)} y1={ey - (dx ? 8 : 0)} x2={ex + (dy ? 8 : 0)} y2={ey + (dx ? 8 : 0)} stroke="#2b2b2b" strokeWidth={2.4} />
-                <text x={ex + dx * 10 + (dy ? 12 : 0)} y={ey + dy * 12 + 4} textAnchor={dx < 0 ? 'end' : 'start'} fontSize={11} fontWeight={700} fill="#2a4a85">{s(x.id)}</text>
+                <line x1={px} y1={py} x2={ex} y2={ey} stroke="var(--ink-2)" strokeWidth={4} />
+                <line x1={ex - (dy ? 8 : 0)} y1={ey - (dx ? 8 : 0)} x2={ex + (dy ? 8 : 0)} y2={ey + (dx ? 8 : 0)} stroke="var(--ink-2)" strokeWidth={2.4} />
+                <text x={ex + dx * 10 + (dy ? 12 : 0)} y={ey + dy * 12 + 4} textAnchor={dx < 0 ? 'end' : 'start'} fontSize={10.5} fontWeight={600} fill="var(--accent)" fontFamily="var(--mono)">{s(x.id)}</text>
               </g>
             );
           })}
           {/* 尺寸 */}
           {horizontal ? (
-            <g fontSize={10} fill="#5a5a5a">
-              <line x1={cx - ll / 2} x2={cx + ll / 2} y1={H - 24} y2={H - 24} stroke="#9a9a9a" />
+            <g fontSize={10} fill="var(--ink-3)">
+              <line x1={cx - ll / 2} x2={cx + ll / 2} y1={H - 24} y2={H - 24} stroke="var(--ink-4)" />
               <text x={cx} y={H - 30} textAnchor="middle">切线长 {fmt(L0)} mm</text>
               <text x={cx} y={cy + 4} textAnchor="middle">Ø{fmt(D0)}</text>
             </g>
           ) : (
-            <g fontSize={10} fill="#5a5a5a">
-              <line x1={W - 40} x2={W - 40} y1={cy - ll / 2} y2={cy + ll / 2} stroke="#9a9a9a" />
+            <g fontSize={10} fill="var(--ink-3)">
+              <line x1={W - 40} x2={W - 40} y1={cy - ll / 2} y2={cy + ll / 2} stroke="var(--ink-4)" />
               <text x={W - 44} y={cy} textAnchor="end">{fmt(L0)}</text>
               <text x={cx} y={cy + 4} textAnchor="middle">Ø{fmt(D0)}</text>
             </g>
@@ -449,9 +449,10 @@ export function Thermal({ d }: { d: D }) {
   if (s(c.error) || !batch || tp == null) return <div className="blk-empty">{s(c.error) || '缺数据，算不了'}</div>;
   const rows: [string, D][] = [['一次全投（间歇）', batch], ...(semi ? [[`滴加，累积不超过 ${fmt((n(semi.accumulation) ?? 0) * 100)}%`, semi] as [string, D]] : [])];
   const pick = semi ?? batch;
-  const marks: [string, number, string][] = [['Tp', tp, '#141414'], ...(semi ? [['滴加 MTSR', n(semi.mtsr)!, '#1D4A94'] as [string, number, string]] : []),
-    [semi ? '全投 MTSR' : 'MTSR', n(batch.mtsr)!, '#A00D25'], ...(td24 != null ? [['TD24', td24, '#8A5A00'] as [string, number, string]] : []),
-    ...(mtt != null ? [['MTT', mtt, '#1C6B45'] as [string, number, string]] : [])];
+  // 温度轴（设计稿「对话组件库 ⑧」）：Tp 灰、MTSR 靛蓝（全投的浅一些）、TD24 琥珀、MTT 红
+  const marks: [string, number, string][] = [['Tp', tp, '#3F4450'], ...(semi ? [['滴加 MTSR', n(semi.mtsr)!, '#3B33A6'] as [string, number, string]] : []),
+    [semi ? '全投 MTSR' : 'MTSR', n(batch.mtsr)!, semi ? '#8B86D6' : '#3B33A6'], ...(td24 != null ? [['TD24', td24, '#B76E00'] as [string, number, string]] : []),
+    ...(mtt != null ? [['MTT', mtt, '#C8262B'] as [string, number, string]] : [])];
   const vals = marks.map((m) => m[1]);
   const lo = Math.floor((Math.min(...vals) - 20) / 50) * 50, hi = Math.ceil((Math.max(...vals) + 20) / 50) * 50;
   const pos = (t: number) => `${((t - lo) / (hi - lo)) * 100}%`;

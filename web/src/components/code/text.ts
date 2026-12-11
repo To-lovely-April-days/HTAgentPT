@@ -48,6 +48,12 @@ export function serializeSvg(el: SVGSVGElement): string {
   const box = el.getBoundingClientRect();
   if (!clone.getAttribute('width')) clone.setAttribute('width', String(Math.round(box.width)));
   if (!clone.getAttribute('height')) clone.setAttribute('height', String(Math.round(box.height)));
+  // 画里用了设计令牌（fill="var(--accent)"）：单独存成文件后没有页面样式，换成当时算出来的颜色
+  const root = getComputedStyle(document.documentElement);
+  const resolve = (v: string) => v.replace(/var\((--[\w-]+)\s*(?:,\s*([^)]+))?\)/g, (_, name: string, fb?: string) => root.getPropertyValue(name).trim() || (fb ?? '').trim() || 'currentColor');
+  for (const node of [clone, ...Array.from(clone.querySelectorAll('*'))]) {
+    for (const a of Array.from(node.attributes)) if (a.value.includes('var(')) node.setAttribute(a.name, resolve(a.value));
+  }
   return new XMLSerializer().serializeToString(clone);
 }
 
