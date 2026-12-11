@@ -280,6 +280,9 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .composer { border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
 .chat-composer .composer { padding: 10px 10px 8px 14px; gap: 8px; }
 .composer-input { font-size: 13.5px; line-height: 1.6; }
+/* 输入框起步高一点：对话里约两行，首页约三行半（打长问题不用马上滚） */
+.chat-composer .composer-input { min-height: 52px; }
+.hm2-box .composer-input { min-height: 80px; }
 .composer.big .composer-input { font-size: 14.5px; }
 .composer-bar { gap: 4px; }
 .composer-tool { height: 28px; padding: 0 9px; gap: 5px; border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--ink-2); flex-shrink: 0; }
