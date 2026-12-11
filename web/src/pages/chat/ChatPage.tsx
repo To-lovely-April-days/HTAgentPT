@@ -947,10 +947,11 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
         <div className="att-list">
           {attach.files.map((f) => (
             <div key={f.key} className={'att att-' + f.state} title={f.note ?? f.name}>
-              <FileGlyph name={f.name} size={16} />
+              <FileGlyph name={f.name} size={20} />
               <span className="att-txt">
                 <span className="att-n">{f.name}</span>
                 <span className="att-s">
+                  {(f.state === 'uploading' || f.state === 'parsing') && <span className="comet" style={{ width: 9, height: 9 }} aria-hidden="true" />}
                   {f.state === 'uploading' ? '上传中…' : f.state === 'parsing' ? (f.note ?? '解析中…')
                     : f.state === 'error' ? (f.note ?? '失败') : `${formatSize(f.size)} · ${f.note ?? '已读取'}`}
                 </span>
@@ -990,14 +991,14 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
         {/* 停止单独一个写着字的按钮，不占发送的位置：回答中顺手打下一句、点圆按钮想发送，不会误点成停止 */}
         {busy && (
           <ComposerPrimitive.Cancel className="composer-stop" title="停止生成（做完的部分会留着，可以接着做）">
-            <Icon name="stop" size={11} />停止
+            <Icon name="stop" size={10} />停止
           </ComposerPrimitive.Cancel>
         )}
         <ComposerPrimitive.Send className="composer-send" aria-label="发送">
           <Icon name="up" size={18} stroke={2.2} />
         </ComposerPrimitive.Send>
       </div>
-      {drag && <div className="composer-drop">松开即可添加文件</div>}
+      {drag && <div className="composer-drop"><Icon name="upload" size={18} />松开即可添加文件</div>}
       <InputPet busy={busy} size={big ? 40 : 32} />
     </ComposerPrimitive.Root>
   );
@@ -1016,14 +1017,14 @@ function QuickSkills({ skills }: { skills: NonNullable<PlusProps['skills']> }) {
   return (
     <span className="composer-qs" ref={box}>
       <button type="button" className={'composer-tool' + (open || skills.value ? ' on' : '')} onClick={() => setOpen(!open)}>
-        <Icon name="sliders" size={15} />技能
+        <Icon name="book" size={15} />{skills.value ? skills.value.name : '技能'}
       </button>
       {open && (
         <span className="composer-qs-pop" role="menu">
           {skills.list.map((s) => (
             <button key={s.code} type="button" role="menuitem" className={s.code === skills.value?.code ? 'on' : ''} title={s.description}
               onClick={() => { skills.onChange(s.code === skills.value?.code ? null : s); setOpen(false); }}>
-              <b>{s.name}</b><span>{s.description}</span>
+              <Icon name="book" size={15} /><span className="qs-t"><b>{s.name}</b><span>{s.description}</span></span>{s.code === skills.value?.code && <Icon name="check" size={14} stroke={2.4} className="qs-ok" />}
             </button>
           ))}
         </span>

@@ -22,6 +22,12 @@ export interface PlusProps {
 
 type View = 'main' | 'plugin' | 'scope' | 'project';
 
+/** 插件开关前面的图标（没列到的用拼图）。 */
+const PLUGIN_ICON: Record<string, string> = {
+  web: 'globe', browser: 'external', make_ppt: 'present', process_sim: 'flow', chemical_info: 'flask', hazard_lookup: 'shield',
+  search_literature: 'book', compare_documents: 'scale', image: 'image', translate_file: 'lang', cost_estimate: 'calc', inquiry_form: 'checks',
+};
+
 export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, project, ppt }: PlusProps) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>('main');
@@ -62,26 +68,26 @@ export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, p
             <>
               {onUpload && (
                 <button type="button" role="menuitem" className="pm-i" onClick={() => { done(); onUpload(); }}>
-                  <Icon name="clip" size={15} /><span className="pm-t">上传文件</span><span className="pm-k">Word Excel PPT PDF</span>
+                  <Icon name="upload" size={15} /><span className="pm-t">上传文件<small>Word Excel PPT PDF</small></span>
                 </button>
               )}
               {hasPlugin && (
                 <button type="button" role="menuitem" className="pm-i" onClick={() => setView('plugin')}>
-                  <Icon name="plug" size={15} />
-                  <span className="pm-t">插件{(skills?.value || offCount > 0) && <small>{[skills?.value?.name, offCount > 0 ? `关了 ${offCount} 个` : null].filter(Boolean).join(' · ')}</small>}</span>
+                  <Icon name="puzzle" size={15} />
+                  <span className="pm-t">插件<small>{[skills?.value?.name, offCount > 0 ? `关了 ${offCount} 个` : null].filter(Boolean).join(' · ') || '工具开关、技能'}</small></span>
                   <Icon name="right" size={13} className="pm-r" />
                 </button>
               )}
               {ppt && (
                 <button type="button" role="menuitem" className="pm-i" onClick={() => { done(); ppt.onOpen(); }}>
-                  <Icon name="slides" size={15} /><span className="pm-t"><span>PPT 模板<span className="beta-tag" title="试用版：还在完善，做出来的 PPT 请检查后再用">Beta</span></span><small>{ppt.value ?? '助手按场景挑'}</small></span><Icon name="right" size={13} className="pm-r" />
+                  <Icon name="present" size={15} /><span className="pm-t"><span>PPT 模板<span className="beta-tag" title="试用版：还在完善，做出来的 PPT 请检查后再用">Beta</span></span><small>{ppt.value ?? '助手按场景挑'}</small></span><Icon name="right" size={13} className="pm-r" />
                 </button>
               )}
               {scope && (
                 <>
                   <div className="pm-sep" />
                   <button type="button" role="menuitem" className="pm-i" onClick={() => setView('scope')}>
-                    <Icon name="folder" size={15} /><span className="pm-t">资料范围<small>{scopeLabel(scope.value, scope.options) ?? '全部资料'}</small></span><Icon name="right" size={13} className="pm-r" />
+                    <Icon name="database" size={15} /><span className="pm-t">资料范围<small>{scopeLabel(scope.value, scope.options) ?? '全部资料'}</small></span><Icon name="right" size={13} className="pm-r" />
                   </button>
                 </>
               )}
@@ -89,7 +95,7 @@ export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, p
                 <>
                   <div className="pm-sep" />
                   <button type="button" role="menuitem" className="pm-i" onClick={() => setView('project')}>
-                    <Icon name="box" size={15} /><span className="pm-t">放进项目<small>{cur ? cur.name : '现在不在项目里'}</small></span><Icon name="right" size={13} className="pm-r" />
+                    <Icon name="layers" size={15} /><span className="pm-t">放进项目<small>{cur ? cur.name : '现在不在项目里'}</small></span><Icon name="right" size={13} className="pm-r" />
                   </button>
                 </>
               )}
@@ -98,8 +104,8 @@ export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, p
                   <div className="pm-sep" />
                   <button type="button" role="menuitemcheckbox" aria-checked={memory.on} className="pm-i" onClick={memory.onToggle}
                     title="助手记住你的偏好和在跟的事，回答和首页推荐都会参考；在「个人中心」里能看、能改、能删">
-                    <Icon name="brain" size={15} /><span className="pm-t">记忆<small>{memory.on ? '开着 · 首页按它推荐' : '关着'}</small></span>
-                    {memory.on && <Icon name="check" size={15} stroke={2.2} className="pm-r pm-on" />}
+                    <Icon name="mark" size={15} /><span className="pm-t">记忆<small>{memory.on ? '开着 · 首页按它推荐' : '关着'}</small></span>
+                    <span className={'pm-sw' + (memory.on ? ' on' : '')} aria-hidden="true"><i /></span>
                   </button>
                 </>
               )}
@@ -118,16 +124,17 @@ export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, p
                   return (
                     <button key={p.code} type="button" role="menuitemcheckbox" aria-checked={on} className="pm-i pm-tool" title={p.summary}
                       onClick={() => plugins!.onToggle(p.code)}>
-                      <span className="pm-t">{p.label}</span>
+                      <Icon name={PLUGIN_ICON[p.code] ?? 'puzzle'} size={15} />
+                      <span className="pm-t">{p.label}{p.summary && <small>{p.summary}</small>}</span>
                       <span className={'pm-sw' + (on ? ' on' : '')} aria-hidden="true"><i /></span>
                     </button>
                   );
                 })}
                 {toolRows.length > 0 && skillRows.length > 0 && <div className="pm-sep" />}
                 {skillRows.map((s) => (
-                  <button key={s.code} type="button" role="menuitemradio" aria-checked={skills!.value?.code === s.code} className="pm-i" title={s.description}
+                  <button key={s.code} type="button" role="menuitemradio" aria-checked={skills!.value?.code === s.code} className={'pm-i' + (skills!.value?.code === s.code ? ' on' : '')} title={s.description}
                     onClick={() => { skills!.onChange(skills!.value?.code === s.code ? null : s); done(); }}>
-                    <Icon name="book" size={15} /><span className="pm-t"><span>{s.name}{s.ppt && <span className="beta-tag" title="试用版：还在完善，做出来的 PPT 请检查后再用">Beta</span>}</span></span>
+                    <Icon name="book" size={15} /><span className="pm-t"><span>{s.name}{s.ppt && <span className="beta-tag" title="试用版：还在完善，做出来的 PPT 请检查后再用">Beta</span>}</span><small>技能{s.description ? ` · ${s.description}` : ''}</small></span>
                     {skills!.value?.code === s.code && <Icon name="check" size={14} stroke={2.4} className="pm-r" />}
                   </button>
                 ))}
@@ -157,7 +164,7 @@ export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, p
                   return (
                     <div key={v}>
                       {head && <div className="pm-g">{grp}</div>}
-                      <button type="button" role="menuitemradio" aria-checked={now === v} className="pm-i"
+                      <button type="button" role="menuitemradio" aria-checked={now === v} className={'pm-i' + (now === v ? ' on' : '')}
                         onClick={() => {
                           scope.onChange(v.startsWith('kb:') ? { kbId: v.slice(3), docCategory: null }
                             : v.startsWith('cat:') ? { kbId: null, docCategory: v.slice(4) } : { kbId: null, docCategory: null });
@@ -179,7 +186,7 @@ export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, p
               <div className="pm-list sc">
                 {project.list.length === 0 && <div className="pm-g">还没有项目</div>}
                 {project.list.map((p) => (
-                  <button key={p.id} type="button" role="menuitemradio" aria-checked={project.value === p.id} className="pm-i"
+                  <button key={p.id} type="button" role="menuitemradio" aria-checked={project.value === p.id} className={'pm-i' + (project.value === p.id ? ' on' : '')}
                     onClick={() => { if (project.value !== p.id) project.onChange(p.id); done(); }}>
                     <span className="pj-ic" style={{ background: projectColor(p.id) }}>{p.name.slice(0, 1)}</span>
                     <span className="pm-t">{p.name}{p.ledgerNo && <small>台账 {p.ledgerNo}</small>}</span>

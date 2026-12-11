@@ -274,3 +274,124 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 
 /* 对照原文：右栏 230，与设计稿一致 */
 .cmp-h, .cmp-r { grid-template-columns: minmax(0, 1fr) 230px; gap: 16px; }
+
+/* ── 对话组件库 ① 输入区 ──────────────────────────────────────────────
+   输入框圆角 16 · 1px 细边 · 正文 13.5 · 工具条按钮 28 高 · 开着的（联网、技能、思考改过）淡紫底 · 发送 32 圆实心靛蓝 */
+.composer { border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+.chat-composer .composer { padding: 10px 10px 8px 14px; gap: 8px; }
+.composer-input { font-size: 13.5px; line-height: 1.6; }
+.composer.big .composer-input { font-size: 14.5px; }
+.composer-bar { gap: 4px; }
+.composer-tool { height: 28px; padding: 0 9px; gap: 5px; border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--ink-2); flex-shrink: 0; }
+.composer-tool:has(> svg:only-child) { padding: 0 7px; }
+.composer-tool.on { font-weight: 500; }
+.composer-send, .chat-composer .composer-send { width: 32px; height: 32px; }
+.composer-stop { height: 28px; padding: 0 10px; margin-right: 4px; border: 0; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-strong);
+  background: var(--panel); color: var(--ink-2); font-size: 12px; font-weight: 500; }
+.composer-stop:hover { color: var(--ink); box-shadow: inset 0 0 0 1px #C3C7CF; background: var(--bg-soft); }
+/* 拖文件进来：整框淡紫 + 一圈靛蓝 */
+.composer.drag { border-color: var(--line-strong); border-style: solid; }
+.composer-drop { gap: 8px; background: rgba(243, 242, 252, .92); box-shadow: inset 0 0 0 1.5px var(--accent); font-size: 13px; color: var(--accent); }
+/* 「＋」：28 白圆细圈 */
+.pm-btn { width: 28px; height: 28px; margin-left: -2px; border: 0; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-2); }
+.pm-btn:hover, .pm-btn.on { border: 0; background: var(--bg-soft); color: var(--ink); }
+.pm-btn.on { box-shadow: inset 0 0 0 1px var(--accent-line); background: var(--accent-bg); color: var(--accent); }
+
+/* 弹出菜单（＋、技能、思考）：圆角 12 · 柔和投影 · 一行 = 图标 15 + 名字 12.5 + 一行灰说明 + 右边（› / 开关 / 勾）· 选中淡紫底 */
+.pm-pop, .think-pop, .composer-qs-pop { width: 250px; padding: 6px; border: 0; border-radius: 12px;
+  box-shadow: 0 12px 32px -10px rgba(16, 24, 40, .25), 0 0 0 1px rgba(16, 24, 40, .07); }
+.pm-pop.wide { width: 300px; }
+.think-pop { width: 260px; }
+.composer-qs-pop { width: 260px; }
+.pm-i { gap: 10px; min-height: 0; padding: 7px 9px; font-size: 12.5px; }
+.pm-i:hover { background: var(--bg-soft); }
+.pm-i.on { background: var(--accent-bg); font-weight: 600; }
+.pm-i.on > svg:first-child { color: var(--accent); }
+.pm-t { gap: 1px; }
+.pm-t small { font-size: 11px; font-weight: 400; color: var(--ink-3); }
+.pm-r { color: var(--ink-4); }
+.pm-i.on .pm-r { color: var(--accent); }
+.pm-back { font-size: 12.5px; color: var(--ink); }
+.pm-back:hover, .think-opt:hover:not(:disabled), .composer-qs-pop button:hover { background: var(--bg-soft); }
+.pm-search { height: 32px; margin: 4px 6px 6px; border-color: var(--line-strong); border-radius: 8px; }
+.pm-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.pm-g { font-size: 10.5px; color: var(--ink-4); padding: 6px 9px 2px; }
+.pm-sw { width: 28px; height: 16px; border-radius: 99px; background: #C3C7CF; }
+.pm-sw i { top: 2px; left: 2px; width: 12px; height: 12px; }
+.pm-sw.on { background: var(--accent); }
+.pm-sw.on i { left: 14px; }
+.pm-foot { font-size: 10.5px; color: var(--ink-4); }
+.beta-tag { height: 18px; padding: 0 6px; border-radius: 5px; background: #EEF0F3; color: var(--ink-2); font-size: 10.5px; font-weight: 500; letter-spacing: 0; }
+
+/* 思考深度 */
+.think-btn { border: 0; }
+.think-btn svg { color: inherit; }
+.think-opt { gap: 10px; padding: 7px 9px; align-items: flex-start; }
+.think-opt.sel { background: var(--accent-bg); }
+.think-opt:disabled { opacity: .45; }
+.think-ic { flex: 0 0 auto; margin-top: 2px; width: auto; height: auto; background: none; color: var(--ink-2); }
+.think-opt.sel .think-ic { color: var(--accent); }
+.think-t { font-size: 12.5px; gap: 4px; }
+.think-t i { font-size: 10.5px; color: var(--ink-3); }
+.think-ok { margin-left: auto; color: var(--accent); }
+.think-d { font-size: 11px; line-height: 1.5; }
+.think-foot { font-size: 10.5px; padding: 6px 9px 4px; margin: 4px 0 0; }
+@media (max-width: 560px) { .think-cap { display: none; } }
+
+/* 技能（输入框工具条上的） */
+.composer-qs-pop button { flex-direction: row; align-items: center; gap: 10px; width: 100%; padding: 7px 9px; }
+.composer-qs-pop button > svg:first-child { flex-shrink: 0; color: var(--ink-2); }
+.composer-qs-pop button.on { background: var(--accent-bg); }
+.composer-qs-pop button.on > svg:first-child, .qs-ok { color: var(--accent); }
+.qs-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.composer-qs-pop .qs-t b { font-size: 12.5px; font-weight: 500; }
+.composer-qs-pop button.on .qs-t b { font-weight: 600; }
+.composer-qs-pop .qs-t span { font-size: 11px; color: var(--ink-3); max-width: none; }
+.qs-ok { flex-shrink: 0; }
+
+/* 标签 Chips：24 高 · 圆角 6 · 11.5；技能深色（这一轮按它做），别的灰底 */
+.chipx { height: 24px; max-width: 200px; padding: 0 5px 0 9px; border-radius: 6px; background: #EEF0F3; color: var(--ink-2); font-size: 11.5px; gap: 5px; }
+.chipx:not(:has(button)) { padding-right: 9px; }
+.chipx i { font-size: 11.5px; color: inherit; opacity: .7; }
+.chipx-n { font-weight: 600; }
+.chipx button { width: 16px; height: 16px; border-radius: 4px; color: inherit; opacity: .7; }
+.chipx button:hover { opacity: 1; }
+.chipx.dark { background: var(--ink); color: #fff; }
+.chipx.dark i, .chipx.dark button { color: #fff; }
+
+/* 带上来的文件：浅灰小卡片，名字 11.5 + 一行状态（解析中带彗星尾、大小等宽、没读出来红字） */
+.att-list { gap: 8px; }
+.att { width: 220px; max-width: 100%; gap: 8px; padding: 6px 6px 6px 6px; border: 0; border-radius: 9px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.att-n { font-size: 11.5px; }
+.att-s { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--ink-3); }
+.att-ready .att-s { font-family: var(--mono); }
+.att-uploading .att-s, .att-parsing .att-s { color: var(--ink-3); }
+.att-error { border: 0; background: var(--bg-soft); }
+.att-error .att-s { color: #C8262B; }
+.att-txt { flex: 1; }
+.att-x { width: 20px; height: 20px; color: var(--ink-4); }
+.att-x:hover { background: #EEF0F3; }
+
+/* 本对话的文件：24 高细边小块 */
+.sess-files { gap: 6px; }
+.sess-files .hint { font-size: 11px; }
+.sess-file { height: 24px; padding: 0 8px 0 5px; border: 0; border-radius: 6px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: 11.5px; color: var(--ink); cursor: pointer; }
+.sess-file:hover { box-shadow: inset 0 0 0 1px var(--accent-line); background: var(--accent-bg); }
+.sess-file b { font-weight: 400; color: var(--ink-3); }
+
+/* PPT 模板弹窗：选中的那套 1.5px 靛蓝圈 + 淡紫底 */
+.modal-box.ppt-pick { border-radius: 14px; }
+.ppt-pick-hd b { font-size: 14px; font-weight: 600; }
+.ppt-tile { border: 0; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.ppt-tile.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ppt-tile-n svg { color: var(--accent); }
+.ppt-tile-n { font-size: 12px; }
+
+/* 新建 / 改项目：输入框 34 高 */
+.pjd { border-radius: 14px; padding: 16px; gap: 12px; }
+.pjd > b { font-size: 14px; font-weight: 600; }
+.pjd label { font-size: 11.5px; color: var(--ink-3); }
+.pjd input, .pjd textarea { height: 34px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px; font: inherit; font-size: 12.5px; color: var(--ink); background: var(--panel); box-sizing: border-box; }
+.pjd textarea { height: auto; padding: 8px 11px; line-height: 1.6; resize: vertical; }
+.pjd input:focus, .pjd textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.pjd .pjh-note { background: none; padding: 0; color: #C8262B; }
