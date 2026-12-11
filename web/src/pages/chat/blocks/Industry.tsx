@@ -5,7 +5,8 @@ import type { D } from './util';
 import { list, n, s, strs } from './util';
 import { Refs } from './Refs';
 import { Icon } from '../../../components/Icons';
-import { Notice, Tag } from '../../../components/Kit';
+import { KvList, Notice, Status, Tag } from '../../../components/Kit';
+import type { Tone } from '../../../components/Kit';
 
 // ── 设备数据表 ───────────────────────────────────
 export function Datasheet({ d }: { d: D }) {
@@ -40,31 +41,32 @@ export function Datasheet({ d }: { d: D }) {
 }
 
 // ── 技术偏离表 ───────────────────────────────────
-const DEV: Record<string, string> = { 无偏离: 'ok', 正偏离: 'pos', 负偏离: 'neg' };
+/** 偏离只用标签说：无偏离绿、负偏离红、正偏离淡紫；那一行不涂色。 */
+const DEV: Record<string, Tone> = { 无偏离: 'ok', 正偏离: 'acc', 负偏离: 'err' };
 export function Deviation({ d }: { d: D }) {
   const items = list(d.items);
   const count = (t: string) => items.filter((x) => s(x.type) === t).length;
   return (
     <div>
       <div className="blk-chips">
-        {Object.keys(DEV).map((t) => <span key={t} className={'dev-pill ' + DEV[t]}>{t} {count(t)}</span>)}
+        {Object.keys(DEV).map((t) => <Tag key={t} kind={DEV[t]}>{t} <span className="m">{count(t)}</span></Tag>)}
       </div>
       <div className="dc-scroll">
         <table className="dc-table">
           <thead><tr><th>条款</th><th>客户要求</th><th>我方响应</th><th>偏离</th></tr></thead>
           <tbody>
             {items.map((x, i) => (
-              <tr key={i} className={s(x.type) === '负偏离' ? 'neg-row' : ''}>
+              <tr key={i}>
                 <td className="mono">{s(x.clause)}</td>
                 <td>{s(x.requirement)}</td>
                 <td><span className="cell-main" style={{ fontWeight: 400 }}>{s(x.response)}</span>{s(x.note) && <span className="cell-sub">{s(x.note)}</span>}</td>
-                <td><span className={'dev-pill ' + (DEV[s(x.type)] ?? 'ok')}>{s(x.type) || '—'}</span></td>
+                <td>{s(x.type) ? <Tag kind={DEV[s(x.type)] ?? 'mute'}>{s(x.type)}</Tag> : <span className="muted">—</span>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {count('负偏离') > 0 && <div className="blk-foot-warn">有 {count('负偏离')} 项负偏离，投标前要和客户澄清。</div>}
+      {count('负偏离') > 0 && <div className="blk-foot-warn"><Icon name="warn" size={13} />有 {count('负偏离')} 项负偏离，投标前要和客户澄清。</div>}
     </div>
   );
 }
@@ -102,8 +104,8 @@ export function OpWindow({ d }: { d: D }) {
         );
       })}
       <div className="blk-legend">
-        <span><i style={{ background: '#cfe6d9' }} />正常操作</span><span><i style={{ background: '#f5e2be' }} />报警区</span>
-        <span><i style={{ background: '#a00d25', width: 2 }} />设计值</span><span><i className="lg-tri" />要求值</span>
+        <span><i style={{ background: '#E8F5EE', boxShadow: 'inset 0 0 0 1px #BFE3CF' }} />正常操作</span><span><i style={{ background: '#FFF6E5' }} />报警区</span>
+        <span><i style={{ background: '#C8262B', width: 2 }} />设计值</span><span><i className="lg-tri" />要求值</span>
       </div>
       {s(d.conclusion) && <Notice tone="warn" title="结论" detail={s(d.conclusion)} />}
     </div>
@@ -111,11 +113,11 @@ export function OpWindow({ d }: { d: D }) {
 }
 
 // ── 故障诊断树 ───────────────────────────────────
-const LIKE: Record<string, [string, string]> = { 高: ['85%', '#a00d25'], 中: ['55%', '#b4690e'], 低: ['25%', '#6b6b6b'] };
+const LIKE: Record<string, [string, string]> = { 高: ['85%', 'var(--accent)'], 中: ['55%', 'var(--accent)'], 低: ['25%', 'var(--accent)'] };
 export function FaultTree({ d }: { d: D }) {
   return (
     <div className="blk-ftree">
-      <div className="root">现象：{s(d.symptom)}</div>
+      <div className="root"><i aria-hidden="true" />现象：{s(d.symptom)}</div>
       {list(d.causes).map((c, i) => {
         const [w, col] = LIKE[s(c.likelihood)] ?? LIKE.中;
         return (
@@ -135,7 +137,8 @@ export function FaultTree({ d }: { d: D }) {
 }
 
 // ── 风险矩阵 ─────────────────────────────────────
-const riskColor = (sc: number) => (sc >= 15 ? '#f2b8bf' : sc >= 8 ? '#f5d9a8' : sc >= 4 ? '#f3ebc6' : '#ddefe4');
+// 只有风险矩阵用面积色（它本身就是分级）：很淡的绿黄橙红
+const riskColor = (sc: number) => (sc >= 15 ? '#F6D5D6' : sc >= 8 ? '#F9E2C4' : sc >= 4 ? '#FBF1C8' : '#E3F1E8');
 export function RiskMatrix({ d }: { d: D }) {
   const items = list(d.items).map((x, i) => ({ id: s(x.id) || `R${i + 1}`, l: Math.min(5, Math.max(1, n(x.likelihood) ?? 1)), sv: Math.min(5, Math.max(1, n(x.severity) ?? 1)), t: s(x.title), m: s(x.measure) }));
   const cells = [];
@@ -203,34 +206,30 @@ export function Properties({ d }: { d: D }) {
       <div className="blk-prop-hd">
         <b>{s(d.substance)}</b>
         {s(d.cas) && <span className="mono muted">CAS {s(d.cas)}</span>}
-        {s(d.condition) && <span className="unit-chip">{s(d.condition)}</span>}
+        {s(d.condition) && <Tag>{s(d.condition)}</Tag>}
         {s(d.phase) && <Tag>{s(d.phase)}</Tag>}
       </div>
-      <dl className="spec-grid">
-        {list(d.items).map((p, i) => (
-          <div key={i} className="spec-item"><dt>{s(p.name)}</dt><dd>{s(p.value)} <span className="unit">{s(p.unit)}</span></dd></div>
-        ))}
-      </dl>
+      <KvList className="blk-kv" items={list(d.items).map((p) => ({ name: s(p.name), value: s(p.value), unit: s(p.unit) || undefined }))} />
       {(s(d.source) || s(d.note)) && <div className="blk-sub-note">{[s(d.source) && `来源：${s(d.source)}`, s(d.note)].filter(Boolean).join('　')}</div>}
     </div>
   );
 }
 
 // ── 规范条款 ─────────────────────────────────────
-const STATUS: Record<string, string> = { 现行: 'ok', 废止: 'bad', 即将实施: 'mid' };
+const STATUS: Record<string, Tone> = { 现行: 'ok', 废止: 'err', 即将实施: 'warn' };
 export function Clause({ d }: { d: D }) {
   return (
     <div className="blk-clause">
       <div className="hd">
         <b className="mono std">{s(d.standard)}</b>
-        {s(d.status) && <span className={'st-pill ' + (STATUS[s(d.status)] ?? 'gray')}>{s(d.status)}</span>}
+        {s(d.status) && <Tag kind={STATUS[s(d.status)] ?? 'mute'}>{s(d.status)}</Tag>}
         {s(d.title) && <span className="muted">{s(d.title)}</span>}
       </div>
       <div className="txt">
         <b className="mono">{s(d.clause)}</b>
         <span>「{s(d.text)}」<Refs v={d.ref} />
-          {d.verified === true && <span className="chk ok"><Icon name="check" size={13} stroke={2.2} style={{ verticalAlign: '-2px', marginRight: 3 }} />已核对原文</span>}
-          {d.verified === false && <span className="chk bad">原文里没找到这段，请核对</span>}</span>
+          {d.verified === true && <span className="chk ok"><Icon name="check" size={12} stroke={2.2} />已核对原文</span>}
+          {d.verified === false && <span className="chk warn"><Icon name="warn" size={12} />原文里没找到这段，请核对</span>}</span>
       </div>
       <dl className="kv">
         {s(d.applies) && <><dt>适用</dt><dd>{s(d.applies)}</dd></>}
@@ -245,7 +244,7 @@ export function Clause({ d }: { d: D }) {
 const OK: Record<string, [ReactNode, string]> = {
   yes: [<Icon key="ok" name="check" size={13} stroke={2.4} style={{ verticalAlign: '-2px' }} />, 'ok'],
   no: [<Icon key="bad" name="x" size={13} stroke={2.4} style={{ verticalAlign: '-2px' }} />, 'bad'],
-  partial: ['!', 'mid'],
+  partial: [<Icon key="mid" name="warn" size={13} style={{ verticalAlign: '-2px' }} />, 'mid'],
 };
 export function Match({ d }: { d: D }) {
   const items = list(d.items);
@@ -262,7 +261,7 @@ export function Match({ d }: { d: D }) {
           {items.map((x, i) => {
             const [mk, cls] = OK[s(x.ok)] ?? OK.partial;
             return (
-              <tr key={i} className={cls === 'bad' ? 'neg-row' : ''}>
+              <tr key={i}>
                 <td>{s(x.need)}</td><td className="num muted">{s(x.required)}</td><td className="num strong">{s(x.offered)}</td>
                 <td className={'mark ' + cls} style={{ textAlign: 'center' }}><b>{mk}</b></td>
               </tr>
@@ -275,7 +274,7 @@ export function Match({ d }: { d: D }) {
 }
 
 // ── 跟进事项 ─────────────────────────────────────
-const FU: Record<string, string> = { 待办: 'gray', 进行中: 'mid', 已完成: 'ok', 客户方: 'info' };
+const FU: Record<string, 'queue' | 'run' | 'ok' | 'wait'> = { 待办: 'queue', 进行中: 'run', 已完成: 'ok', 客户方: 'wait' };
 export function Followups({ d }: { d: D }) {
   const today = new Date().toISOString().slice(0, 10);
   const year = today.slice(0, 4);
@@ -293,8 +292,8 @@ export function Followups({ d }: { d: D }) {
         {list(d.items).map((x, i) => (
           <tr key={i}>
             <td>{s(x.task)}</td><td className="muted">{s(x.owner)}</td>
-            <td className={'tnum' + (late(s(x.due), s(x.status)) ? ' bad-t' : '')}>{s(x.due)}{late(s(x.due), s(x.status)) ? ' · 已过期' : ''}</td>
-            <td><span className={'st-pill ' + (FU[s(x.status)] ?? 'gray')}>{s(x.status) || '待办'}</span></td>
+            <td className="m">{s(x.due)}{late(s(x.due), s(x.status)) && <span className="bad-t"> · 已过期</span>}</td>
+            <td><Status kind={FU[s(x.status)] ?? 'queue'}>{s(x.status) || '待办'}</Status></td>
           </tr>
         ))}
       </tbody>
@@ -343,10 +342,11 @@ export function Gantt({ d }: { d: D }) {
         </div>
       </div>
       <div className="blk-legend">
-        <span><i style={{ background: '#1c6b45' }} />已完成</span><span><i style={{ background: '#2a4a85' }} />进行中 / 计划</span>
-        <span><i style={{ background: '#b4690e' }} />延期</span><span>◆ 里程碑</span>{showToday && <span><i style={{ background: '#a00d25', width: 2 }} />今天</span>}
-        {s(d.conclusion) && <span className="src warn" style={{ fontWeight: 600 }}>{s(d.conclusion)}</span>}
+        <span><i style={{ background: 'var(--ok)' }} />完成</span><span><i style={{ background: 'var(--accent)' }} />进行中</span>
+        <span><i style={{ background: '#C3C7CF' }} />计划</span><span><i style={{ background: '#C8262B' }} />延期</span>
+        <span><i className="g-ms-lg" />里程碑</span>{showToday && <span><i style={{ background: 'var(--accent)', width: 2 }} />今天</span>}
       </div>
+      {s(d.conclusion) && <div className="blk-sub-note">结论：{s(d.conclusion)}</div>}
     </div>
   );
 }
