@@ -29,6 +29,8 @@
 .gd-hd > b { font-size: 14px; font-weight: 600; color: var(--ink); }
 .gd-sub { font-size: 11.5px; color: var(--ink-3); }
 .gd-m { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.gd-tour { margin-left: auto; }
+.gd-tour + .gd-auto { margin-left: 8px; }
 .gd-auto { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-2); cursor: pointer; position: relative; }
 .gd-auto input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .gd-sw { width: 28px; height: 16px; border-radius: 99px; background: #C3C7CF; position: relative; transition: background .15s; }
@@ -99,4 +101,28 @@
   .gd-cur, .gd-cam, .gd-fr { transition: none; }
   .gd-fr .sweep { animation: none; }
   .gd, .gd-mask, .gd-first, .gd-say { animation: none; }
+}
+
+/* ── 菜单指引（设计稿「第一次进来的菜单指引」）：压暗、靛蓝圈 + 淡紫晕、白气泡 ─────────────── */
+.mt-mask { position: fixed; inset: 0; z-index: 220; background: rgba(22, 24, 29, .45); display: flex; align-items: center; justify-content: center; padding: 16px; animation: gd-fade .2s ease both; }
+.mt-layer { position: fixed; inset: 0; z-index: 220; }
+.mt-block { position: absolute; inset: 0; }
+.mt-ring { position: fixed; z-index: 1; pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px rgba(59, 51, 166, .25), 0 0 0 9999px rgba(22, 24, 29, .45);
+  transition: left .3s cubic-bezier(.2, .8, .2, 1), top .3s cubic-bezier(.2, .8, .2, 1), width .3s, height .3s; }
+.mt-card { background: var(--panel); border-radius: 12px; box-shadow: 0 16px 40px -12px rgba(16, 24, 40, .35), 0 0 0 1px rgba(16, 24, 40, .06);
+  padding: 14px 16px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.mt-welcome { width: min(340px, 100%); animation: gd-pop .3s cubic-bezier(.2, .8, .2, 1) both; }
+.mt-bubble { position: fixed; z-index: 2; width: 300px; animation: gd-pop .3s cubic-bezier(.2, .8, .2, 1) both; }
+.mt-arrow { position: absolute; top: -6px; width: 12px; height: 12px; background: var(--panel); transform: rotate(45deg); box-shadow: -1px -1px 0 rgba(16, 24, 40, .06); }
+.mt-n { font-family: var(--mono); font-size: 11px; color: var(--ink-4); }
+.mt-t { font-size: 14px; font-weight: 600; color: var(--ink); }
+.mt-x { font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
+.mt-a { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.mt-a .kb-text { padding-left: 0; color: var(--ink-3); }
+.mt-dots { display: inline-flex; gap: 4px; margin: 0 auto; }
+.mt-dots i { width: 6px; height: 6px; border-radius: 3px; background: #DADDE3; transition: width .2s; }
+.mt-dots i.on { width: 14px; background: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .mt-mask, .mt-welcome, .mt-bubble { animation: none; }
+  .mt-ring, .mt-dots i { transition: none; }
 }

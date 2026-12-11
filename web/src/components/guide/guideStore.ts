@@ -9,7 +9,7 @@ const K = { seen: 'ht.guide.seen', done: 'ht.guide.done', at: 'ht.guide.at', lat
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 存不了就只在本页有效 */ } };
 
-interface State { open: boolean; step: string | null; done: string[]; seenVersion: number; later: boolean; at: string | null }
+interface State { open: boolean; step: string | null; done: string[]; seenVersion: number; later: boolean; at: string | null; tour: boolean }
 
 let state: State = {
   open: false, step: null,
@@ -17,6 +17,7 @@ let state: State = {
   seenVersion: Number(read(K.seen) ?? 0) || 0,
   later: read(K.later) === '1',
   at: read(K.at),
+  tour: false,
 };
 const subs = new Set<() => void>();
 const set = (p: Partial<State>) => { state = { ...state, ...p }; subs.forEach((f) => f()); };
@@ -39,7 +40,14 @@ export const guide = {
   },
   /** 第一次登录的小卡片点了「以后再说」：不再自己冒出来。 */
   later() { write(K.later, '1'); write(K.seen, String(GUIDE_VERSION)); set({ later: true, seenVersion: GUIDE_VERSION }); },
+  /** 菜单指引：开始（第一次进来自动开、教程窗口里「重看菜单指引」）和结束。 */
+  startTour() { set({ open: false, tour: true }); },
+  endTour(uid: string) { write(tourKey(uid), '1'); set({ tour: false }); },
+  /** 这个账号在这台电脑上看过（或跳过）菜单指引没有。 */
+  tourSeen(uid: string) { return read(tourKey(uid)) === '1'; },
 };
+
+const tourKey = (uid: string) => `ht.tour.menu.${uid}`;
 
 export function useGuide(): State {
   return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => state);

@@ -13,6 +13,8 @@ import { Perm } from './lib/types';
 import { GuideHost, HelpButton } from './components/guide/Guide';
 import type { GuidePaths } from './components/guide/Guide';
 import type { Group } from './components/guide/steps';
+import { MenuTourHost, TOUR_HELP, TOUR_TEXT } from './components/guide/MenuTour';
+import type { TourStep } from './components/guide/MenuTour';
 
 const GUIDE_PATHS: GuidePaths = { drive: '/files', approvals: '/approvals' };
 
@@ -133,13 +135,22 @@ export default function Shell() {
   const p = location.pathname;
   const guideHere: Group = p.startsWith('/files') ? 'drive' : p.startsWith('/approvals') ? 'review' : 'enter';
 
+  // 菜单指引：顶栏从左到右每一项一步，再加管理后台和 ? 教程；第一次进首页（审批那项定下来之后）自动开
+  const tourSteps: TourStep[] = inAdmin ? [] : [
+    ...topNav.map((i) => ({ sel: `.app-nv[href="${i.to}"]`, title: i.label, text: TOUR_TEXT[i.to] ?? '' })),
+    ...(canAdmin ? [{ sel: '.app-top-a[href="/admin"]', title: '管理后台', text: TOUR_TEXT['/admin'] }] : []),
+    ...(guideGroups.length > 0 ? [TOUR_HELP] : []),
+  ];
+  const tourReady = !inAdmin && location.pathname === (topNav[0]?.to ?? '/chat') && !(isEmployee && approvals.isLoading);
+
   // 只开资料夹：员工打开主界面也转到资料夹的独立入口（/drive）；后台照常进
   if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
 
   return (
     <div className={'shell' + (inAdmin ? ' admin' : '') + (hasSide ? '' : ' noside')}>
       <Splash sub="企业智能协作平台" />
-      <GuideHost groups={guideGroups} here={guideHere} paths={GUIDE_PATHS} />
+      <GuideHost groups={guideGroups} here={guideHere} paths={GUIDE_PATHS} tour={tourSteps.length > 0} />
+      <MenuTourHost uid={profile.id} steps={tourSteps} ready={tourReady} />
       {/* 顶栏（和设计稿一样）：左边标志，中间各功能入口（选中的图标变成靛蓝实心圆、字加粗），右边 ? 教程、管理后台和自己 */}
       <header className="app-top">
         <NavLink to={inAdmin ? '/admin' : (topNav[0]?.to ?? '/chat')} end className="app-brand" aria-label={inAdmin ? '后台首页' : '首页'}>
@@ -163,7 +174,7 @@ export default function Shell() {
               <i />{m.mode === 'stub' ? '演示应答' : m.online ? '对话模型在线' : '对话模型不在线'}
             </span>
           )}
-          {guideGroups.length > 0 && <HelpButton />}
+          {guideGroups.length > 0 && <HelpButton noFirst={tourSteps.length > 0} />}
           {inAdmin
             ? (canChat || profile.driveOnly) && (
               <NavLink to={canChat ? '/chat' : '/drive'} className="app-top-a"><Icon name="back" size={15} /><span>{canChat ? '回到对话' : '回到资料夹'}</span></NavLink>

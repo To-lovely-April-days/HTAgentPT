@@ -16,9 +16,10 @@ export type GuidePaths = Partial<Record<Step['tryIt']['path'], string>>;
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 /** 顶栏右上角的 ? 按钮（含第一次登录的小卡片、更新小点）。 */
-export function HelpButton() {
+export function HelpButton({ noFirst = false }: { noFirst?: boolean }) {
   const g = useGuide();
-  const first = g.seenVersion === 0 && !g.later && !g.open;
+  // 主界面第一次进来有菜单指引（最后一步停在这个按钮上），不再冒「第一次用？」小卡片
+  const first = !noFirst && g.seenVersion === 0 && !g.later && !g.open;
   const fresh = !first && g.seenVersion < GUIDE_VERSION;
   return (
     <span className="gd-help-w">
@@ -46,7 +47,7 @@ export function HelpButton() {
 
 /** 教程窗口 + 「在真的界面上试试」的框。每个外框（主界面、资料夹、登录页）放一个。
  *  groups：这个人能看哪几章；here：现在在哪一章的页面；paths：试一试要去的页面。 */
-export function GuideHost({ groups, here, paths, canTry = true }: { groups: Group[]; here: Group; paths: GuidePaths; canTry?: boolean }) {
+export function GuideHost({ groups, here, paths, canTry = true, tour = false }: { groups: Group[]; here: Group; paths: GuidePaths; canTry?: boolean; tour?: boolean }) {
   const g = useGuide();
   const nav = useNavigate();
   const loc = useLocation();
@@ -90,7 +91,7 @@ export function GuideHost({ groups, here, paths, canTry = true }: { groups: Grou
   const endSpot = useCallback(() => setSpot(null), []);
   return (
     <>
-      {g.open && steps.length > 0 && <Player steps={steps} start={start} done={g.done} onTry={canTry ? tryIt : undefined} />}
+      {g.open && steps.length > 0 && <Player steps={steps} start={start} done={g.done} onTry={canTry ? tryIt : undefined} tour={tour} />}
       {spot && <Spotlight sel={spot.sel} tip={spot.tip} onDone={endSpot} />}
     </>
   );
@@ -137,7 +138,7 @@ function measure(box: HTMLDivElement | null) {
   return out;
 }
 
-function Player({ steps, start, done, onTry }: { steps: Step[]; start: number; done: string[]; onTry?: (s: Step) => void }) {
+function Player({ steps, start, done, onTry, tour }: { steps: Step[]; start: number; done: string[]; onTry?: (s: Step) => void; tour?: boolean }) {
   const [i, setI] = useState(start);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -224,6 +225,7 @@ function Player({ steps, start, done, onTry }: { steps: Step[]; start: number; d
           <Icon name="help" size={16} />
           <b>使用教程</b>
           <span className="gd-sub">{steps.length} 步 · 大约 {Math.max(1, Math.ceil(total / 60))} 分钟 · 看完 {steps.filter((s) => done.includes(s.id)).length} 步</span>
+          {tour && <button type="button" className="kb kb-text kb-sm gd-tour" onClick={() => guide.startTour()}>重看菜单指引</button>}
           <label className="gd-auto"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /><span className={'gd-sw' + (auto ? ' on' : '')}><i /></span>自动放下一步</label>
           <button type="button" className="gd-x" aria-label="关闭教程" onClick={() => guide.close()}><Icon name="x" size={16} /></button>
         </header>
