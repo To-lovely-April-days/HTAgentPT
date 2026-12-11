@@ -934,9 +934,18 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .wk-note { font-size: 11.5px; color: var(--ink-3); }
 .wk-note b { font-weight: 500; color: var(--ink-2); }
 /* 首页技能：圆角胶囊，细边 */
-.hm2-chip { height: 32px; padding: 0 12px 0 8px; gap: 6px; border-radius: 99px; border-color: var(--line-strong); font-size: 12.5px; color: var(--ink-2); }
-.hm2-chip:hover { border-color: var(--accent-line); background: var(--accent-bg); box-shadow: none; color: var(--accent-ink); }
-.hm2-chip-i { width: auto; height: auto; background: none; color: inherit; }
 /* 项目页：台账号淡紫标签（原来浅蓝） */
 .pjh-tag { height: 20px; padding: 0 7px; border-radius: 5px; background: #EEF0F3; font-size: 11px; font-weight: 500; color: var(--ink-2); }
 .pjh-tag.ledger { background: var(--accent-bg); color: var(--accent); }
+
+/* ── 首页 · 干净版（设计稿「首页 · 干净版」甲）：只有标志和输入框，一组放在比正中略高一点 ───────── */
+.hm2-clean .hm2-center { padding: 0 0 9vh; }
+.hm2-clean .hm2-logo { padding-top: 0; }
+.hm2-box { width: 100%; max-width: 680px; margin-top: 34px; text-align: left; }
+.hm2-box .composer { padding: 12px 12px 8px 14px; gap: 10px; }
+.hm2-clean .hm2-note { margin: 14px 0 0; padding: 2px 4px; border: 0; border-radius: 6px; background: none; gap: 6px; font-size: 12px; color: var(--ink-3); cursor: pointer; }
+.hm2-clean .hm2-note i { width: 6px; height: 6px; background: var(--accent); }
+.hm2-clean .hm2-note .m { font-size: 11.5px; color: var(--ink-3); }
+.hm2-clean .hm2-note b { color: var(--accent); font-weight: 600; margin-left: 2px; }
+.hm2-clean .hm2-note svg { color: var(--accent); }
+.hm2-clean .hm2-note:hover { background: var(--accent-bg); }
