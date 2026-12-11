@@ -20,7 +20,6 @@ export async function exportXlsx(name: string, rows: (string | number | null)[][
   XLSX.writeFile(wb, `${name || '导出'}.xlsx`);
 }
 
-export const PALETTE = ['#2A4A85', '#C26A00', '#1C6B45', '#5A3A8A', '#22606F', '#A00D25', '#6B6B6B'];
 
 /** 坐标轴取整：0、1、2、2.5、5 × 10ⁿ 一档。 */
 export function niceMax(v: number): number {

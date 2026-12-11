@@ -1,10 +1,14 @@
 // 通用组件：关键数字、提示框、图表、步骤、时间线、检查清单、方案卡、计算过程、流程图、原文引用。
 import { useMemo, useState } from 'react';
 import type { D } from './util';
-import { fmt, list, niceMax, niceStep, nums, PALETTE, s, strs, tickFractions } from './util';
+import { fmt, list, niceMax, niceStep, nums, s, strs, tickFractions } from './util';
 import { Refs } from './Refs';
 import { Icon } from '../../../components/Icons';
-import { KvList, Notice } from '../../../components/Kit';
+import { KvList, Notice, Tag } from '../../../components/Kit';
+
+/** 图表颜色（设计稿「对话组件库 ⑥」）：主序列靛蓝、第二序列青，再往后是灰阶；饼用靛蓝深浅。 */
+const SERIES = ['#3B33A6', '#0E7C86', '#8B86D6', '#6B7280', '#C3C7CF'];
+const PIE = ['#3B33A6', '#7C75D0', '#B9B5E8', '#C3C7CF', '#6B7280', '#0E7C86', '#E2E4E9'];
 import { renderToString } from 'katex';
 import 'katex/dist/katex.min.css';
 
@@ -29,7 +33,7 @@ export function Callout({ d }: { d: D }) {
 // ── 图表 ─────────────────────────────────────────
 export function Chart({ d, title }: { d: D; title: string }) {
   const cats = strs(d.categories);
-  const series = list(d.series).map((x, i) => ({ name: s(x.name) || `系列 ${i + 1}`, values: nums(x.values), type: s(x.type) || s(d.type) || 'bar', right: s(x.axis) === 'right', color: PALETTE[i % PALETTE.length] }));
+  const series = list(d.series).map((x, i) => ({ name: s(x.name) || `系列 ${i + 1}`, values: nums(x.values), type: s(x.type) || s(d.type) || 'bar', right: s(x.axis) === 'right', color: SERIES[i % SERIES.length] }));
   if (s(d.type) === 'pie') return <Pie cats={cats} values={series[0]?.values ?? []} title={title} />;
   if (cats.length === 0 || series.length === 0) return <div className="muted" style={{ padding: 16 }}>图表没有数据</div>;
   const W = 640, H = 260, L = 48, R = series.some((x) => x.right) ? 52 : 16, T = 22, B = 34;
@@ -46,23 +50,23 @@ export function Chart({ d, title }: { d: D; title: string }) {
   return (
     <div className="blk-chart">
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={title || '图表'}>
-        {s(d.y_label) && <text x={4} y={12} fontSize="11" fill="#6b6b6b">{s(d.y_label)}</text>}
-        {s(d.y2_label) && <text x={W - 4} y={12} fontSize="11" fill="#8a4a00" textAnchor="end">{s(d.y2_label)}</text>}
+        {s(d.y_label) && <text x={4} y={12} fontSize="11" fill="var(--ink-3)">{s(d.y_label)}</text>}
+        {s(d.y2_label) && <text x={W - 4} y={12} fontSize="11" fill="var(--ink-3)" textAnchor="end">{s(d.y2_label)}（右轴）</text>}
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={L} x2={W - R} y1={T + ph * (1 - t)} y2={T + ph * (1 - t)} stroke={t === 0 ? '#dededb' : '#f1f1ef'} />
-            <text x={L - 6} y={T + ph * (1 - t) + 4} fontSize="11" fill="#6b6b6b" textAnchor="end">{fmt(maxL * t)}</text>
-            {R > 16 && <text x={W - R + 6} y={T + ph * (1 - t) + 4} fontSize="11" fill="#8a4a00">{fmt(maxR * t)}</text>}
+            <line x1={L} x2={W - R} y1={T + ph * (1 - t)} y2={T + ph * (1 - t)} stroke={t === 0 ? 'var(--line-strong)' : 'var(--line-soft)'} />
+            <text x={L - 6} y={T + ph * (1 - t) + 4} fontSize="11" fill="var(--ink-3)" textAnchor="end" className="tnum">{fmt(maxL * t)}</text>
+            {R > 16 && <text x={W - R + 6} y={T + ph * (1 - t) + 4} fontSize="11" fill="var(--ink-3)" className="tnum">{fmt(maxR * t)}</text>}
           </g>
         ))}
-        {cats.map((c, i) => <text key={c + i} x={L + step * (i + 0.5)} y={H - 12} fontSize="12" fill="#4a4a4a" textAnchor="middle">{c}</text>)}
+        {cats.map((c, i) => <text key={c + i} x={L + step * (i + 0.5)} y={H - 12} fontSize="11.5" fill="var(--ink-3)" textAnchor="middle">{c}</text>)}
         {bars.map((b, bi) => b.values.map((v, i) => {
           const x = L + step * (i + 0.5) - (bw * bars.length) / 2 + bw * bi;
           const top = y(v, b.right);
           return (
             <g key={`${bi}-${i}`}>
               <rect x={x + 1} y={top} width={bw - 2} height={T + ph - top} rx={3} fill={b.color} />
-              {labelBars && <text x={x + bw / 2} y={top - 5} fontSize="11" fontWeight="600" textAnchor="middle" fill="#141414">{fmt(v)}</text>}
+              {labelBars && <text x={x + bw / 2} y={top - 5} fontSize="11" fontWeight="600" textAnchor="middle" fill="var(--ink)" className="tnum">{fmt(v)}</text>}
             </g>
           );
         }))}
@@ -70,10 +74,10 @@ export function Chart({ d, title }: { d: D; title: string }) {
           const pts = ln.values.map((v, i) => [L + step * (i + 0.5), y(v, ln.right)] as const);
           return (
             <g key={li}>
-              <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={ln.color} strokeWidth="2.5" strokeLinejoin="round" />
+              <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={ln.color} strokeWidth="2" strokeLinejoin="round" />
               {pts.map((p, i) => (
                 <g key={i}>
-                  <circle cx={p[0]} cy={p[1]} r={4} fill="#fff" stroke={ln.color} strokeWidth="2" />
+                  <circle cx={p[0]} cy={p[1]} r={3} fill="#fff" stroke={ln.color} strokeWidth="1.6" />
                   {cats.length <= 12 && <text x={p[0]} y={p[1] - 9} fontSize="11" textAnchor="middle" fill={ln.color}>{fmt(ln.values[i])}</text>}
                 </g>
               ))}
@@ -100,7 +104,7 @@ function Pie({ cats, values, title }: { cats: string[]; values: number[]; title:
     const p = (a: number, r: number) => [100 + r * Math.sin(a), 100 - r * Math.cos(a)];
     const [x0, y0] = p(a0, 90), [x1, y1] = p(a1, 90), [x2, y2] = p(a1, 52), [x3, y3] = p(a0, 52);
     const large = a1 - a0 > Math.PI ? 1 : 0;
-    return { d: `M${x0},${y0} A90,90 0 ${large} 1 ${x1},${y1} L${x2},${y2} A52,52 0 ${large} 0 ${x3},${y3} Z`, color: PALETTE[i % PALETTE.length], label: cats[i] ?? `第 ${i + 1} 项`, v };
+    return { d: `M${x0},${y0} A90,90 0 ${large} 1 ${x1},${y1} L${x2},${y2} A52,52 0 ${large} 0 ${x3},${y3} Z`, color: PIE[i % PIE.length], label: cats[i] ?? `第 ${i + 1} 项`, v };
   });
   return (
     <div className="blk-pie">
@@ -109,7 +113,7 @@ function Pie({ cats, values, title }: { cats: string[]; values: number[]; title:
       </svg>
       <div className="blk-pie-legend">
         {arcs.map((a, i) => (
-          <span key={i}><i style={{ background: a.color }} />{a.label}<b className="tnum">{fmt(a.v)}</b><span className="muted tnum">{((a.v / total) * 100).toFixed(1)}%</span></span>
+          <span key={i}><i style={{ background: a.color }} />{a.label}<b className="tnum">{fmt(a.v)}</b><span className="muted tnum">{((a.v / total) * 100).toFixed(1)} %</span></span>
         ))}
       </div>
     </div>
@@ -188,10 +192,10 @@ export function Options({ d }: { d: D }) {
     <div className="blk-options">
       {list(d.items).map((o, i) => (
         <div key={i} className={'opt' + (o.recommended === true || s(o.recommended) === 'true' ? ' rec' : '')}>
-          <span className="hd"><b>{s(o.name)}</b>{(o.recommended === true || s(o.recommended) === 'true') && <span className="tag">推荐</span>}</span>
+          <span className="hd"><b>{s(o.name)}</b>{(o.recommended === true || s(o.recommended) === 'true') && <Tag kind="acc">推荐</Tag>}</span>
           {s(o.price) && <span className="price">{s(o.price)}</span>}
-          {strs(o.pros).map((p, j) => <span key={'p' + j} className="pro">+ {p}</span>)}
-          {strs(o.cons).map((p, j) => <span key={'c' + j} className="con">− {p}</span>)}
+          {strs(o.pros).map((p, j) => <span key={'p' + j} className="pro"><i>+</i>{p}</span>)}
+          {strs(o.cons).map((p, j) => <span key={'c' + j} className="con"><i>−</i>{p}</span>)}
         </div>
       ))}
     </div>
@@ -312,7 +316,7 @@ export function Flow({ d, title }: { d: D; title: string }) {
   return (
     <div className="blk-flow">
       <svg viewBox={`0 0 ${W} ${H}`} width={Math.min(W, 900)} style={{ maxWidth: '100%' }} role="img" aria-label={title || '流程图'}>
-        <defs><marker id="blk-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b6b6b" /></marker></defs>
+        <defs><marker id="blk-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink-4)" /></marker></defs>
         {edges.map((e, i) => {
           const a = pos.get(e.from)!, b = pos.get(e.to)!;
           const back = b.x <= a.x;
@@ -321,8 +325,8 @@ export function Flow({ d, title }: { d: D; title: string }) {
           const path = back ? `M${x1},${y1} C${x1},${y1 + 34} ${x2},${y2 + 34} ${x2},${y2 + 2}` : `M${x1},${y1} C${x1 + GX / 2},${y1} ${x2 - GX / 2},${y2} ${x2 - 2},${y2}`;
           return (
             <g key={i}>
-              <path d={path} fill="none" stroke={e.dashed ? '#c26a00' : '#6b6b6b'} strokeWidth="1.5" strokeDasharray={e.dashed ? '5 4' : undefined} markerEnd="url(#blk-ar)" />
-              {e.label && <text x={(x1 + x2) / 2} y={back ? Math.max(y1, y2) + 30 : (y1 + y2) / 2 - 6} fontSize="11" fill="#5a5a5a" textAnchor="middle">{e.label}</text>}
+              <path d={path} fill="none" stroke="var(--ink-4)" strokeWidth="1.3" strokeDasharray={e.dashed ? '4 3' : undefined} markerEnd="url(#blk-ar)" />
+              {e.label && <text x={(x1 + x2) / 2} y={back ? Math.max(y1, y2) + 30 : (y1 + y2) / 2 - 6} fontSize="11" fill="var(--ink-3)" textAnchor="middle">{e.label}</text>}
             </g>
           );
         })}
@@ -330,9 +334,9 @@ export function Flow({ d, title }: { d: D; title: string }) {
           const p = pos.get(x.id)!;
           return (
             <g key={x.id}>
-              <rect x={p.x} y={p.y} width={NW} height={NH} rx={10} fill={x.hot ? '#e8eef8' : '#f6f6f5'} stroke={x.hot ? '#2a4a85' : '#dededb'} />
-              <text x={p.x + NW / 2} y={p.y + (x.sub ? 23 : 32)} fontSize="13" fontWeight="600" textAnchor="middle" fill="#141414">{x.label.slice(0, 10)}</text>
-              {x.sub && <text x={p.x + NW / 2} y={p.y + 41} fontSize="11" textAnchor="middle" fill="#5a5a5a">{x.sub.slice(0, 14)}</text>}
+              <rect x={p.x} y={p.y} width={NW} height={NH} rx={8} fill={x.hot ? 'var(--accent-bg)' : '#fff'} stroke={x.hot ? 'var(--accent)' : '#C3C7CF'} strokeWidth={x.hot ? 1.5 : 1.2} />
+              <text x={p.x + NW / 2} y={p.y + (x.sub ? 23 : 32)} fontSize="12.5" fontWeight="600" textAnchor="middle" fill="var(--ink)">{x.label.slice(0, 10)}</text>
+              {x.sub && <text x={p.x + NW / 2} y={p.y + 40} fontSize="10.5" textAnchor="middle" fill="var(--ink-3)">{x.sub.slice(0, 14)}</text>}
             </g>
           );
         })}
@@ -350,8 +354,8 @@ export function Quote({ d }: { d: D }) {
           <blockquote>「{s(q.text)}」</blockquote>
           <figcaption>
             <Refs v={q.ref} /><span>{s(q.source)}</span>
-            {q.verified === true && <span className="chk ok"><Icon name="check" size={13} stroke={2.2} style={{ verticalAlign: '-2px', marginRight: 3 }} />已核对原文</span>}
-            {q.verified === false && <span className="chk bad">原文里没找到这段，请核对</span>}
+            {q.verified === true && <span className="chk ok"><Icon name="check" size={12} stroke={2.2} />已核对原文</span>}
+            {q.verified === false && <span className="chk warn"><Icon name="warn" size={12} />原文里没找到这段，请核对</span>}
           </figcaption>
         </figure>
       ))}

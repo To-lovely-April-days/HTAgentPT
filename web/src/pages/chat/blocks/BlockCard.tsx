@@ -76,7 +76,7 @@ export function BlockCard({ a }: { a: { block: string; title: string; note: stri
   const rows = rowsOf(a.block, d);
   const md = mdOf(a.block, d);
   const copy = async () => {
-    const text = a.block === 'followups' ? followupsMail(d) : bodyRef.current?.innerText ?? '';
+    const text = a.block === 'followups' ? followupsMail(d) : !META[a.block] ? JSON.stringify(d, null, 2) : bodyRef.current?.innerText ?? '';
     try { await navigator.clipboard.writeText(text); setMsg(a.block === 'followups' ? '已复制成邮件' : '已复制'); } catch { setMsg('复制失败'); }
   };
   const word = async () => {
@@ -113,7 +113,8 @@ export function BlockCard({ a }: { a: { block: string; title: string; note: stri
       case 'equipment': return <Equipment d={d} />;
       case 'interlock': return <Interlock d={d} />;
       case 'thermal': return <Thermal d={d} />;
-      default: return <pre className="tool-out">{JSON.stringify(d, null, 2)}</pre>;
+      // 不认得的块：说一句，原文用「复制」拿走，不把 JSON 露给人看
+      default: return <div className="blk-unknown">这块内容显示不了（类型「{a.block}」）。点下面的「复制」可以拿到原始内容。</div>;
     }
   })();
   // 图类组件：把里面的 svg 导出成 SVG / PNG
