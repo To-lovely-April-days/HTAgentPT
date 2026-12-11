@@ -395,3 +395,164 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .pjd textarea { height: auto; padding: 8px 11px; line-height: 1.6; resize: vertical; }
 .pjd input:focus, .pjd textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
 .pjd .pjh-note { background: none; padding: 0; color: #C8262B; }
+
+/* ── 对话组件库 ② 一问一答和过程 ───────────────────────────────────────
+   过程卡都是 ⓪ 的卡片样子：白底、1px 细边、圆角 12、头 40 高、标题 13/600；颜色只说状态 */
+
+/* 你问的：灰底气泡 14/14/4/14，正文 13.5 */
+.chat-user-bubble { padding: 9px 13px; border-radius: 14px 14px 4px 14px; font-size: 13.5px; line-height: 1.6; background: #F2F3F6; }
+
+/* 刚开始答、还没出字：小桐 + 彗星尾一句话 + 下面一行灰字的步骤（像素画照旧，对话框不再是黑框像素风） */
+.ts-row { align-items: center; gap: 12px; min-height: 48px; }
+.ts-say { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; font-family: var(--font); flex-direction: column; align-items: flex-start; gap: 4px; }
+.ts-say::before { display: none; }
+.ts-say-t { display: inline-flex; align-items: center; gap: 7px; }
+.ts-say b { font-size: 12.5px; font-weight: 500; color: var(--ink); }
+.ts-say-s { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ts-trail { gap: 4px 14px; padding-left: 52px; margin-top: 2px; }
+.ts-tr { font-size: 11.5px; color: var(--ink-3); }
+.ts-tr b { font-weight: 400; color: var(--ink-2); }
+.ts-tr i { color: var(--ok); }
+.ts-tr.error i { color: #C8262B; }
+.ts-tr span { font-size: 11px; color: var(--ink-4); }
+
+/* 查了几步 StepsCard：收起只有一行；一步 = 做什么（灰）/ 对象 / 结果（右）；出错的结果红字 */
+.as-steps { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 10px; }
+.as-steps-hd { gap: 8px; min-height: 40px; padding: 8px 14px; }
+.as-steps.open .as-steps-hd { border-bottom: 1px solid var(--line-soft); }
+.as-steps-hd b { font-size: 13px; color: var(--ink); }
+.as-steps-hd .as-muted { font-size: 11.5px; color: var(--ink-3); }
+.as-steps-hd .as-muted .m { font-size: 11.5px; }
+.as-ok { width: auto; height: auto; border-radius: 0; background: none; display: block; color: var(--ink-2); flex-shrink: 0; }
+.as-tog { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--accent); }
+.as-step { grid-template-columns: 70px minmax(0, 1fr) auto; column-gap: 10px; font-size: 12px; padding: 6px 14px; border-bottom: 1px solid var(--line-soft); }
+.as-step-k { color: var(--ink-3); }
+.as-step-v { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.as-step-r { font-size: 12px; color: var(--ink-2); }
+.as-step.err .as-step-r { color: #C8262B; }
+.as-step.err .as-step-k { color: var(--ink-3); }
+.kb.as-more { height: 22px; padding: 0; text-decoration: none; color: var(--accent); }
+.as-thought { margin: 0 14px 10px 94px; border-radius: 8px; background: var(--bg-soft); border-color: var(--line-soft); color: var(--ink-2); }
+@media (max-width: 560px) { .as-thought { margin-left: 14px; } }
+
+/* 执行计划 PlanCard：顶上一步一段（绿做完 · 靛蓝正在做 · 灰没做 · 斜纹暂缓）· 步骤号 18 · 调整计划一行灰字 */
+.pl, .pl-one { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 10px; }
+.pl-hd { gap: 8px; min-height: 40px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); font-size: 11.5px; }
+.pl-hd b { font-size: 13px; }
+.pl-hd .hint { font-size: 11.5px; color: var(--ink-3); }
+.pl-ic { flex-shrink: 0; color: var(--ink-2); }
+.pl-state { margin-left: auto; display: inline-flex; }
+.pl-clock { font-size: 11px; color: var(--ink-3); }
+.pl-seg { gap: 3px; padding: 12px 14px 0; }
+.pl-seg i { height: 4px; background: #EEF0F3; }
+.pl-seg i.done { background: var(--ok); }
+.pl-seg i.now { background: var(--accent); }
+.pl-seg i.skip { background: repeating-linear-gradient(45deg, #E2E4E9 0 3px, #fff 3px 6px); }
+.pl-note { margin: 8px 14px 0; padding: 0; background: none; color: var(--ink-3); font-size: 11.5px; }
+.pl-list { padding: 4px 14px 4px; }
+.pl-it { grid-template-columns: 26px minmax(0, 1fr) auto; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.pl-mk { width: 18px; height: 18px; font-family: var(--mono); font-size: 10px; margin-top: 1px; }
+.pl-mk.done { background: #E8F5EE; color: var(--ok); }
+.pl-mk.todo { border: 1px solid #C3C7CF; color: var(--ink-4); }
+.pl-mk.skip { border: 1px dashed #C3C7CF; color: var(--ink-4); }
+.pl-mk.now { background: var(--accent); color: #fff; box-shadow: 0 0 0 3px var(--accent-halo); }
+.pl-mk.now::before { display: none; }
+.pl-t { color: var(--ink); }
+.pl-it.todo .pl-t { color: var(--ink-2); }
+.pl-it.skip .pl-t { color: var(--ink-4); }
+.pl-sub-note { font-size: 11.5px; color: var(--ink-3); }
+.pl-calls { border-color: var(--line-soft); border-radius: 8px; background: var(--bg-soft); }
+.pl-calls > div { grid-template-columns: 70px minmax(0, 1fr) auto; padding: 5px 10px; font-size: 12px; border-bottom-color: var(--line-soft); }
+.pl-calls .k { color: var(--ink-3); }
+.pl-calls .v { color: var(--ink); }
+.pl-calls .r { color: var(--ink-2); }
+.pl-calls > div.err .r { color: #C8262B; }
+.pl-calls > div.err .k { color: var(--ink-3); }
+.pl-meta { font-size: 11px; color: var(--ink-3); }
+.pl-meta > .tn { font-family: var(--mono); }
+.pl-it.now .pl-meta > .tn { color: var(--accent); }
+.pl-n { font-size: 11px; color: var(--ink-3); }
+.pl-n:hover { color: var(--accent); }
+.pl-live { gap: 8px; padding: 9px 14px; border-top: 1px solid var(--line-soft); background: none; font-size: 12px; color: var(--ink-2); }
+.pl-tm { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.pl-pause { margin: 10px 14px 12px; padding: 9px 11px; gap: 10px; border: 0; border-radius: 9px; background: var(--bg-soft); color: var(--ink-3); }
+.pl-pause b { font-size: 12px; color: var(--ink); }
+.pl-pause span { font-size: 12px; color: var(--ink-3); }
+.pl-assume { border-top: 1px solid var(--line-soft); }
+.pl-assume > button { padding: 9px 14px; font-size: 12px; color: var(--ink-2); }
+.pl-assume ol { padding: 0 14px 12px 32px; font-size: 12px; color: var(--ink-2); }
+.pl-one { gap: 8px; min-height: 40px; padding: 8px 14px; font-size: 13px; }
+.pl-one b { font-size: 13px; }
+.pl-one .hint { font-size: 11.5px; color: var(--ink-3); }
+.pl-one .pl-r, .pl-assume .pl-r { color: var(--accent); font-size: 12px; font-weight: 500; gap: 3px; }
+.pl-one .tg + .pl-r { margin-left: 8px; }
+.pl-one:has(.tg) .tg { margin-left: auto; }
+.pl-one:hover { border-color: var(--line-strong); }
+
+/* 分头查 AgentsCard（协作阶段卡同一个样子）：编号方块 22 · 状态在右边 */
+.rc.ag { margin: 0 0 10px; }
+.ag-row-w + .ag-row-w { border-top: 1px solid var(--line-soft); }
+.ag-row { gap: 10px; padding: 7px 14px; }
+.ag-row:disabled { cursor: default; color: inherit; }
+.ag-row:hover:not(:disabled) { background: var(--accent-bg); }
+.ag-n { flex: 0 0 22px; height: 22px; border-radius: 6px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line-soft);
+  display: inline-flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); }
+.ag-t b { font-size: 12.5px; font-weight: 400; }
+.ag-t span { font-size: 11px; }
+.ag-chev { flex-shrink: 0; color: var(--ink-4); }
+.ag-steps { margin: 0 14px 10px 46px; padding: 2px 0 2px 10px; border-left: 2px solid var(--line-soft); }
+.ag-step b { flex: 0 0 64px; font-weight: 400; color: var(--ink-3); }
+.ag-step span { color: var(--ink); }
+.ag-step.err em { color: #C8262B; }
+
+/* 停下来问你 AskCard：单选圆、多选方；选中 1.5px 靛蓝圈 + 淡紫底 */
+.ask-card { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; font-size: 12.5px; }
+.ask-card.done { opacity: 1; }
+.ask-hd { align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); }
+.ask-ic { flex-shrink: 0; color: var(--ink-2); align-self: center; }
+.ask-hd b { font-size: 13px; }
+.ask-hd .hint { font-size: 11.5px; color: var(--ink-3); }
+.ask-one { padding: 12px 14px 10px; border-bottom: 1px solid var(--line-soft); gap: 7px; }
+.ask-q { font-size: 12.5px; gap: 8px; margin-bottom: 7px; }
+.ask-q small { font-size: 11px; color: var(--ink-4); }
+.ask-n { font-family: var(--mono); font-size: 11px; color: var(--accent); font-weight: 500; }
+.ask-opts { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.ask-opt { gap: 9px; padding: 8px 10px; border: 0; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.ask-opt:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #C3C7CF; background: var(--bg-soft); }
+.ask-opt.on, .ask-opt.on:hover:not(:disabled) { background: var(--accent-bg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ask-mark { width: 14px; height: 14px; margin-top: 2px; border: 1.5px solid #C3C7CF; }
+.ask-mark.sq { border-radius: 3px; }
+.ask-opt.on .ask-mark { border-color: var(--accent); background: var(--accent); }
+.ask-t b { font-size: 12.5px; }
+.ask-opt.on .ask-t b { font-weight: 600; }
+.ask-t span { font-size: 11px; color: var(--ink-3); }
+.ask-ft { gap: 8px; padding: 8px 14px; background: none; }
+.ask-own { font-size: 11.5px; color: var(--ink-3); }
+.ask-own .inp { height: 32px; font-size: 12.5px; }
+.ask-answered { padding: 10px 14px; background: none; font-size: 12.5px; color: var(--ink-2); }
+
+/* 交付说明 WrapCard：分栏，底下问下一步 */
+.rc.wrap-card { margin: 10px 0; font-size: 12.5px; }
+.wrap-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.wrap-sec { padding: 0; border: 0; }
+.wrap-sec > b { font-size: 11px; font-weight: 500; color: var(--ink-3); margin-bottom: 5px; }
+.wrap-sec ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; line-height: 1.55; font-size: 12px; color: var(--ink); }
+.wrap-sec li::marker { color: var(--ink-4); }
+.rc.wrap-card .rc-foot .rc-note { font-size: 12px; color: var(--ink); }
+
+/* 提示条（回答下面）：用 ⓪ 的 Notice */
+.chat-notice { margin: 8px 0; }
+
+/* 有帮助 / 没帮上 FeedbackBar：按钮 28 · 选了的淡紫 · 原因是胶囊 · 发送是唯一的实心按钮 */
+.fb-btn { height: 28px; padding: 0 9px; border: 0; border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.fb-btn.on { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); font-weight: 500; }
+.fb-note { font-size: 11.5px; color: var(--ink-3); }
+.fb-panel { border: 1px solid var(--line); border-radius: 12px; }
+.fb-chip { height: 26px; padding: 0 10px; border: 0; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 11.5px; color: var(--ink-2); }
+.fb-chip.on { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.fb-panel textarea { border-color: var(--line-strong); font-size: 12px; }
+.fb-panel textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.fb-check svg { color: var(--accent); }
+.fb-cancel { color: var(--accent); font-weight: 500; font-size: 12px; }
+.fb-send { height: 28px; padding: 0 12px; border-radius: 9px; background: var(--accent); font-weight: 600; font-size: 12px; box-shadow: 0 0 0 3px var(--accent-halo); }
+.fb-send:hover:not(:disabled) { background: var(--accent-ink); }

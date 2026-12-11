@@ -16,6 +16,7 @@ import type { Classification } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { FileGlyph } from '../../components/FileTypeIcon';
 import { Btn, CardRow, FootNote, KvList, Notice, ResultCard, Seg, Status, Tag } from '../../components/Kit';
+import { AgentRow } from './AgentsCard';
 
 /**
  * 一轮问答中的协作步骤。服务端只应发送高层阶段（例如检索、核验、整理），
@@ -80,41 +81,26 @@ function normalizeAgentStatus(value: unknown): AgentStepStatus {
   return 'running';
 }
 
-/** 协作阶段卡：只展示各角色做到了哪一步，最终答案仍由正文流式输出。 */
+/** 协作阶段卡：只展示各角色做到了哪一步，最终答案仍由正文流式输出。样子和「分头查」一样（设计稿「对话组件库 ②」把两张合成一种）。 */
 export function AgentProgressCard({ steps, streaming }: { steps: AgentStep[]; streaming?: boolean }) {
   const [open, setOpen] = useState(true);
   if (steps.length === 0) return null;
   const done = steps.filter((s) => s.status === 'done' || s.status === 'skipped').length;
   const active = steps.filter((s) => s.status === 'running');
-  const statusLabel: Record<AgentStepStatus, string> = {
-    pending: '等待中', running: '处理中', done: '已完成', error: '失败', skipped: '跳过',
-  };
-  const statusClass: Record<AgentStepStatus, string> = {
-    pending: 'pill-neutral', running: 'pill-pending', done: 'pill-ok', error: 'pill-conf', skipped: 'pill-neutral',
-  };
+  const label: Record<AgentStepStatus, string> = { pending: '排队', running: '在做', done: '完成', error: '没做成', skipped: '跳过' };
+  const kind: Record<AgentStepStatus, 'queue' | 'run' | 'ok' | 'err' | 'wait'> = { pending: 'queue', running: 'run', done: 'ok', error: 'err', skipped: 'queue' };
+  const sub = streaming
+    ? (active.length > 1 ? `${active.length} 个角色同时在做` : active.length === 1 ? `现在：${active[0].name}` : '正在整理回答…')
+    : `${done} / ${steps.length} 个角色完成`;
   return (
-    <div className="card" style={{ marginBottom: 9, padding: '8px 11px', background: 'var(--bg-soft)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-        <span className="pill pill-accent">多Agent协作</span>
-        <span className="hint">{done}/{steps.length} 个角色已完成</span>
-        {streaming && active.length > 0 && <span className="hint" style={{ marginLeft: 'auto' }}>{active.length > 1 ? `${active.length} 个角色并行处理中` : `当前：${active[0].name}`}</span>}
-        {streaming && active.length === 0 && <span className="hint" style={{ marginLeft: 'auto' }}>正在整理回答…</span>}
-        <button className="gbtn" style={{ height: 22, fontSize: 11, padding: '0 8px', marginLeft: streaming && active.length > 0 ? 0 : 'auto' }}
-          onClick={() => setOpen((v) => !v)}>{open ? '收起过程' : '查看过程'}</button>
-      </div>
-      {open && (
-        <div style={{ marginTop: 7, display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {steps.map((step) => (
-            <div key={step.id} style={{ display: 'flex', alignItems: 'baseline', gap: 7, minWidth: 0 }}>
-              <span className={`pill ${statusClass[step.status]}`} style={{ flexShrink: 0 }}>{statusLabel[step.status]}</span>
-              <span style={{ fontSize: 12, fontWeight: 500, flexShrink: 0 }}>{step.name}</span>
-              {(step.summary || step.detail) && <span className="hint" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{step.summary || step.detail}</span>}
-              {typeof step.elapsedMs === 'number' && <span className="hint m" style={{ marginLeft: 'auto', flexShrink: 0 }}>{step.elapsedMs}ms</span>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <ResultCard className="ag" icon="split" title={`分头做：${steps.length} 个角色`} sub={sub} flush style={{ marginBottom: 9 }}
+      right={<Btn kind="text" iconRight={open ? 'chevUp' : 'down'} onClick={() => setOpen((v) => !v)}>{open ? '收起' : '展开'}</Btn>}>
+      {open && steps.map((step, i) => (
+        <AgentRow key={step.id} n={i + 1} title={step.name} note={step.summary || step.detail || null}
+          status={step.status === 'running' && !streaming ? 'wait' : kind[step.status]}
+          label={label[step.status] + (typeof step.elapsedMs === 'number' && step.status === 'done' ? ` · ${(step.elapsedMs / 1000).toFixed(1)} s` : '')} />
+      ))}
+    </ResultCard>
   );
 }
 

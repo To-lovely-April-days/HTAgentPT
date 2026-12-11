@@ -5,6 +5,8 @@
 import { useEffect, useState } from 'react';
 import type { AssistantStep, PlanState } from '../../lib/types';
 import { Icon } from '../../components/Icons';
+import { Btn, Tag } from '../../components/Kit';
+import type { Tone } from '../../components/Kit';
 
 // 列计划、思考、翻看技能不挂在步骤下面给用户看
 const QUIET = new Set(['plan', 'think', 'use_skill']);
@@ -60,30 +62,30 @@ export function PlanCard({ plan, steps, streaming, seconds }: { plan: PlanState;
   if (!expanded) {
     return (
       <button type="button" className="pl-one" aria-expanded={false} onClick={() => setOpen(true)}>
-        {allDone
-          ? <span className="pl-mk done sm" aria-hidden="true"><Icon name="check" size={10} stroke={3.2} /></span>
-          : <span className="pl-mk part sm" aria-hidden="true"><i /></span>}
+        <Icon name="checks" size={15} className="pl-ic" />
         <b>{allDone ? `执行计划 · ${plan.items.length} 步全部完成` : `执行计划 · 完成 ${done} / ${plan.items.length} 步`}</b>
         <span className="hint tn">
-          用时 {clock(total)}{calls > 0 ? ` · 调用工具 ${calls} 次` : ''}{plan.revisions > 0 ? ` · 计划调整 ${plan.revisions} 次` : ''}
+          用时 <span className="m">{clock(total)}</span>{calls > 0 ? ` · 调用工具 ${calls} 次` : ''}{plan.revisions > 0 ? ` · 计划调整 ${plan.revisions} 次` : ''}
           {skipped.length > 0 ? ` · ${skipped.length} 步没做` : ''}
         </span>
-        <span className="hint pl-r">展开<Icon name="down" size={13} className="gi" /></span>
+        {!allDone && <Tag kind="warn">{skipped.length > 0 ? '有步骤暂缓' : '没做完'}</Tag>}
+        <span className="pl-r">展开<Icon name="down" size={12} /></span>
       </button>
     );
   }
 
-  const state = live ? { cls: 'run', text: '进行中' } : allDone ? { cls: 'ok', text: '已完成' } : { cls: 'wait', text: skipped.length > 0 ? '有步骤暂缓' : '没做完' };
+  const state: { kind: Tone; text: string } = live ? { kind: 'acc', text: '进行中' } : allDone ? { kind: 'ok', text: '已完成' } : { kind: 'warn', text: skipped.length > 0 ? '有步骤暂缓' : '没做完' };
   return (
     <section className="pl" aria-label="执行计划">
       <div className="pl-hd">
+        <Icon name="checks" size={15} className="pl-ic" />
         <b>执行计划</b>
         <span className="hint">
           共 {plan.items.length} 步 · 已完成 {done} 步{skipped.length > 0 ? ` · 暂缓 ${skipped.length} 步` : ''}{plan.revisions > 0 ? ` · 计划调整 ${plan.revisions} 次` : ''}
         </span>
-        <span className={'pl-state ' + state.cls}>{state.cls === 'run' && <i aria-hidden="true" />}{state.text}</span>
-        <span className="hint tn">{clock(total)}</span>
-        {!live && <button type="button" className="hm-link" onClick={() => setOpen(false)}>收起<Icon name="chevUp" size={13} className="gi" /></button>}
+        <span className="pl-state"><Tag kind={state.kind}>{state.text}</Tag></span>
+        <span className="m pl-clock">{clock(total)}</span>
+        {!live && <Btn kind="text" iconRight="chevUp" onClick={() => setOpen(false)}>收起</Btn>}
       </div>
       <div className="pl-seg" aria-hidden="true">
         {plan.items.map((it, i) => <i key={i} className={it.status} />)}

@@ -289,11 +289,7 @@ button.pcite:hover { background: var(--accent); color: #fff; border-color: var(-
 .think-foot { margin: 4px 4px 0; padding: 8px 6px 4px; border-top: 1px solid var(--line-soft); font-size: 11.5px; color: var(--ink-4); line-height: 1.6; }
 @media (max-width: 560px) { .think-btn .scope-cap { display: none; } .think-pop { width: min(330px, calc(100vw - 32px)); } }
 /* 回答写到上限停了 */
-.as-trunc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; padding: 9px 12px; border-radius: 10px;
-  border: 1px solid #f1d9a8; background: #fffcf5; font-size: 13px; color: var(--ink); }
-.as-trunc > svg { color: #8a5a00; flex: 0 0 auto; }
-.as-trunc .hint { font-size: 12px; }
-.as-trunc button { margin-left: auto; }
+
 .seg { display: inline-flex; gap: 3px; background: #f3f3f1; border-radius: var(--r-md); padding: 3px; }
 .seg-b { height: 30px; border: none; border-radius: 8px; padding: 0 12px; font: inherit; font-size: 13px;
   background: transparent; color: var(--ink-2); cursor: pointer; }
@@ -791,7 +787,7 @@ button.pcite:hover { background: var(--accent); color: #fff; border-color: var(-
 .as-steps-hd b { font-size: 13.5px; font-weight: 600; color: #141414; }
 .as-steps-hd .as-muted { font-size: 12.5px; color: #5f5f5b; font-variant-numeric: tabular-nums; }
 .as-ok { width: 16px; height: 16px; border-radius: 50%; background: #1c6b45; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
-.as-dot { width: 8px; height: 8px; border-radius: 50%; background: #1c7c54; flex-shrink: 0; }
+
 .as-step { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; font-size: 13px; padding: 8px 16px; border-bottom: 1px solid #f3f3f1; }
 .as-step:last-of-type { border-bottom: 0; }
 .as-step-k { color: #5f5f5b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1457,27 +1453,18 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 
 /* 分头查：每个子代理一行，像素小人换颜色带编号 */
 .ag { border: 1px solid var(--line); border-radius: 12px; margin: 4px 0 12px; overflow: hidden; background: var(--panel); }
-.ag-hd { display: flex; align-items: baseline; gap: 10px; padding: 9px 14px; background: #fafaf9; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
-.ag-hd b { font-weight: 600; }
+
 .ag-row-w + .ag-row-w { border-top: 1px solid var(--line-soft); }
 .ag-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 14px; border: none; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
 .ag-row:hover { background: #fafaf9; }
-.ag-pet { position: relative; flex: 0 0 auto; display: inline-block; line-height: 0; }
-.ag-pet i { position: absolute; right: -5px; bottom: -3px; min-width: 14px; height: 14px; border-radius: 7px; color: #fff; font-style: normal;
-  font-family: var(--mono); font-size: 9.5px; line-height: 14px; text-align: center; box-shadow: 0 0 0 1.5px var(--panel); }
-.ag-f1, .ag-f2 { animation: ag-f1 var(--ag-speed, .5s) steps(1) infinite; }
-.ag-f2 { position: absolute; left: 0; top: 0; animation-name: ag-f2; }
+
 @keyframes ag-f1 { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes ag-f2 { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ag-f1 { animation: none; } .ag-f2 { display: none; } }
+
 .ag-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ag-t b { font-weight: 500; font-size: 13px; }
 .ag-t span { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-st { flex: 0 0 auto; font-size: 11.5px; padding: 2px 8px; border-radius: 5px; white-space: nowrap; }
-.ag-st.q { background: #f1f1ef; color: #6b6b6b; }
-.ag-st.run { background: #eef2fa; color: #2a4a85; }
-.ag-st.ok { background: #e6f2ec; color: #1c6b45; }
-.ag-st.bad { background: #fde8ea; color: #a00d25; }
+
 .ag-steps { margin: 0 14px 10px 50px; padding: 4px 0 4px 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .ag-step { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
 .ag-step svg { color: #1c6b45; flex: 0 0 auto; align-self: center; }
@@ -1650,35 +1637,14 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 
 /* 多步任务答完后的交付说明：自查结论、按什么假设做的、还没做的，最后问一句 + 回复按钮 */
 .wrap-card { border: 1px solid #e6e6e2; border-radius: 10px; background: #fff; margin: 10px 0; overflow: hidden; font-size: 13px; }
-.wrap-hd { display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-bottom: 1px solid #efefec; flex-wrap: wrap; }
-.wrap-hd b { font-size: 13.5px; font-weight: 600; }
-.wrap-check { display: inline-flex; align-items: center; gap: 5px; color: #1c6b45; font-size: 12.5px; }
+
 .wrap-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .wrap-sec { padding: 12px 18px 14px; border-right: 1px solid #efefec; }
 .wrap-sec:last-child { border-right: 0; }
 .wrap-sec > b { display: block; font-size: 12px; font-weight: 600; color: #5f5f5b; margin-bottom: 6px; }
 .wrap-sec ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; line-height: 1.55; color: #3f3f3b; }
-.wrap-ask { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid #efefec; background: #fafaf8; flex-wrap: wrap; }
-.wrap-ask > span { color: #141414; margin-right: 6px; }
-.wrap-ask button { height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid #d9d9d4; background: #fff; font: inherit; font-size: 12.5px; color: #3f3f3b; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 5px; }
-.wrap-ask button.primary { background: #141414; border-color: #141414; color: #fff; }
-.wrap-ask button:disabled { opacity: .5; cursor: default; }
 
 /* 提示条：中断、没做完、写到上限，同一套样式按轻重分三种 */
-.notice { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 16px; border-radius: 8px; border: 1px solid #e6e6e2; background: #fff; margin: 8px 0; flex-wrap: wrap; }
-.notice-ic { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; background: #f3f3f1; color: #3f3f3b; }
-.notice > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
-.notice b { font-size: 13px; font-weight: 600; color: #141414; }
-.notice span.d { font-size: 12.5px; color: #5f5f5b; line-height: 1.5; }
-.notice button { flex: 0 0 auto; height: 30px; padding: 0 14px; border-radius: 6px; border: 1px solid #d9d9d4; background: #fff; color: #3f3f3b; font: inherit; font-size: 12.5px;
-  cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
-.notice button.primary { background: #141414; border-color: #141414; color: #fff; }
-.notice button:disabled { opacity: .5; cursor: default; }
-.notice.warn { background: #fbf8f0; border-color: #f0e6cc; }
-.notice.warn .notice-ic { background: #f5e7c4; color: #7a4f00; }
-.notice.warn b { color: #3f2a00; }
-.notice.info .notice-ic { background: #eef2f9; color: #2a4a85; }
 
 /* PPT 模板库：选择窗、文件卡上的每页预览、换个风格 */
 .ppt-th { display: block; aspect-ratio: 16 / 9; background: #f1f1ef; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.06); }

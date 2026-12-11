@@ -25,11 +25,11 @@ export function StepsCard({ steps, streaming, seconds }: { steps: AssistantStep[
       <button type="button" className="as-steps-hd" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
         {running
           ? <span className="comet sm" aria-hidden="true" />
-          : <span className="as-ok" aria-hidden="true"><Icon name="check" size={9} stroke={3.4} /></span>}
+          : <Icon name="check" size={15} className="as-ok" />}
         <b>{running ? '正在查' : used > 0 ? `查了 ${used} 步` : '直接回答'}</b>
-        {!running && seconds != null && <span className="as-muted">· 用时 {Math.round(seconds)} 秒</span>}
-        {running && <span className="as-muted">· {steps[steps.length - 1].label}…</span>}
-        <span className="as-muted" style={{ marginLeft: 'auto' }}>{expanded ? '收起' : '展开'}<Icon name={expanded ? 'chevUp' : 'down'} size={13} className="gi" /></span>
+        {!running && seconds != null && <span className="as-muted">用时 <span className="m">{Math.round(seconds)} s</span></span>}
+        {running && <span className="as-muted">{steps[steps.length - 1].label}…</span>}
+        <span className="as-tog">{expanded ? '收起' : '展开'}<Icon name={expanded ? 'chevUp' : 'down'} size={12} /></span>
       </button>
       {expanded && steps.map((s) => (
         <Fragment key={s.id}>
@@ -38,7 +38,7 @@ export function StepsCard({ steps, streaming, seconds }: { steps: AssistantStep[
             <span className="as-step-v">{s.detail || '—'}</span>
             <span className="as-step-r">
               {s.status === 'running' ? (streaming ? '…' : '没做完') : s.more
-                ? <button type="button" className="as-more" aria-expanded={thought} onClick={() => setThought(!thought)}>{thought ? '收起思路' : '看思路'}</button>
+                ? <button type="button" className="kb kb-text kb-sm as-more" aria-expanded={thought} onClick={() => setThought(!thought)}>{thought ? '收起思路' : '看思路'}<Icon name={thought ? 'chevUp' : 'down'} size={12} /></button>
                 : s.result ?? ''}
             </span>
           </div>

@@ -7,7 +7,7 @@ import { ACTS, HOLD_MS, pickAct } from './thinking';
 import type { Act, Live } from './thinking';
 import { Icon } from '../Icons';
 
-const SIZE = 44;
+const SIZE = 40;
 
 export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasText: boolean }) {
   const live = useRef<Live>({ steps, hasText, startedAt: 0, firstTextAt: null, quietSince: 0 });
@@ -52,9 +52,8 @@ export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasT
           {def.icon && <PixelIcon icon={def.icon} unit={unit} className={'ts-ic ts-ic-' + def.icon} />}
         </div>
         <div className="ts-say" role="status" aria-live="polite">
-          <b>{shown.say}</b>
-          {shown.sub && <span>{shown.sub}</span>}
-          {shown.act !== 'idea' && <i aria-hidden="true">▍</i>}
+          <span className="ts-say-t">{shown.act !== 'idea' && <span className="comet" style={{ width: 11, height: 11 }} aria-hidden="true" />}<b>{shown.say}</b></span>
+          {shown.sub && <span className="ts-say-s">{shown.sub}</span>}
         </div>
       </div>
       {steps.length > 0 && (

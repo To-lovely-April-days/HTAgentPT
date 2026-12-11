@@ -32,8 +32,9 @@ export function AskCard({ ask, active, onAnswer }: { ask: AskSpec; active: boole
   return (
     <section className={'ask-card' + (active ? '' : ' done')} aria-label="需要你确认">
       <div className="ask-hd">
-        <b>{many ? `需要你确认 ${qs.length} 件事` : '需要你确认'}</b>
-        <span className="hint">{active ? '选好后接着做，前面查到的不会重来；其余没说清的按常规做法定' : '已回答'}</span>
+        <Icon name="help" size={15} className="ask-ic" />
+        <b>{active ? (many ? `需要你确认 ${qs.length} 件事` : '需要你确认') : '已回答'}</b>
+        {active && <span className="hint">选好后接着做，前面查到的不会重来；其余没说清的按常规做法定</span>}
       </div>
       {qs.map((q, qi) => (
         <fieldset key={qi} className="ask-one">
@@ -60,8 +61,8 @@ export function AskCard({ ask, active, onAnswer }: { ask: AskSpec; active: boole
           <label className="ask-own">补充说明
             <input className="inp" placeholder={many ? '可选；都不是的话直接写在这里' : '都不是的话直接写在这里'} value={own} onChange={(e) => setOwn(e.target.value)} />
           </label>
-          <button type="button" className="gbtn" onClick={() => onAnswer('按常规做法定，直接开始，不合适的地方在回答里说明。')}>按常规做法定，直接开始</button>
-          <button type="submit" className="pbtn" disabled={!answer}>{many && !allPicked && !own.trim() ? `还有 ${picked.filter((p) => p.length === 0).length} 个没选` : '确认并继续'}</button>
+          <Btn onClick={() => onAnswer('按常规做法定，直接开始，不合适的地方在回答里说明。')}>按常规做法定，直接开始</Btn>
+          <Btn type="submit" kind="pri" disabled={!answer}>{many && !allPicked && !own.trim() ? `还有 ${picked.filter((p) => p.length === 0).length} 个没选` : '确认并继续'}</Btn>
         </form>
       ) : ask.answered && <div className="ask-answered hint">你的回答：{ask.answered}</div>}
     </section>
