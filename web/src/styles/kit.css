@@ -618,3 +618,59 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .rc .lit-box svg { color: var(--ink-3); margin-top: 2px; }
 /* 流程模拟：切换放在身体最上面 */
 .rc .sim-body > .sg { align-self: flex-start; }
+
+/* ── 对话组件库 ⑤ 数据卡 ─────────────────────────────────────────────
+   表格都照 ⓪ 的表格：灰底表头 11/500、只有横线、数字列等宽右对齐；比价最低价绿字 +「最低」；推荐列加粗 + 淡紫「推荐」；涨红跌绿只在数字上 */
+.dc-scroll { max-height: 520px; }
+.dc-table { font-size: 12.5px; }
+.dc-table th { background: var(--bg-soft); font-size: 11px; font-weight: 500; color: var(--ink-3); padding: 7px 10px; border-bottom: 1px solid var(--line-soft); }
+.dc-table td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
+.dc-table th:first-child, .dc-table td:first-child { padding-left: 14px; }
+.dc-table th:last-child, .dc-table td:last-child { padding-right: 14px; }
+.dc-table .num { font-family: var(--mono); font-size: 12px; }
+.dc-table .sep { border-left: 0; }
+.dc-table td.best { background: none; color: var(--ok); font-weight: 600; }
+.dc-table td.best .tg { margin-left: 5px; vertical-align: 1px; }
+.dc-table th.rec { background: var(--bg-soft); color: var(--ink); font-weight: 600; }
+.dc-table td.rec { background: none; font-weight: 600; }
+.d-up { color: #C8262B; font-weight: 500; } .d-down { color: var(--ok); font-weight: 500; }
+.proj-link { color: var(--accent); font-size: 12px; font-weight: 500; text-decoration: none; }
+.proj-link:hover { text-decoration: underline; }
+.cell-main { font-weight: 400; }
+.cell-sub { font-size: 11px; color: var(--ink-3); }
+/* 成本估算 */
+.est-table tr.grp td { background: var(--bg-soft); font-size: 11.5px; font-weight: 500; color: var(--ink-2); padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--line-soft); }
+.est-table tr.miss td { background: none; }
+.est-table tr.miss .cell-main, .est-table tr.miss .num { color: #9A5B00; }
+.est-table tfoot td { border-top: 1px solid var(--line); padding: 9px 10px; background: var(--bg-soft); }
+.est-table .foot-note { font-size: 11.5px; color: #9A5B00; }
+.est-table .c-i { font-family: var(--mono); font-size: 11px; color: var(--ink-4); }
+.share { gap: 6px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+.share .bar { height: 4px; border-radius: 2px; background: #EEF0F3; }
+.share .bar i { height: 4px; background: var(--accent); }
+.rc .dc-scroll + .rc-sec, .rc .kvl + .dc-scroll { border-top: 1px solid var(--line-soft); }
+/* 参数清单：一组一个小标题 + 名字—值 */
+.spec-kv { padding: 0 14px 6px; }
+.spec-kv .rc-sec { padding: 10px 0 2px; }
+.spec-kv .kvl-v { font-family: var(--mono); }
+.spec-kv .refs-inline { margin-left: 4px; }
+/* 历史项目做基准：一个一个小框 */
+.pick-list { display: flex; flex-direction: column; gap: 6px; }
+.pick-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.pick-row:hover { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.pick-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 11.5px; color: var(--ink-3); }
+.pick-t > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-no { font-size: 12px; font-weight: 500; color: var(--accent); }
+/* 询价缺项单：必须问红点、建议问琥珀点、已知绿 */
+.rc.form-card .form-legend { gap: 12px; font-size: 11px; }
+.form-legend i.must, .form-f i.must { background: #C8262B; }
+.form-legend i.should, .form-f i.should { background: #D98E04; }
+.form-legend i.known, .form-f i.known { background: var(--ok); }
+.rc.form-card .form-t td { font-size: 12px; }
+.rc.form-card .form-t td.no { font-family: var(--mono); font-size: 11px; color: var(--ink-4); }
+.rc.form-card .form-t td.why { font-size: 11.5px; color: var(--ink-3); }
+.rc.form-card .form-t tr.form-g td { font-size: 11.5px; font-weight: 500; color: var(--ink-2); background: var(--bg-soft); padding-top: 7px; padding-bottom: 7px; }
+.rc.form-card .form-inp { height: 26px; border-radius: 7px; border-color: var(--line-strong); background: var(--panel); font-size: 11.5px; }
+/* 案例 / 工单展开 */
+.rc-row-more .sts { font-size: 11.5px; }
+.form-legend i.should, .form-f i.should { border: 0; }

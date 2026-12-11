@@ -106,10 +106,10 @@ function Spark({ text }: { text: string }) {
   if (vals.length < 2) return <span className="muted">—</span>;
   const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
   const pts = vals.map((v, i) => `${4 + (i * 72) / (vals.length - 1)},${18 - ((v - min) / span) * 14}`).join(' ');
-  const up = vals[vals.length - 1] > vals[0], down = vals[vals.length - 1] < vals[0];
   return (
     <svg width="80" height="22" viewBox="0 0 80 22" aria-hidden="true">
-      <polyline points={pts} fill="none" stroke={up ? 'var(--dc-up)' : down ? 'var(--dc-down)' : 'var(--dc-flat)'} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      {/* 走势线一律灰；涨红跌绿只在「较上月」那一格的数字上 */}
+      <polyline points={pts} fill="none" stroke="var(--ink-2)" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }
@@ -210,19 +210,16 @@ function SpecGrid({ a }: { a: Table }) {
     const row = r.length >= 3 ? r.slice(1) : r;
     groups.set(g, [...(groups.get(g) ?? []), row]);
   }
+  // 一组一个小标题，下面是名字—值（设计稿「对话组件库 ⑤」参数清单），来源编号跟在值后面
   return (
-    <div>
+    <div className="spec-kv">
       {[...groups.entries()].map(([g, rows]) => (
         <div key={g}>
-          <div className="spec-grp">{g}</div>
-          <dl className="spec-grid">
-            {rows.map((r, i) => (
-              <div key={i} className="spec-item">
-                <dt>{r[0]}</dt>
-                <dd>{r[1]}{r[2] && <span className="refs-inline">{r[2].split(/[,，、\s[\]]+/).filter(Boolean).map((x) => <span key={x} className="ref-chip">{x}</span>)}</span>}</dd>
-              </div>
-            ))}
-          </dl>
+          {groups.size > 1 || g !== '参数' ? <div className="rc-sec">{g}</div> : null}
+          <KvList items={rows.map((r) => ({
+            name: r[0],
+            value: <>{r[1]}{r[2] && <span className="refs-inline">{r[2].split(/[,，、\s[\]]+/).filter(Boolean).map((x) => <span key={x} className="ref-chip">{x}</span>)}</span>}</>,
+          }))} />
         </div>
       ))}
     </div>

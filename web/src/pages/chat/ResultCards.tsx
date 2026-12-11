@@ -11,7 +11,6 @@ import type {
 import { FileView } from '../../components/FileView';
 import { Prose } from '../../components/Prose';
 import { ProjectPreviewModal } from './ProjectPreviewModal';
-import { ClsBadge } from '../../components/Common';
 import type { Classification } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { FileGlyph } from '../../components/FileTypeIcon';
@@ -104,6 +103,9 @@ export function AgentProgressCard({ steps, streaming }: { steps: AgentStep[]; st
   );
 }
 
+/** 交付状态 → 小点：进行中靛蓝（在做）、已交付绿、已结项灰。 */
+const DELIVERY_DOT: Record<string, 'run' | 'ok' | 'queue'> = { InProgress: 'run', Delivered: 'ok', Closed: 'queue' };
+
 /** 台账查询：结构化结果，不经模型生成（FR-3.4/4.1）。点行看项目档案。 */
 export function LedgerCard({ table, onCorrect }: { table: LedgerTable; onCorrect: () => void }) {
   const nav = useNavigate();
@@ -125,7 +127,7 @@ export function LedgerCard({ table, onCorrect }: { table: LedgerTable; onCorrect
       right={<Tag>{displayedRows} 条{table.truncated ? '（部分结果）' : ''}</Tag>}
       foot={<>
         <FootNote>{table.note || (candidate ? '结果含待核实候选，请打开项目档案确认；不代表全部匹配项目。' : '点「预览」就地看原件，点行打开完整档案')}</FootNote>
-        <Btn onClick={onCorrect}>不是查台账？按知识问答回答</Btn>
+        <Btn kind="text" onClick={onCorrect}>不是查台账？按知识问答回答</Btn>
       </>}>
       <div className="rc-scroll">
         <table className="ltable">
@@ -146,7 +148,9 @@ export function LedgerCard({ table, onCorrect }: { table: LedgerTable; onCorrect
                 <td className="num">{r.year}</td>
                 <td className="m">{r.deviceModel ?? '—'}</td>
                 {table.amountVisible && <td className="num">{r.contractAmount != null ? `¥ ${r.contractAmount.toLocaleString()}` : '—'}</td>}
-                <td>{r.deliveryStatus ? (DELIVERY_LABEL[r.deliveryStatus] ?? r.deliveryStatus) : '—'}</td>
+                <td>{r.deliveryStatus
+                  ? <Status kind={DELIVERY_DOT[r.deliveryStatus] ?? 'queue'}>{DELIVERY_LABEL[r.deliveryStatus] ?? r.deliveryStatus}</Status>
+                  : <span className="pj-mute">—</span>}</td>
                 <td onClick={(e) => e.stopPropagation()}>
                   <Btn kind="text" onClick={() => setPeek(r.projectNo)}>预览</Btn>
                 </td>
@@ -208,13 +212,17 @@ export function CasesCard({ rows, detail, keyword, note }: {
   const nav = useNavigate();
   const [open, setOpen] = useState<CaseDetailData | null>(detail);
   return (
-    <ResultCard className="rc-mt" icon="wrench" title={open ? open.caseNo : '故障案例'}
-      sub={open ? [open.deviceModel, open.alarmCode].filter(Boolean).join(' · ') : `检索词：${keyword || '（全部）'}`} flush={!open}
+    <ResultCard className="rc-mt" icon="wrench" title={open ? <span className="m">{open.caseNo}</span> : '故障案例'}
+      sub={open ? undefined : `检索词：${keyword || '（全部）'} · ${rows.length} 条`} flush={!open}
       right={open ? <>
-        {rows.length > 1 && <Btn kind="text" icon="back" onClick={() => setOpen(null)}>回到列表</Btn>}
-        <Btn iconRight="right" onClick={() => nav(`/cases/${open.id}`, { state: { from: 'chat' } })}>打开完整档案</Btn>
-      </> : <Tag>{rows.length} 条</Tag>}
-      foot={note ? <FootNote>{note}</FootNote> : undefined}>
+        {open.deviceModel && <Tag>{open.deviceModel}</Tag>}
+        {open.alarmCode && <Tag mono>{open.alarmCode}</Tag>}
+      </> : undefined}
+      foot={open ? <>
+        {rows.length > 1 && <Btn kind="text" icon="left" onClick={() => setOpen(null)}>回到列表</Btn>}
+        <span className="rc-sp" />
+        <Btn icon="external" onClick={() => nav(`/cases/${open.id}`, { state: { from: 'chat' } })}>打开完整档案</Btn>
+      </> : note ? <FootNote>{note}</FootNote> : undefined}>
       {open ? (
         <>
           <CaseSection title="故障现象" text={open.phenomenon} />
@@ -227,7 +235,7 @@ export function CasesCard({ rows, detail, keyword, note }: {
         rows.map((r) => (
           <CardRow key={r.id} lead={r.caseNo} onClick={() => void openCase(r.id, setOpen)}
             right={r.sourceCompany && <Tag>来自{r.sourceCompany}</Tag>}>
-            <b>{r.deviceModel}</b>{r.alarmCode ? ` · ${r.alarmCode}` : ''} — {r.phenomenon}
+            <span className="pj-mute">{r.deviceModel}{r.alarmCode ? ` · ${r.alarmCode}` : ''} — </span>{r.phenomenon}
           </CardRow>
         ))
       )}
@@ -256,13 +264,13 @@ export function TemplatePicker({ templates, onPick, busy }: {
   return (
     <ResultCard className="rc-mt" icon="file" title="可用模板" sub="挑一个就在这儿开始填，不换页" flush right={<Tag>{templates.length} 个</Tag>}>
       {templates.map((t) => (
-        <CardRow key={t.id} disabled={busy} onClick={() => onPick(t)}
+        <CardRow key={t.id} lead={<FileGlyph name={`${t.name}.docx`} size={18} />} disabled={busy} onClick={() => onPick(t)}
           right={<>
             <Tag>{t.docType}</Tag>
             <span className="m">{t.slotCount} 项</span>
-            <Btn kind="text" iconRight="right" disabled={busy} onClick={() => onPick(t)}>用这个</Btn>
+            <Btn disabled={busy} onClick={() => onPick(t)}>用这个</Btn>
           </>}>
-          <b>{t.name}</b>
+          {t.name}
         </CardRow>
       ))}
     </ResultCard>
@@ -329,7 +337,7 @@ export function ProjectCard({ detail, amountVisible }: { detail: ProjectDetail; 
     <ResultCard className="rc-mt" icon="layers" title={<span className="m">{r.projectNo}</span>} sub={`${r.customerName} · 台账只命中这一条，档案直接摊开`} flush
       foot={<>
         <FootNote>点资料看原件</FootNote>
-        <Btn iconRight="right" onClick={() => nav(`/projects/${encodeURIComponent(r.projectNo)}`, { state: { from: 'chat' } })}>打开完整档案</Btn>
+        <Btn icon="external" onClick={() => nav(`/projects/${encodeURIComponent(r.projectNo)}`, { state: { from: 'chat' } })}>打开完整档案</Btn>
       </>}>
       <KvList items={fields.map(([k, v]) => ({ name: k, value: v }))} />
       {detail.documents.length > 0 && (
@@ -338,7 +346,7 @@ export function ProjectCard({ detail, amountVisible }: { detail: ProjectDetail; 
           {detail.documents.map((d) => (
             <CardRow key={d.docId} lead={<FileGlyph name={d.title} size={14} />}
               onClick={() => nav(`/admin/corpus/${d.docId}/preview`, { state: { from: 'chat' } })}
-              right={<><ClsBadge cls={d.classification} /><span>{d.docCategory}</span></>}>
+              right={<><span>{d.docCategory}</span><Tag>{CLS_LABEL[d.classification]}</Tag></>}>
               {d.title}
             </CardRow>
           ))}
@@ -368,7 +376,7 @@ export function TicketsCard({ rows, status, note }: {
       </>}
       foot={<>
         <FootNote>{note}</FootNote>
-        <Btn iconRight="right" onClick={() => nav('/tickets', { state: { from: 'chat' } })}>去工单台改状态或派工</Btn>
+        <Btn kind="text" iconRight="right" onClick={() => nav('/tickets', { state: { from: 'chat' } })}>去工单台改状态或派工</Btn>
       </>}>
       {rows.map((t) => (
         <div key={t.id}>
@@ -405,22 +413,24 @@ export function BaseCards({ items, active, onPick }: {
   // 拿它当基准之前先看一眼这单当时是怎么做的——光有编号和型号决定不了
   const [peek, setPeek] = useState<string | null>(null);
   return (
-    <ResultCard className="rc-mt" icon="versions" title="可作基准的历史项目" sub="选一条就按它的配置往当前单子里填，逐项可改" flush
-      right={<Tag>{items.length} 条</Tag>}
+    <ResultCard className="rc-mt" icon="versions" title="可作基准的历史项目" sub={`${items.length} 个 · 选一个就按它的配置往当前单子里填，逐项可改`}
       foot={active && <>
         <FootNote>没有合适的也可以不用基准</FootNote>
-        <Btn onClick={() => onPick(null)}>不用基准，逐项填</Btn>
+        <Btn kind="text" onClick={() => onPick(null)}>不用基准，逐项填</Btn>
       </>}>
-      {items.map((c) => (
-        <CardRow key={c.projectNo} lead={c.projectNo} disabled={!active} onClick={() => onPick(c.projectNo)}
-          right={<>
-            <span>可继承 <span className="m">{c.inheritableSlots}</span> 项</span>
-            <Btn kind="text" onClick={() => setPeek(c.projectNo)}>预览</Btn>
-            {active && <Btn kind="text" iconRight="right" onClick={() => onPick(c.projectNo)}>用这个</Btn>}
-          </>}>
-          {c.customerName} · {c.year} · {c.deviceType}{c.deviceModel ? ` ${c.deviceModel}` : ''}
-        </CardRow>
-      ))}
+      <div className="pick-list">
+        {items.map((c) => (
+          <div key={c.projectNo} className="pick-row">
+            <span className="pick-t">
+              <span className="m pick-no">{c.projectNo}</span>
+              <span>{c.customerName} · {c.year} · {c.deviceType}{c.deviceModel ? ` ${c.deviceModel}` : ''}</span>
+            </span>
+            <Tag>可继承 {c.inheritableSlots} 项</Tag>
+            <Btn icon="eye" onClick={() => setPeek(c.projectNo)}>预览</Btn>
+            {active && <Btn onClick={() => onPick(c.projectNo)}>用这个</Btn>}
+          </div>
+        ))}
+      </div>
       {peek && (
         <ProjectPreviewModal projectNo={peek} onClose={() => setPeek(null)}
           onPick={active ? onPick : undefined} />
