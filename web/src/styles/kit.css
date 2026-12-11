@@ -401,6 +401,8 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 
 /* 你问的：灰底气泡 14/14/4/14，正文 13.5 */
 .chat-user-bubble { padding: 9px 13px; border-radius: 14px 14px 4px 14px; font-size: 13.5px; line-height: 1.6; background: #F2F3F6; }
+/* 对话库把问题包在 <p> 里，浏览器默认上下各空一行，气泡就成了一个大方块；去掉 */
+.chat-user-bubble p { margin: 0; }
 
 /* 刚开始答、还没出字：小桐 + 彗星尾一句话 + 下面一行灰字的步骤（像素画照旧，对话框不再是黑框像素风） */
 .ts-row { align-items: center; gap: 12px; min-height: 48px; }

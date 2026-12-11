@@ -1760,7 +1760,6 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .composer-send:disabled { box-shadow: none; }
 
 /* 对话中：用户靠右浅灰气泡；助手不用气泡，左边是标志 */
-.chat-user-bubble { background: #f4f4f5; border-radius: 18px 18px 6px 18px; }
 .chat-avatar.logo { background: transparent; width: 30px; height: 30px; padding-top: 2px; }
 
 /* 侧栏也是一张白卡（和设计稿一样：浅灰底上左右两张白卡） */
@@ -1855,7 +1854,6 @@ a:hover { color: var(--accent); }
 .chat-pill i { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
 
 /* 对话：用户浅灰气泡；回答左边是像素小桐 */
-.chat-user-bubble { background: #F2F3F6; }
 .chat-avatar.mascot { background: transparent; width: 30px; height: 30px; align-items: flex-start; padding-top: 1px; image-rendering: pixelated; }
 
 /* 引用、出处：选中用靛蓝 */
