@@ -8,16 +8,19 @@ import { Bom, Clause, Datasheet, Deviation, FaultTree, Followups, Gantt, Match, 
 import { Equipment, Interlock, Molecule, Pfd, Pid, Reaction, Thermal } from './Chem';
 import { chemRows } from './chemData';
 import { downloadText, serializeSvg, svgToPng } from '../../../components/code/text';
+import { Btn, FootNote, ResultCard } from '../../../components/Kit';
+import { FileGlyph } from '../../../components/FileTypeIcon';
 
+/** 组件类型 → 名字和卡头图标（设计稿「对话组件库 ⑥⑦⑧」：原来七种彩色类型角标去掉，一个线条图标说是什么，颜色只留给状态）。 */
 const META: Record<string, [string, string]> = {
-  metrics: ['关键数字', 'b-blue'], callout: ['提示', 'b-gray'], chart: ['图表', 'b-amber'], steps: ['操作步骤', 'b-green'],
-  timeline: ['时间线', 'b-teal'], checklist: ['检查清单', 'b-purple'], options: ['方案卡', 'b-gray'], formula: ['计算书', 'b-blue'],
-  flow: ['流程图', 'b-green'], quote: ['原文引用', 'b-red'], datasheet: ['设备数据表', 'b-blue'], deviation: ['技术偏离表', 'b-red'],
-  window: ['操作窗口', 'b-green'], fault_tree: ['故障诊断树', 'b-amber'], risk_matrix: ['风险矩阵', 'b-red'], bom: ['BOM 结构', 'b-teal'],
-  properties: ['物性数据', 'b-blue'], clause: ['规范条款', 'b-purple'], match: ['选型匹配', 'b-green'], followups: ['跟进事项', 'b-gray'],
-  gantt: ['交付计划', 'b-teal'],
-  pfd: ['工艺流程图', 'b-blue'], pid: ['管道仪表图', 'b-blue'], molecule: ['分子结构', 'b-purple'], reaction: ['反应方程式', 'b-purple'],
-  equipment: ['设备简图', 'b-teal'], interlock: ['联锁因果表', 'b-red'], thermal: ['反应热安全评估', 'b-red'],
+  metrics: ['关键数字', 'gauge'], callout: ['提示', 'info'], chart: ['图表', 'chart'], steps: ['操作步骤', 'list'],
+  timeline: ['时间线', 'calendar'], checklist: ['检查清单', 'checks'], options: ['方案卡', 'scale'], formula: ['计算书', 'calc'],
+  flow: ['流程图', 'flow'], quote: ['原文引用', 'quote'], datasheet: ['设备数据表', 'file'], deviation: ['技术偏离表', 'scale'],
+  window: ['操作窗口', 'activity'], fault_tree: ['故障诊断树', 'wrench'], risk_matrix: ['风险矩阵', 'shield'], bom: ['BOM 结构', 'pkg'],
+  properties: ['物性数据', 'flask'], clause: ['规范条款', 'book'], match: ['选型匹配', 'scale'], followups: ['跟进事项', 'checks'],
+  gantt: ['交付计划', 'calendar'],
+  pfd: ['工艺流程图', 'flow'], pid: ['管道仪表图', 'flow'], molecule: ['分子结构', 'flask'], reaction: ['反应方程式', 'flask'],
+  equipment: ['设备简图', 'pkg'], interlock: ['联锁因果表', 'shield'], thermal: ['反应热安全评估', 'thermo'],
 };
 const PICTURE = new Set(['pfd', 'pid', 'molecule', 'equipment', 'flow', 'chart']);
 
@@ -62,7 +65,7 @@ function mdOf(kind: string, d: D): string | null {
 
 export function BlockCard({ a }: { a: { block: string; title: string; note: string; data: unknown } }) {
   const d = (a.data && typeof a.data === 'object' ? a.data : {}) as D;
-  const [label, tone] = META[a.block] ?? ['组件', 'b-gray'];
+  const [label, icon] = META[a.block] ?? ['组件', 'grid'];
   const bodyRef = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const title = a.title || (a.block === 'callout' ? '' : label);
@@ -120,17 +123,16 @@ export function BlockCard({ a }: { a: { block: string; title: string; note: stri
   };
   const picture = PICTURE.has(a.block);
   return (
-    <section className="dc-card">
-      <div className="dc-hd"><div className="dc-hd-row"><span className={'dc-badge ' + tone}>{label}</span>{title !== label && <b className="dc-title">{title}</b>}</div></div>
+    <ResultCard className="blk" icon={icon} title={title || label} sub={title && title !== label ? label : undefined} flush
+      foot={<>
+        <FootNote>{msg ?? a.note}</FootNote>
+        <Btn icon="copy" onClick={() => void copy()}>{a.block === 'followups' ? '复制成邮件' : '复制'}</Btn>
+        {md && <Btn icon={<FileGlyph name="x.docx" />} onClick={() => void word()}>导出 Word</Btn>}
+        {picture && <Btn onClick={() => { const t = svgText(); if (t) downloadText(`${title || label}.svg`, t, 'image/svg+xml'); }}>SVG</Btn>}
+        {picture && <Btn onClick={() => { const t = svgText(); if (t) void svgToPng(t, `${title || label}.png`); }}>PNG</Btn>}
+        {rows && <Btn icon={<FileGlyph name="x.xlsx" />} onClick={() => void exportXlsx(title || label, rows)}>导出 Excel</Btn>}
+      </>}>
       <div ref={bodyRef}>{body}</div>
-      <div className="dc-ft">
-        <span>{msg ?? a.note}</span>
-        <button type="button" onClick={() => void copy()}>{a.block === 'followups' ? '复制成邮件' : '复制'}</button>
-        {md && <button type="button" onClick={() => void word()}>导出 Word</button>}
-        {picture && <button type="button" onClick={() => { const t = svgText(); if (t) downloadText(`${title || label}.svg`, t, 'image/svg+xml'); }}>SVG</button>}
-        {picture && <button type="button" onClick={() => { const t = svgText(); if (t) void svgToPng(t, `${title || label}.png`); }}>PNG</button>}
-        {rows && <button type="button" onClick={() => void exportXlsx(title || label, rows)}>导出 Excel</button>}
-      </div>
-    </section>
+    </ResultCard>
   );
 }

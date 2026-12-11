@@ -5,6 +5,8 @@ import { ApiError, download, fetchBlobUrl } from '../../lib/api';
 import type { ToolArtifact } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { exportXlsx } from './blocks/util';
+import { Btn, FootNote, Notice, ResultCard, Seg, Status } from '../../components/Kit';
+import { FileGlyph } from '../../components/FileTypeIcon';
 
 type Sim = Extract<ToolArtifact, { kind: 'sim' }>;
 
@@ -66,19 +68,21 @@ export function SimCard({ a }: { a: Sim }) {
     ...rows.map(([label, f]) => [label, ...a.streams.map(f)])]);
 
   return (
-    <section className="tool-card sim">
-      <div className="tool-card-hd">
-        <span className="tool-ic calc" aria-hidden="true">模</span>
-        <b>{a.title} · 流程模拟</b>
-        <span className="sim-ok"><Icon name="check" size={12} stroke={2.6} />已收敛</span>
-        <span className="hint">DWSIM · 物性方法 {a.package} · {a.seconds} 秒</span>
-      </div>
-      <div className="sim-tabs" role="tablist">
-        {([['streams', `物流 ${a.streams.length}`], ['units', `设备 ${a.units.length}`], ...(a.imageUrl ? [['dwsim', 'DWSIM 原图']] : [])] as [typeof tab, string][]).map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={'sim-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>
-        ))}
-      </div>
-      <div className="tool-card-body">
+    <ResultCard className="sim" icon="flow" title={`${a.title} · 流程模拟`}
+      sub={<>DWSIM · 物性方法 {a.package} · <span className="m">{a.seconds} s</span></>}
+      right={<>
+        <Status kind="ok">已收敛</Status>
+        <Seg label="看什么" value={tab} onChange={setTab}
+          items={[{ value: 'streams', label: `物流 ${a.streams.length}` }, { value: 'units', label: `设备 ${a.units.length}` }, ...(a.imageUrl ? [{ value: 'dwsim' as const, label: 'DWSIM 原图' }] : [])]} />
+      </>}
+      foot={<>
+        <FootNote>{msg ? <span style={{ color: '#C8262B' }}>{msg}</span> : '模拟估算：物性方法和给定条件决定结果，正式设计请工艺工程师核对。DWSIM 文件可用 DWSIM 桌面版打开、接着改。'}</FootNote>
+        {a.fileUrl && (
+          <Btn icon="download" onClick={() => void download(a.fileUrl!, `${a.title}.dwxmz`).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载 DWSIM 文件</Btn>
+        )}
+        <Btn icon={<FileGlyph name="x.xlsx" />} onClick={excel}>导出物流表（Excel）</Btn>
+      </>}>
+      <div className="sim-body">
         {tab === 'streams' && (
           <div className="sim-tw">
             <table className="sim-t">
@@ -102,18 +106,8 @@ export function SimCard({ a }: { a: Sim }) {
           </div>
         )}
         {tab === 'dwsim' && (img ? <img className="sim-img" src={img} alt="DWSIM 画的流程图" /> : <span className="hint">{img === false ? '图取不到了（可能过了保留期）' : '取图中…'}</span>)}
-        {a.notes && <div className="hint">DWSIM 的提示：{a.notes}</div>}
-        <div className="sim-foot">
-          {a.fileUrl && (
-            <button type="button" className="gbtn" onClick={() => void download(a.fileUrl!, `${a.title}.dwxmz`).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>
-              <Icon name="upload" size={13} style={{ transform: 'rotate(180deg)', verticalAlign: '-2px', marginRight: 4 }} />下载 DWSIM 文件
-            </button>
-          )}
-          <button type="button" className="gbtn" onClick={excel}>导出物流表（Excel）</button>
-          <span className="hint">模拟估算：物性方法和给定条件决定结果，正式设计请工艺工程师核对。DWSIM 文件可用 DWSIM 桌面版打开、接着改。</span>
-          {msg && <span className="hint" style={{ color: 'var(--cls-conf)' }}>{msg}</span>}
-        </div>
+        {a.notes && <Notice title="DWSIM 的提示" detail={a.notes} />}
       </div>
-    </section>
+    </ResultCard>
   );
 }

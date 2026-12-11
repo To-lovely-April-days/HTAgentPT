@@ -1,41 +1,29 @@
 // 通用组件：关键数字、提示框、图表、步骤、时间线、检查清单、方案卡、计算过程、流程图、原文引用。
 import { useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { D } from './util';
 import { fmt, list, niceMax, niceStep, nums, PALETTE, s, strs, tickFractions } from './util';
 import { Refs } from './Refs';
 import { Icon } from '../../../components/Icons';
+import { KvList, Notice } from '../../../components/Kit';
 import { renderToString } from 'katex';
 import 'katex/dist/katex.min.css';
 
 // ── 关键数字 ─────────────────────────────────────
+// 不做一排大数字方块（设计稿「对话组件库 ⓪」）：排成名字—值，数字等宽右对齐，来源编号跟在值后面
 export function Metrics({ d }: { d: D }) {
   return (
-    <div className="blk-metrics">
-      {list(d.items).map((m, i) => (
-        <div key={i} className="blk-metric">
-          <span className="lbl">{s(m.label)}</span>
-          <b>{s(m.value)}{s(m.unit) && <small>{s(m.unit)}</small>}</b>
-          {(s(m.note) || s(m.ref)) && <span className="note">{s(m.note)}<Refs v={m.ref} /></span>}
-        </div>
-      ))}
-    </div>
+    <KvList className="blk-kv" items={list(d.items).map((m) => ({
+      name: s(m.label), note: s(m.note) || undefined, unit: s(m.unit) || undefined,
+      value: <>{s(m.value)}{s(m.ref) && <Refs v={m.ref} />}</>,
+    }))} />
   );
 }
 
 // ── 提示框 ───────────────────────────────────────
-const TONE: Record<string, [string, ReactNode]> = { 结论: ['ok', <Icon key="ok" name="check" size={13} stroke={2.6} />], 提示: ['info', 'i'], 注意: ['warn', '!'], 危险: ['danger', '!'] };
+// 白底细边，只有图标带颜色（设计稿「对话组件库 ⓪」Notice）
+const TONE: Record<string, 'ok' | 'info' | 'warn' | 'err'> = { 结论: 'ok', 提示: 'info', 注意: 'warn', 危险: 'err' };
 export function Callout({ d }: { d: D }) {
-  const [cls, sym] = TONE[s(d.tone)] ?? TONE.提示;
-  return (
-    <div className={'blk-callout ' + cls} role={cls === 'danger' ? 'alert' : undefined}>
-      <span className="sym" aria-hidden="true">{sym}</span>
-      <span className="body">
-        {s(d.title) && <b>{s(d.title)}</b>}
-        <span>{s(d.text)}</span>
-      </span>
-    </div>
-  );
+  return <div className="blk-notice"><Notice tone={TONE[s(d.tone)] ?? 'info'} title={s(d.title) || undefined} detail={s(d.text)} /></div>;
 }
 
 // ── 图表 ─────────────────────────────────────────

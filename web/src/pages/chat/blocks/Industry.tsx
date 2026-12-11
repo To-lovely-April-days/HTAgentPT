@@ -5,6 +5,7 @@ import type { D } from './util';
 import { list, n, s, strs } from './util';
 import { Refs } from './Refs';
 import { Icon } from '../../../components/Icons';
+import { Notice, Tag } from '../../../components/Kit';
 
 // ── 设备数据表 ───────────────────────────────────
 export function Datasheet({ d }: { d: D }) {
@@ -104,7 +105,7 @@ export function OpWindow({ d }: { d: D }) {
         <span><i style={{ background: '#cfe6d9' }} />正常操作</span><span><i style={{ background: '#f5e2be' }} />报警区</span>
         <span><i style={{ background: '#a00d25', width: 2 }} />设计值</span><span><i className="lg-tri" />要求值</span>
       </div>
-      {s(d.conclusion) && <div className="blk-callout warn compact"><span className="sym" aria-hidden="true">!</span><span className="body"><b>结论</b><span>{s(d.conclusion)}</span></span></div>}
+      {s(d.conclusion) && <Notice tone="warn" title="结论" detail={s(d.conclusion)} />}
     </div>
   );
 }
@@ -203,7 +204,7 @@ export function Properties({ d }: { d: D }) {
         <b>{s(d.substance)}</b>
         {s(d.cas) && <span className="mono muted">CAS {s(d.cas)}</span>}
         {s(d.condition) && <span className="unit-chip">{s(d.condition)}</span>}
-        {s(d.phase) && <span className="dc-badge b-blue">{s(d.phase)}</span>}
+        {s(d.phase) && <Tag>{s(d.phase)}</Tag>}
       </div>
       <dl className="spec-grid">
         {list(d.items).map((p, i) => (

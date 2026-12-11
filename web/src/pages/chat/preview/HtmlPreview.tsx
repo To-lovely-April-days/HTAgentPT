@@ -44,7 +44,7 @@ export function HtmlPreview({ code, versions, onPick, onClose }: {
   return (
     <div className="pv-inner" ref={box}>
       <div className="pv-hd">
-        <span className="pv-ic" aria-hidden="true">网页</span>
+        <Icon name="globe" size={15} className="pv-ic" />
         <b className="pv-t" title={title}>{title}</b>
         {versions.length > 1 && idx >= 0 && (
           <select className="pv-ver" value={idx} aria-label="版本" onChange={(e) => onPick(versions[Number(e.target.value)])}>

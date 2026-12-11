@@ -10,6 +10,8 @@ import { SimCard } from './SimCard';
 import { PptPages, Restyle } from './PptTemplates';
 import { usePreview } from '../../components/code/preview';
 import { Icon } from '../../components/Icons';
+import { Btn, FootNote, KvList, ResultCard, Tag } from '../../components/Kit';
+import type { Tone } from '../../components/Kit';
 import { SiteIcon, hostOf } from '../../components/SiteIcon';
 
 // ── 请你确认 ─────────────────────────────────────────
@@ -84,31 +86,29 @@ function CalcGroup({ runs: given }: { runs: CalcRun[] }) {
   const images = runs.flatMap((r) => r.images);
   const status = failed === 0 ? '运行成功' : lastFailed ? '最后一次没跑通' : `出错 ${failed} 次，已改好重跑`;
   return (
-    <section className={'tool-card calc-group' + (open ? ' open' : '')}>
-      <div className="tool-card-hd">
-        <span className="tool-ic calc" aria-hidden="true">算</span>
-        <b>计算过程</b>
-        <span className="hint">Python{given.length > 1 ? ` · ${given.length} 段代码` : ''} · {seconds.toFixed(1)} 秒 · {status}</span>
-        <button type="button" className="tool-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起' : '看代码'}<Icon name={open ? 'chevUp' : 'down'} size={12} className="gi" /></button>
-      </div>
-      {open && runs.map((r, i) => (
-        <div key={i} className="calc-run">
-          {runs.length > 1 && <div className="calc-run-hd">第 {i + 1} 次 · {r.seconds.toFixed(1)} 秒 · {r.error ? '出错' : '跑通'}</div>}
-          <pre className="tool-code">{r.code}</pre>
-          {(r.stdout || r.error) && (
-            <div className="tool-card-body">
-              {r.stdout && <pre className="tool-out">{r.stdout}</pre>}
-              {r.error && <pre className="tool-out err">{r.error}</pre>}
-            </div>
-          )}
-        </div>
-      ))}
-      {images.length > 0 && (
-        <div className="tool-card-body">
-          {images.map((src, i) => <img key={i} className="tool-img" src={src} alt={`计算生成的图 ${i + 1}`} />)}
-        </div>
-      )}
-    </section>
+    <ResultCard className="calc-group" icon="code" title="计算过程" error={lastFailed} flush
+      sub={<>Python{given.length > 1 ? ` · ${given.length} 段代码` : ''} · <span className="m">{seconds.toFixed(1)} s</span> · {status}</>}
+      right={<Btn kind="text" aria-expanded={open} iconRight={open ? 'chevUp' : 'down'} onClick={() => setOpen(!open)}>{open ? '收起' : '看代码'}</Btn>}>
+      {(open || images.length > 0) && <>
+        {open && runs.map((r, i) => (
+          <div key={i} className="calc-run">
+            {runs.length > 1 && <div className="calc-run-hd">第 {i + 1} 次 · <span className="m">{r.seconds.toFixed(1)} s</span> · {r.error ? '出错' : '跑通'}</div>}
+            <pre className="tool-code">{r.code}</pre>
+            {(r.stdout || r.error) && (
+              <div className="tool-card-body">
+                {r.stdout && <pre className="tool-out">{r.stdout}</pre>}
+                {r.error && <pre className="tool-out err">{r.error}</pre>}
+              </div>
+            )}
+          </div>
+        ))}
+        {images.length > 0 && (
+          <div className="tool-card-body">
+            {images.map((src, i) => <img key={i} className="tool-img" src={src} alt={`计算生成的图 ${i + 1}`} />)}
+          </div>
+        )}
+      </>}
+    </ResultCard>
   );
 }
 
@@ -116,29 +116,27 @@ function CalcGroup({ runs: given }: { runs: CalcRun[] }) {
 function ChemCard({ a }: { a: Extract<ToolArtifact, { kind: 'chem' }> }) {
   const props = Object.entries(a.props);
   return (
-    <section className="tool-card">
-      <div className="tool-card-hd">
-        <span className="tool-ic chem" aria-hidden="true">化</span>
-        <b>{a.title}{a.cas ? ` · CAS ${a.cas}` : ''}</b>
-        {a.hazchem === true && <span className="tool-flag bad">列入《危险化学品目录》</span>}
-        {a.hazchem === false && <span className="tool-flag">未列入本地危化品目录</span>}
-        <a className="tool-link" href={a.url} target="_blank" rel="noopener noreferrer">PubChem<Icon name="external" size={12} className="gi" /></a>
-      </div>
-      <div className="chem-grid">
-        {a.formula && <div><span>分子式</span><b>{a.formula}{a.weight ? ` · ${a.weight}` : ''}</b></div>}
-        {props.slice(0, 7).map(([k, v]) => <div key={k}><span>{k}</span><b title={v.join('；')}>{v[0]}</b></div>)}
-      </div>
+    <ResultCard icon="flask" title={a.title} sub={a.cas ? <>CAS <span className="m">{a.cas}</span></> : undefined}
+      right={<>
+        {a.hazchem === true && <Tag kind="err">列入《危险化学品目录》</Tag>}
+        {a.hazchem === false && <Tag>未列入本地危化品目录</Tag>}
+        <a className="kb kb-text kb-sm" href={a.url} target="_blank" rel="noopener noreferrer">PubChem<Icon name="external" size={12} /></a>
+      </>}
+      foot={<FootNote>来自 PubChem 公开数据库（英文原文），用于选型参考前请核实。</FootNote>}>
+      <KvList className="kvl-2" items={[
+        ...(a.formula ? [{ name: '分子式', value: <>{a.formula}{a.weight ? ` · ${a.weight}` : ''}</> }] : []),
+        ...props.slice(0, 7).map(([k, v]) => ({ name: k, value: <span title={v.join('；')}>{v[0]}</span> })),
+      ]} />
       {a.hazards.length > 0 && (
-        <div className="chem-ghs">{a.hazards.map((h) => <span key={h}>{h}</span>)}</div>
+        <div className="chem-ghs">{a.hazards.map((h) => <Tag key={h} kind="err">{h}</Tag>)}</div>
       )}
-      <div className="hint" style={{ padding: '0 16px 10px' }}>来自 PubChem 公开数据库（英文原文），用于选型参考前请核实。</div>
-    </section>
+    </ResultCard>
   );
 }
 
 // ── 国家目录：重点监管危险化工工艺、危化品 ─────────────────
 /** 危险性类别的颜色：燃爆类红、毒性腐蚀类橙、其余灰。只是看着醒目，不代表分级。 */
-const hzTone = (c: string) => (/爆炸|易燃|自燃|氧化性|自反应|有机过氧化物|遇水放出/.test(c) ? 'r' : /毒性|腐蚀|致癌|致突变|生殖|致敏|吸入危害/.test(c) ? 'o' : 'g');
+const hzTone = (c: string): Tone => (/爆炸|易燃|自燃|氧化性|自反应|有机过氧化物|遇水放出/.test(c) ? 'err' : /毒性|腐蚀|致癌|致突变|生殖|致敏|吸入危害/.test(c) ? 'warn' : 'mute');
 
 function HzProcess({ p }: { p: HazardProcessCard }) {
   const [more, setMore] = useState(false);
@@ -155,7 +153,7 @@ function HzProcess({ p }: { p: HazardProcessCard }) {
         {more && <><dt>工艺危险特点</dt><dd>{p.hazards}</dd><dt>典型工艺</dt><dd>{p.typical}</dd></>}
       </dl>
       <div className="hz-foot">
-        <button type="button" className="hm-link" onClick={() => setMore(!more)}>{more ? '收起' : '看危险特点、典型工艺'}</button>
+        <Btn kind="text" iconRight={more ? 'chevUp' : 'down'} onClick={() => setMore(!more)}>{more ? '收起' : '看危险特点、典型工艺'}</Btn>
         <span className="hint">来源：{p.source}{p.edited ? '（公司在后台补充过）' : '（原文）'}</span>
       </div>
     </div>
@@ -175,10 +173,10 @@ function HzChem({ c }: { c: HazardChemCard }) {
       <b title={c.aliases ? `别名：${c.aliases}` : undefined}>{c.name}{c.query !== c.name && <span className="hint">（{c.query}）</span>}</b>
       {c.n != null && <span className="ref-chip">{c.n}</span>}
       <span className="hz-tags">
-        {c.listed ? <span className="hz r">危险化学品{c.seq ? ` · 第 ${c.seq} 号` : ''}</span> : <span className="hz g">不在危化品目录</span>}
-        {c.toxic && <span className="hz r">剧毒</span>}
-        {c.controlled?.map((x) => <span key={x} className="hz o">{x}</span>)}
-        {c.classes?.map((x, i) => <span key={i} className={'hz ' + hzTone(x)}>{x}</span>)}
+        {c.listed ? <Tag kind="err">危险化学品{c.seq ? ` · 第 ${c.seq} 号` : ''}</Tag> : <Tag>不在危化品目录</Tag>}
+        {c.toxic && <Tag kind="err">剧毒</Tag>}
+        {c.controlled?.map((x) => <Tag key={x} kind="warn">{x}</Tag>)}
+        {c.classes?.map((x, i) => <Tag key={i} kind={hzTone(x)}>{x}</Tag>)}
       </span>
       {c.cas && <span className="hint hz-cas">CAS {c.cas}</span>}
       {!!c.variants?.length && <span className="hint hz-var">{c.variants.map((v) => `${v.name}：${v.classes || '—'}`).join('；')}</span>}
@@ -189,17 +187,12 @@ function HzChem({ c }: { c: HazardChemCard }) {
 
 function HazardCard({ a }: { a: Extract<ToolArtifact, { kind: 'hazard' }> }) {
   return (
-    <section className="tool-card">
-      <div className="tool-card-hd">
-        <span className="tool-ic hz" aria-hidden="true"><Icon name="shield" size={15} /></span>
-        <b>国家目录</b>
-        <span className="hint">本地数据：重点监管危险化工工艺、危险化学品目录（2015 版）及分类信息表、易制爆、易制毒</span>
-      </div>
-      <div className="tool-card-body">
+    <ResultCard icon="shield" title="国家目录" sub="本地数据：重点监管危险化工工艺、危险化学品目录（2015 版）及分类信息表、易制爆、易制毒">
+      <div className="hz-body">
         {a.processes.map((p) => <HzProcess key={p.no} p={p} />)}
         {a.chemicals.length > 0 && <div className="hz-chems">{a.chemicals.map((c) => <HzChem key={c.query} c={c} />)}</div>}
       </div>
-    </section>
+    </ResultCard>
   );
 }
 
@@ -261,19 +254,19 @@ function FormCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'form' }>; o
   };
   let no = 0;
   return (
-    <section className="form-card">
-      <div className="form-hd">
-        <div className="form-ttl">
-          <b>{a.title.includes('缺项单') ? a.title : `询价缺项单 · ${a.title}`}</b>
-          <span className="hint">发给客户确认后，按已填的接着选型和报价</span>
-        </div>
-        <div className="form-kpi">
-          <span><small>已知</small><b>{a.known}</b></span>
-          <span><small>待确认</small><b>{a.missing}</b></span>
-          {must.length > 0 && <span><small>其中必须</small><b className="must">{must.length}</b></span>}
-          <span><small>已填写</small><b className="ok">{filled}</b></span>
-        </div>
-      </div>
+    <ResultCard className="form-card" icon="checks" title={a.title.includes('缺项单') ? a.title : '询价缺项单'}
+      sub={a.title.includes('缺项单') ? '发给客户确认后，按已填的接着选型和报价' : a.title} flush
+      foot={<>
+        <FootNote>{msg ?? (filled === 0 ? '客户答复后填在表里，或导出发给客户' : `已填 ${filled} 项${must.length > 0 ? ` · 必须确认的还差 ${mustLeft} 项` : ''}`)}</FootNote>
+        <Btn icon={<FileGlyph name="x.xlsx" />} onClick={() => void excel()}>导出 Excel</Btn>
+        <Btn icon={<FileGlyph name="x.docx" />} onClick={() => void word()}>导出 Word 发给客户</Btn>
+        {onSend && <Btn kind="pri" disabled={filled === 0} onClick={send}>按已填的接着选型{filled ? `（${filled} 项）` : ''}</Btn>}
+      </>}>
+      <KvList items={[
+        { name: '已知', value: a.known, unit: '项' },
+        { name: '待确认', value: a.missing, unit: '项', note: must.length > 0 ? `其中必须 ${must.length}` : undefined },
+        { name: '已填写', value: filled, unit: '项', tone: filled > 0 ? 'ok' : undefined },
+      ]} />
       <div className="form-legend">
         <span><i className="must" />必须确认：缺了没法选型报价</span>
         <span><i className="should" />建议确认：影响价格和配置</span>
@@ -307,13 +300,7 @@ function FormCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'form' }>; o
           ))}
         </table>
       </div>
-      <div className="form-ft">
-        <span className="hint">{msg ?? (filled === 0 ? '客户答复后填在表里，或导出发给客户' : `已填 ${filled} 项${must.length > 0 ? ` · 必须确认的还差 ${mustLeft} 项` : ''}`)}</span>
-        <button type="button" className="gbtn" onClick={() => void word()}><FileGlyph name="x.docx" />导出 Word 发给客户</button>
-        <button type="button" className="gbtn" onClick={() => void excel()}><FileGlyph name="x.xlsx" />导出 Excel</button>
-        {onSend && <button type="button" className="pbtn" disabled={filled === 0} onClick={send}>按已填的接着选型{filled ? `（${filled} 项）` : ''}</button>}
-      </div>
-    </section>
+    </ResultCard>
   );
 }
 
@@ -321,48 +308,38 @@ function FormCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'form' }>; o
 function LitCard({ a }: { a: Extract<ToolArtifact, { kind: 'lit' }> }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
-    <section className="tool-card">
-      <div className="tool-card-hd">
-        <span className="tool-ic lit" aria-hidden="true">献</span>
-        <b>文献检索</b>
-        <span className="hint">「{a.query}」 · 专利 {a.patents} · 论文 {a.papers}</span>
-      </div>
-      {a.notes.length > 0 && <div className="hint" style={{ padding: '8px 16px 0' }}>{a.notes.join('；')}</div>}
+    <ResultCard icon="book" title="查文献" sub={`「${a.query}」`} flush
+      right={<><Tag>专利 {a.patents}</Tag><Tag>论文 {a.papers}</Tag></>}
+      foot={<FootNote>{a.notes.length > 0 ? a.notes.join('；') + '。' : ''}来自 OpenAlex 和欧洲专利局公开数据，引用前请打开原文核实。</FootNote>}>
       <div className="lit-list">
         {a.items.map((it) => (
           <div key={it.n} className="lit-row">
             <span className="refs-n">{it.n}</span>
             <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span><span className={'lit-kind' + (it.kind === '专利' ? ' pat' : '')}>{it.kind}</span>
+              <span><Tag>{it.kind}</Tag>{' '}
                 <a href={it.url} target="_blank" rel="noopener noreferrer" className="lit-t">{it.title}</a></span>
               <span className="hint">{it.meta}{it.fullText && <> · <a className="lit-ft" href={it.fullText} target="_blank" rel="noopener noreferrer">开放全文<Icon name="external" size={12} className="gi" /></a></>}</span>
               {it.abstract && (open === it.n
                 ? <span className="lit-abs">{it.abstract}</span>
-                : <button type="button" className="tool-link" style={{ marginLeft: 0, alignSelf: 'flex-start' }} onClick={() => setOpen(it.n)}>看摘要<Icon name="down" size={12} className="gi" /></button>)}
+                : <Btn kind="text" iconRight="down" style={{ alignSelf: 'flex-start', marginLeft: -4 }} onClick={() => setOpen(it.n)}>看摘要</Btn>)}
             </div>
           </div>
         ))}
       </div>
-      <div className="hint" style={{ padding: '0 16px 10px' }}>来自 OpenAlex 和欧洲专利局公开数据，引用前请打开原文核实。</div>
-    </section>
+    </ResultCard>
   );
 }
 
 // ── 看图 / 识别文字 ──────────────────────────────────
 function ImageCard({ a }: { a: Extract<ToolArtifact, { kind: 'image' }> }) {
   return (
-    <section className="tool-card">
-      <div className="tool-card-hd">
-        <span className="tool-ic img" aria-hidden="true">图</span>
-        <b>{a.file}</b>
-        <span className="hint">看图：{a.question}</span>
-      </div>
+    <ResultCard icon="image" title={a.file} sub={`看图：${a.question}`} flush
+      foot={<FootNote>模型看图得出，位号和数字请对照原图。</FootNote>}>
       <div className="img-body">
         {a.thumb && <img src={a.thumb} alt={a.file} className="img-thumb" />}
         <div className="tool-out" style={{ fontFamily: 'inherit' }}>{a.answer}</div>
       </div>
-      <div className="hint" style={{ padding: '0 16px 10px' }}>模型看图得出，位号和数字请对照原图。</div>
-    </section>
+    </ResultCard>
   );
 }
 
@@ -370,15 +347,11 @@ function OcrCard({ a }: { a: Extract<ToolArtifact, { kind: 'ocr' }> }) {
   const [msg, setMsg] = useState<string | null>(null);
   const copy = async () => { try { await navigator.clipboard.writeText(a.text); setMsg('已复制'); } catch { setMsg('复制失败'); } };
   return (
-    <section className="tool-card">
-      <div className="tool-card-hd">
-        <span className="tool-ic img" aria-hidden="true">字</span>
-        <b>识别出的文字 · {a.file}</b>
-        <button type="button" className="tool-link" onClick={() => void copy()}>{msg ?? '复制全部'}</button>
-      </div>
-      <pre className="tool-out" style={{ padding: '12px 16px', fontFamily: 'inherit' }}>{a.text}</pre>
-      <div className="hint" style={{ padding: '0 16px 10px' }}>{a.note}</div>
-    </section>
+    <ResultCard icon="scan" title="识别出的文字" sub={a.file}
+      right={<Btn icon="copy" onClick={() => void copy()}>{msg ?? '复制全部'}</Btn>}
+      foot={a.note ? <FootNote>{a.note}</FootNote> : undefined}>
+      <pre className="tool-out" style={{ fontFamily: 'inherit' }}>{a.text}</pre>
+    </ResultCard>
   );
 }
 
@@ -387,16 +360,12 @@ function OcrCard({ a }: { a: Extract<ToolArtifact, { kind: 'ocr' }> }) {
 function WebPageCard({ a }: { a: Extract<ToolArtifact, { kind: 'webpage' }> }) {
   const open = usePreview();
   return (
-    <section className="tool-card file-card">
-      <span className="site-box" aria-hidden="true"><SiteIcon host={a.host || hostOf(a.url)} size={18} /></span>
-      <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <b>{a.title}</b><span className="hint">{a.host} · 已读，用了 {a.pieces} 段</span>
-      </span>
-      <button type="button" className="pbtn" style={{ marginLeft: 'auto' }}
+    <ResultCard className="rc-file" icon={<span className="site-box" aria-hidden="true"><SiteIcon host={a.host || hostOf(a.url)} size={18} /></span>}
+      title={a.title} sub={<>{a.host} · 已读，用了 <span className="m">{a.pieces}</span> 段</>}
+      right={<Btn iconRight={open ? 'right' : 'external'}
         onClick={() => (open ? open({ kind: 'web', url: a.url, title: a.title }) : window.open(a.url, '_blank', 'noopener,noreferrer'))}>
         {open ? '在右侧打开' : '打开网页'}
-      </button>
-    </section>
+      </Btn>} />
   );
 }
 
@@ -408,43 +377,34 @@ function FileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>; o
   const canPreview = !!open && !['DXF', 'STEP', 'STP'].includes(ext);
   if (a.pages?.length || a.template) return <PptFileCard a={a} onSend={onSend} />;
   return (
-    <section className="tool-card file-card">
-      <FileTile name={a.title} />
-      <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <b>{a.title}</b>
-        <span className="hint">{a.ok && !msg && <Icon name="check" size={12} stroke={2.4} style={{ verticalAlign: '-2px', marginRight: 3, color: '#1c6b45' }} />}{msg ?? a.detail}</span>
-      </span>
-      {canPreview && <button type="button" className="gbtn" style={{ marginLeft: 'auto' }} onClick={() => open!({ kind: 'file', src: a.url, fileName: a.title })}>预览</button>}
-      <button type="button" className="pbtn" style={canPreview ? undefined : { marginLeft: 'auto' }}
-        onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</button>
-    </section>
+    <ResultCard className="rc-file" icon={<FileTile name={a.title} />} title={a.title}
+      sub={<>{a.ok && !msg && <Icon name="check" size={12} stroke={2.4} className="rc-ok" />}{msg ?? a.detail}</>}
+      right={<>
+        {canPreview && <Btn icon="eye" onClick={() => open!({ kind: 'file', src: a.url, fileName: a.title })}>预览</Btn>}
+        <Btn kind="pri" icon="download" onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</Btn>
+      </>} />
   );
 }
 
 /** 按模板做的 PPT：一排每页的图、检查结果、用的模板、换个风格。 */
 function PptFileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>; onSend?: (text: string) => void }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const tight = !!a.checks?.some((c) => c.includes('放不下'));
   return (
-    <section className="tool-card file-card ppt-card">
-      <div className="ppt-card-hd">
-        <FileTile name={a.title.toLowerCase().endsWith('.pptx') ? a.title : 'x.pptx'} />
-        <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <b>{a.title}</b>
-          <span className="hint">{msg ?? a.detail}{a.template?.license ? `（${a.template.license}）` : ''}</span>
-        </span>
-        <span className="ppt-card-act">
-          {onSend && <Restyle current={a.template} fileName={a.title} onSend={onSend} />}
-          <button type="button" className="pbtn" onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</button>
-        </span>
-      </div>
-      {!!a.pages?.length && <PptPages pages={a.pages} title={a.title} />}
-      {!!a.checks?.length && (
-        <div className={'ppt-checks' + (a.checks.some((c) => c.includes('放不下')) ? ' warn' : '')}>
-          <Icon name={a.checks.some((c) => c.includes('放不下')) ? 'warn' : 'check'} size={13} stroke={2.2} />
+    <ResultCard className="rc-file ppt-card" icon={<FileTile name={a.title.toLowerCase().endsWith('.pptx') ? a.title : 'x.pptx'} />} title={a.title}
+      sub={<>{msg ?? a.detail}{a.template?.license ? `（${a.template.license}）` : ''}</>}
+      right={<>
+        {onSend && <Restyle current={a.template} fileName={a.title} onSend={onSend} />}
+        <Btn kind="pri" icon="download" onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</Btn>
+      </>}
+      foot={!!a.checks?.length && (
+        <span className={'ppt-checks' + (tight ? ' warn' : '')}>
+          <Icon name={tight ? 'warn' : 'check'} size={13} stroke={2.2} />
           <span>检查过：{a.checks.join(' · ')}</span>
-        </div>
-      )}
-    </section>
+        </span>
+      )}>
+      {!!a.pages?.length && <PptPages pages={a.pages} title={a.title} />}
+    </ResultCard>
   );
 }
 

@@ -37,7 +37,7 @@ function DocPanel({ title, markdown, onClose }: { title: string; markdown: strin
   return (
     <div className="pv-inner">
       <div className="pv-hd">
-        <span className="pv-ic doc" aria-hidden="true">文档</span>
+        <Icon name="file" size={15} className="pv-ic" />
         <b className="pv-t" title={title}>{title}</b>
         <span className="cb-sp" />
         {msg && <span className="cb-msg">{msg}</span>}
@@ -73,7 +73,7 @@ export function PreviewPanel({ panel, htmlVersions, webTabs, webActive, sessionI
       {panel.kind === 'file' && (
         <div className="pv-inner">
           <div className="pv-hd">
-            <span className="pv-ic doc" aria-hidden="true">文件</span>
+            <Icon name="file" size={15} className="pv-ic" />
             <b className="pv-t" title={panel.fileName}>{panel.fileName}</b>
             <span className="cb-sp" />
             <button type="button" className="refs-x" aria-label="关闭文件预览" onClick={onClose}><Icon name="x" size={14} style={{ display: 'block' }} /></button>

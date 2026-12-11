@@ -4,6 +4,7 @@ import { CodeBlock } from './CodeBlock';
 import { CsvView, JsonView } from './DataViews';
 import { EChartView, MermaidView, SmilesView, SvgView } from './Views';
 import { htmlTitle, usePreview } from './preview';
+import { Icon } from '../Icons';
 
 function HtmlCard({ code, live }: { code: string; live?: boolean }) {
   const open = usePreview();
@@ -11,7 +12,7 @@ function HtmlCard({ code, live }: { code: string; live?: boolean }) {
   if (!open) return <CodeBlock code={code} lang="html" />;
   return (
     <div className="html-card">
-      <span className="html-card-ic" aria-hidden="true">网页</span>
+      <span className="html-card-ic" aria-hidden="true"><Icon name="globe" size={18} /></span>
       <span className="html-card-t">
         <b>{htmlTitle(code)}</b>
         <span>{live ? `正在写… ${lines} 行` : `HTML · ${lines} 行 · 在隔离的沙箱里运行`}</span>

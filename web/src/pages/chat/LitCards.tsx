@@ -8,6 +8,7 @@ import { ApiError, get, post } from '../../lib/api';
 import type { LitSpec, LitTaskRow, ToolArtifact } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { PixelSprite } from '../../components/pet/PixelSprite';
+import { Btn, FootNote, ResultCard, Tag } from '../../components/Kit';
 
 /** 对话页给的：这条对话的编号、做完后重新载入对话（结果是后台加的一条回答）、发一句话。 */
 export const LitSessionCtx = createContext<{ sessionId: string | null; reload: () => void; send: (text: string) => void }>({
@@ -43,11 +44,13 @@ export function LitOfferCard({ a, messageId }: { a: Extract<ToolArtifact, { kind
   const where = [spec.papers && '论文（OpenAlex）', spec.patents && '专利（欧洲专利局，含中国专利）'].filter(Boolean).join(' · ');
 
   return (
-    <section className="tool-card lit-offer">
-      <div className="lit-offer-hd">
-        <b>要不要开一个文献任务？</b>
-        <span>要查的文献多，在对话里一次查不完</span>
-      </div>
+    <ResultCard className="lit-offer" icon="book" title="要不要开一个文献任务？" sub="要查的文献多，在对话里一次查不完" flush
+      foot={<>
+        <FootNote>{err ? <span className="lit-err-t">{err}</span> : '不点不会开始'}</FootNote>
+        <Btn kind="text" onClick={() => setEdit(!edit)}>{edit ? '改好了' : '改一下范围'}</Btn>
+        <Btn onClick={() => send('先在对话里简单查几篇就行，不用开文献任务。')}>先在这儿简单查几篇</Btn>
+        <Btn kind="pri" disabled={busy || !spec.topic.trim()} onClick={() => void start()}>{busy ? '正在开…' : '开始文献任务'}</Btn>
+      </>}>
       {a.why && <p className="lit-why">{a.why}</p>}
       <div className="lit-kv">
         <span>查什么</span>
@@ -81,14 +84,7 @@ export function LitOfferCard({ a, messageId }: { a: Extract<ToolArtifact, { kind
         <Icon name="shield" size={14} />
         <span>在单独的「文献沙箱」里跑：只连论文库、专利库和论文库给的开放全文网址；下载的 PDF 在没有网络的沙箱里解析，不碰公司资料库；发出去的关键词会先去掉客户名、项目编号和金额。你可以关掉页面，做完会在右上角提醒你。</span>
       </p>
-      {err && <div className="lit-err">{err}</div>}
-      <div className="lit-acts">
-        <button type="button" className="pbtn" disabled={busy || !spec.topic.trim()} onClick={() => void start()}>{busy ? '正在开…' : '开始文献任务'}</button>
-        <button type="button" className="gbtn" onClick={() => send('先在对话里简单查几篇就行，不用开文献任务。')}>先在这儿简单查几篇</button>
-        <button type="button" className="gbtn" onClick={() => setEdit(!edit)}>{edit ? '改好了' : '改一下范围'}</button>
-        <span className="hint">不点不会开始</span>
-      </div>
-    </section>
+    </ResultCard>
   );
 }
 
@@ -118,7 +114,7 @@ export function LitTaskCard({ id }: { id: string }) {
     was.current = st;
   }, [t?.status, reload, qc]);
 
-  if (!t) return <section className="tool-card lit-task"><div className="lit-task-hd"><b>文献任务</b><span className="hint">{q.isError ? '读不到这个任务了' : '载入…'}</span></div></section>;
+  if (!t) return <ResultCard icon="book" title="文献任务" sub={q.isError ? '读不到这个任务了' : '载入…'} error={q.isError} />;
   const p = t.progress;
   const live = t.status === 'Queued' || t.status === 'Running' || t.status === 'Stopping';
   const at = ORDER.indexOf(p.stage);
@@ -142,23 +138,22 @@ export function LitTaskCard({ id }: { id: string }) {
           : `没做成：${t.error ?? '原因没记下'}`;
 
   return (
-    <section className={'tool-card lit-task' + (live ? ' live' : '')}>
-      <div className="lit-task-hd">
-        {live && (
-          <span className="ts-pet lit-pet" style={{ ['--ts-speed' as string]: '0.6s' }} aria-hidden="true">
-            <PixelSprite pose="read1" width={30} className="ts-f1" />
-            <PixelSprite pose="read2" width={30} className="ts-f2" />
-          </span>
-        )}
-        <span className="lit-task-t">
-          <b>文献任务 · {t.title}</b>
-          <span className={t.status === 'Failed' ? 'bad' : ''}>{status}</span>
+    <ResultCard className={'lit-task' + (live ? ' live' : '')} error={t.status === 'Failed'} flush
+      icon={live ? (
+        <span className="ts-pet lit-pet" style={{ ['--ts-speed' as string]: '0.6s' }} aria-hidden="true">
+          <PixelSprite pose="read1" width={30} className="ts-f1" />
+          <PixelSprite pose="read2" width={30} className="ts-f2" />
         </span>
-        <span className="lit-task-a">
-          {readItems.length > 0 && <button type="button" className="gbtn" onClick={() => setShowRead(!showRead)}>{showRead ? '收起' : `先看已读的 ${readItems.length} 篇`}</button>}
-          {live && t.status !== 'Stopping' && <button type="button" className="gbtn" disabled={stopping} onClick={() => void stop()}>停下</button>}
-        </span>
-      </div>
+      ) : 'book'}
+      title={`文献任务 · ${t.title}`} sub={status}
+      right={<>
+        {readItems.length > 0 && <Btn kind="text" iconRight={showRead ? 'chevUp' : 'down'} onClick={() => setShowRead(!showRead)}>{showRead ? '收起' : `先看已读的 ${readItems.length} 篇`}</Btn>}
+        {live && t.status !== 'Stopping' && <Btn kind="danger" icon="stop" disabled={stopping} onClick={() => void stop()}>停下</Btn>}
+      </>}
+      foot={<FootNote>
+        沙箱只能连 <span className="m">api.openalex.org</span>、<span className="m">ops.epo.org</span> 和开放全文 · 已下载 <span className="m">{p.downloaded}</span> 个 PDF（<span className="m">{(p.bytes / 1048576).toFixed(1)} MB</span>）
+        {p.notes.map((n, i) => <span key={i} className="lit-note">{n}</span>)}
+      </FootNote>}>
 
       <div className="lit-stages">
         {STAGES.map(([k, label], i) => {
@@ -204,12 +199,7 @@ export function LitTaskCard({ id }: { id: string }) {
           ))}
         </div>
       )}
-
-      <div className="lit-foot">
-        <span>沙箱只能连 <span className="m">api.openalex.org</span>、<span className="m">ops.epo.org</span> 和开放全文 · 已下载 <span className="m">{p.downloaded}</span> 个 PDF（<span className="m">{(p.bytes / 1048576).toFixed(1)} MB</span>）</span>
-        {p.notes.map((n, i) => <span key={i} className="lit-note">{n}</span>)}
-      </div>
-    </section>
+    </ResultCard>
   );
 }
 
@@ -218,12 +208,16 @@ export function LitResultCard({ a }: { a: Extract<ToolArtifact, { kind: 'lit_res
   const [all, setAll] = useState(false);
   const rows = all ? a.rows : a.rows.slice(0, 8);
   return (
-    <section className="tool-card lit-result">
-      <div className="tool-card-hd">
-        <span className="tool-ic lit" aria-hidden="true">献</span>
-        <b>对比表</b>
-        <span className="hint">{a.rows.length} 行 · 每篇的条件照原文摘录，原文里没有的写「—」</span>
-      </div>
+    <ResultCard className="lit-result" icon="table" title="对比表" sub="每篇的条件照原文摘录，原文里没有的写「—」" flush
+      right={<Tag>{a.rows.length} 行</Tag>}
+      foot={<>
+        <FootNote>
+          检索 <b className="m">{a.stats.found}</b> 篇 · 相关 <b className="m">{a.stats.relevant}</b> 篇 · 读全文 <b className="m">{a.stats.full}</b> 篇 · 只读摘要 <b className="m">{a.stats.abstractOnly}</b> 篇 · 用时 <b className="m">{a.stats.minutes}</b> min
+          {a.stopped && <span> · 中途停下，按已读到的整理</span>}
+          {a.notes.length > 0 && <><br />{a.notes.join('；')}</>}
+        </FootNote>
+        {a.rows.length > 8 && <Btn kind="text" iconRight={all ? 'chevUp' : 'down'} onClick={() => setAll(!all)}>{all ? '收起' : `看全部 ${a.rows.length} 行`}</Btn>}
+      </>}>
       <div className="lit-table-w">
         <table className="pj-table lit-table">
           <thead><tr><th>编号</th><th>来源</th>{a.fields.map((f) => <th key={f}>{f}</th>)}<th>读的是</th></tr></thead>
@@ -233,18 +227,12 @@ export function LitResultCard({ a }: { a: Extract<ToolArtifact, { kind: 'lit_res
                 <td className="m"><a href={r.url} target="_blank" rel="noopener noreferrer" title={r.title}>[{r.n}]</a></td>
                 <td className="pj-mute" title={r.title}>{r.kind}{r.year ? ` · ${r.year}` : ''}</td>
                 {a.fields.map((f) => <td key={f} className="m">{r.values[f] ?? '—'}</td>)}
-                <td><em className={'lit-tag ' + (r.full ? 'full' : 'abs')}>{r.full ? '读了全文' : '只读了摘要'}</em>{r.page ? <span className="pj-mute m"> p.{r.page}</span> : null}</td>
+                <td><Tag kind={r.full ? 'mute' : 'warn'}>{r.full ? '读了全文' : '只读了摘要'}</Tag>{r.page ? <span className="pj-mute m"> p.{r.page}</span> : null}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {a.rows.length > 8 && <button type="button" className="tool-link lit-more" onClick={() => setAll(!all)}>{all ? '收起' : `看全部 ${a.rows.length} 行`}</button>}
-      <div className="lit-stats">
-        检索 <b className="m">{a.stats.found}</b> 篇 · 相关 <b className="m">{a.stats.relevant}</b> 篇 · 读全文 <b className="m">{a.stats.full}</b> 篇 · 只读摘要 <b className="m">{a.stats.abstractOnly}</b> 篇 · 用时 <b className="m">{a.stats.minutes}</b> min
-        {a.stopped && <span> · 中途停下，按已读到的整理</span>}
-      </div>
-      {a.notes.length > 0 && <div className="lit-stats">{a.notes.join('；')}</div>}
-    </section>
+    </ResultCard>
   );
 }

@@ -7,6 +7,7 @@ import type { ApprovalSummary, CustomerRequestRow } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import CorpusReviewTab from '../admin/CorpusReviewTab';
 import { HEAD_REVIEW_API } from '../admin/reviewApi';
+import { Icon } from '../../components/Icons';
 
 type Tab = 'files' | 'customers' | 'history';
 interface HistoryRow { kind: 'file' | 'customer'; id: string; title: string; review: string; note: string | null; at: string; by: string | null }
@@ -82,7 +83,7 @@ function CustomerRequests({ onChanged }: { onChanged: () => void }) {
         {!q.isLoading && rows.length === 0 && <div className="dash-card dash-empty" style={{ padding: '24px' }}>没有待处理的客户申请。</div>}
         {rows.map((r) => (
           <section key={r.id} className="dash-card cr-row">
-            <span className="cr-ic" aria-hidden="true">客</span>
+            <span className="cr-ic" aria-hidden="true"><Icon name="building" size={18} /></span>
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
               {edit?.id === r.id
                 ? <input className="inp" style={{ height: 34, maxWidth: 360 }} value={edit.name} onChange={(e) => setEdit({ id: r.id, name: e.target.value })} autoFocus />

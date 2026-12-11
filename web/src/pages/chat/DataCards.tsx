@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import type { EstimateLine, ToolArtifact } from '../../lib/types';
 import { Icon } from '../../components/Icons';
+import { Btn, FootNote, KvList, ResultCard, Status, Tag } from '../../components/Kit';
 
 type Estimate = Extract<ToolArtifact, { kind: 'estimate' }>;
 type Table = Extract<ToolArtifact, { kind: 'table' }>;
@@ -32,20 +33,18 @@ export function EstimateCard({ a }: { a: Estimate }) {
   };
   const lineStatus = (l: EstimateLine) => (l.status === 'ok' ? null : l.status === 'missing' ? '没查到' : l.status === 'unit' ? '单位不符' : '没给用量');
   return (
-    <section className="dc-card">
-      <div className="dc-hd">
-        <div className="dc-hd-row">
-          <b className="dc-title">{a.title}</b>
-          {a.subtitle && <span className="dc-sub">{a.subtitle}</span>}
-          <span className="dc-warn-pill">只含材料 · 不含人工、加工和利润</span>
-        </div>
-        <div className="est-kpis">
-          <div className="est-kpi main"><span>材料合计（含税）</span><b>¥ {range(a.total.taxLow, a.total.taxHigh)}</b></div>
-          <div className="est-kpi"><span>未税</span><b>¥ {range(a.total.netLow, a.total.netHigh)}</b></div>
-          <div className="est-kpi"><span>已查到价格</span><b>{a.priced} / {a.count} 项</b></div>
-          <div className="est-kpi"><span>价格日期</span><b className={a.stale ? 'warn' : ''}>{a.oldest ? `最早 ${a.oldest.slice(0, 7)}` : '—'}</b></div>
-        </div>
-      </div>
+    <ResultCard icon="calc" title={a.title} sub={a.subtitle || undefined} flush
+      right={<Tag kind="warn">只含材料 · 不含人工、加工和利润</Tag>}
+      foot={<>
+        <FootNote>合计由系统按价格库计算；用量是助手估的，请按图纸核对。{a.stale ? '用到的价格表有超过 12 个月没更新的，下单前找采购确认。' : ''}</FootNote>
+        <Btn icon="download" onClick={exportIt}>导出 Excel</Btn>
+      </>}>
+      <KvList items={[
+        { name: '材料合计（含税）', value: `¥ ${range(a.total.taxLow, a.total.taxHigh)}` },
+        { name: '未税', value: `¥ ${range(a.total.netLow, a.total.netHigh)}` },
+        { name: '已查到价格', value: `${a.priced} / ${a.count}`, unit: '项' },
+        { name: '价格日期', value: a.oldest ? `最早 ${a.oldest.slice(0, 7)}` : null, note: a.stale ? '有超过 12 个月没更新的' : undefined, tone: a.stale ? 'warn' : undefined },
+      ]} />
       <div className="dc-scroll">
         <table className="dc-table est-table">
           <thead>
@@ -86,18 +85,15 @@ export function EstimateCard({ a }: { a: Estimate }) {
           </tfoot>
         </table>
       </div>
-      <div className="dc-ft">
-        <span>合计由系统按价格库计算；用量是助手估的，请按图纸核对。{a.stale ? '用到的价格表有超过 12 个月没更新的，下单前找采购确认。' : ''}</span>
-        <button type="button" onClick={exportIt}>导出 Excel</button>
-      </div>
-    </section>
+    </ResultCard>
   );
 }
 
 // ── 场景表格 ─────────────────────────────────────────
+/** 表格的样式 → 卡头的名字和图标（原来的彩色类型角标去掉，颜色只留给状态）。 */
 const STYLE: Record<Table['style'], [string, string]> = {
-  matrix: ['供应商比价', 'b-blue'], trend: ['价格和走势', 'b-amber'], projects: ['历史项目', 'b-green'],
-  compare: ['方案对比', 'b-purple'], spec: ['参数清单', 'b-teal'], plain: ['表格', 'b-gray'],
+  matrix: ['供应商比价', 'table'], trend: ['价格和走势', 'chart'], projects: ['历史项目', 'versions'],
+  compare: ['方案对比', 'scale'], spec: ['参数清单', 'list'], plain: ['表格', 'table'],
 };
 const NUMERIC_TYPES = new Set(['number', 'money', 'percent', 'delta']);
 const num = (s: string) => {
@@ -129,8 +125,9 @@ function Cell({ v, type }: { v: string; type: string }) {
       return <span className={up ? 'd-up' : down ? 'd-down' : 'muted'}>{(up || down) && <Icon name={up ? 'trendUp' : 'trendDown'} size={12} className="gi l" />}{t.replace(/^[+\-▲▼]\s*/, '')}</span>;
     }
     case 'status': {
-      const tone = /交付|完成|正常|通过|在用|满足/.test(t) ? 'ok' : /失败|停|驳回|不满足|超期/.test(t) ? 'bad' : 'mid';
-      return <span className={'st-pill ' + tone}>{t}</span>;
+      // 先认坏的和没做的：「不满足」里也有「满足」，「未交付」里也有「交付」
+      const kind = /失败|停|驳回|不满足|超期/.test(t) ? 'err' : /^未|待/.test(t) ? 'wait' : /交付|完成|正常|通过|在用|满足/.test(t) ? 'ok' : 'wait';
+      return <Status kind={kind}>{t}</Status>;
     }
     case 'project':
       return <Link className="proj-link" to={`/projects/${encodeURIComponent(t)}`}>{t}</Link>;
@@ -148,22 +145,16 @@ function Cell({ v, type }: { v: string; type: string }) {
 }
 
 export function TableCard({ a }: { a: Table }) {
-  const [label, tone] = STYLE[a.style] ?? STYLE.plain;
+  const [label, icon] = STYLE[a.style] ?? STYLE.plain;
   const exportIt = () => void exportXlsx(a.title, [{ name: label, rows: [a.columns.map((c) => c.label), ...a.rows] }]);
   return (
-    <section className="dc-card">
-      <div className="dc-hd">
-        <div className="dc-hd-row">
-          <span className={'dc-badge ' + tone}>{label}</span>
-          <b className="dc-title">{a.title}</b>
-        </div>
-      </div>
+    <ResultCard icon={icon} title={a.title || label} sub={a.title && a.title !== label ? label : undefined} flush
+      foot={<>
+        <FootNote>{a.note}</FootNote>
+        <Btn icon="download" onClick={exportIt}>导出 Excel</Btn>
+      </>}>
       {a.style === 'spec' ? <SpecGrid a={a} /> : <Grid a={a} />}
-      <div className="dc-ft">
-        <span>{a.note}</span>
-        <button type="button" onClick={exportIt}>导出 Excel</button>
-      </div>
-    </section>
+    </ResultCard>
   );
 }
 
@@ -182,7 +173,7 @@ function Grid({ a }: { a: Table }) {
           <tr>
             {a.columns.map((c, i) => (
               <th key={i} className={(NUMERIC_TYPES.has(c.type) ? 'num' : '') + (hl === i ? ' rec' : '') + (a.style === 'matrix' && i > 0 ? ' sep' : '')}>
-                {c.label}{hl === i && <span className="rec-tag">推荐</span>}
+                {c.label}{hl === i && <> <Tag kind="acc">推荐</Tag></>}
               </th>
             ))}
           </tr>
@@ -198,7 +189,7 @@ function Grid({ a }: { a: Table }) {
                     <td key={i} className={[NUMERIC_TYPES.has(c.type) ? 'num' : '', i === 0 ? 'first' : '', best ? 'best' : '', hl === i ? 'rec' : '',
                       a.style === 'matrix' && i > 0 ? 'sep' : ''].filter(Boolean).join(' ')}>
                       <Cell v={r[i] ?? ''} type={c.type} />
-                      {best && <span className="best-tag">最低</span>}
+                      {best && <> <Tag kind="ok">最低</Tag></>}
                     </td>
                   );
                 })}
