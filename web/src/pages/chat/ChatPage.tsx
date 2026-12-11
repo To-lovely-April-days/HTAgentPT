@@ -34,6 +34,7 @@ import type { UsedCond } from './UsedPanel';
 import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
 import { Icon } from '../../components/Icons';
+import { Btn } from '../../components/Kit';
 import { AvatarPet } from '../../components/pet/AvatarPet';
 import { FileGlyph } from '../../components/FileTypeIcon';
 import { Notice } from './Notice';
@@ -1130,14 +1131,14 @@ function AssistantMessage() {
                 focus={refs?.msgId === id ? refs.focus : null} onCite={onCite} />;
         })()}
         {m.evidence && m.evidence.used.length > 0 && !m.streaming && /\[\d/.test(m.text) && (
-          <button type="button" className={'as-refs-btn cmp-toggle' + (compare ? ' on' : '')} onClick={() => setCompare(!compare)}>
-            {compare ? '回到正文' : '对照原文：每段话对着它引用的那句原文'}<Icon name={compare ? 'left' : 'right'} size={12} className="gi" />
-          </button>
+          <Btn kind="text" className="as-link" icon={compare ? 'left' : undefined} iconRight={compare ? undefined : 'right'} aria-pressed={compare} onClick={() => setCompare(!compare)}>
+            {compare ? '回到正文' : '对照原文：每段话对着它引用的那句原文'}
+          </Btn>
         )}
         {m.text && !m.streaming && isLongDoc(m.text) && (
-          <button type="button" className="as-refs-btn" onClick={() => openPreview({ kind: 'doc', title: (lastQuestion(byId, id) || '助手回答').slice(0, 30), markdown: m.text })}>
-            在面板里按文档看（有目录，可导出 Word / PDF）<Icon name="right" size={12} className="gi" />
-          </button>
+          <Btn kind="text" className="as-link" iconRight="right" onClick={() => openPreview({ kind: 'doc', title: (lastQuestion(byId, id) || '助手回答').slice(0, 30), markdown: m.text })}>
+            在面板里按文档看（有目录，可导出 Word / PDF）
+          </Btn>
         )}
         {m.ask && <AskCard ask={m.ask} active={active && !m.ask.answered} onAnswer={sendText} />}
         {m.verify && !m.streaming && <VerifyBar report={m.verify} onCite={(n) => showRefs(id, n)} />}
@@ -1145,9 +1146,9 @@ function AssistantMessage() {
           <ExportBar text={m.text} sources={m.evidence.used} title={(lastQuestion(byId, id) || '助手回答').slice(0, 30)} />
         )}
         {m.evidence && m.evidence.used.length > 0 && !m.streaming && refs?.msgId !== id && (
-          <button type="button" className="as-refs-btn" onClick={() => showRefs(id)}>
-            参考资料 {new Set(m.evidence.used.map((c) => c.docId ?? c.kind + (c.fileName ?? ''))).size} 份 · {m.evidence.used.length} 段原文<Icon name="right" size={12} className="gi" />
-          </button>
+          <Btn kind="text" className="as-link" icon="book" iconRight="right" onClick={() => showRefs(id)}>
+            参考资料 <span className="m">{new Set(m.evidence.used.map((c) => c.docId ?? c.kind + (c.fileName ?? ''))).size}</span> 份 · <span className="m">{m.evidence.used.length}</span> 段原文
+          </Btn>
         )}
         {m.wrap && !m.streaming && <WrapCard wrap={m.wrap} unfinished={m.unfinished} active={active} onSend={sendText} />}
         {!m.wrap && m.unfinished && m.unfinished.length > 0 && !m.streaming && (

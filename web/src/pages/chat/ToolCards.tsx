@@ -200,9 +200,10 @@ function HazardCard({ a }: { a: Extract<ToolArtifact, { kind: 'hazard' }> }) {
 function MemoryPill({ a }: { a: Extract<ToolArtifact, { kind: 'memory' }> }) {
   return (
     <div className="mem-pill">
-      {a.saved.map((t) => <span key={'s' + t}><b>已记住</b>{t}</span>)}
-      {a.removed.map((t) => <span key={'r' + t} className="rm"><b>已删掉</b>{t}</span>)}
-      <a href="/profile#memory">管理我的记忆</a>
+      <Icon name="mark" size={13} className="mem-ic" />
+      {a.saved.map((t) => <span key={'s' + t}>已记住：<b>{t}</b></span>)}
+      {a.removed.map((t) => <span key={'r' + t} className="rm">已删掉：<s>{t}</s></span>)}
+      <a href="/profile#memory" className="kb kb-text kb-sm">管理我的记忆<Icon name="right" size={12} /></a>
     </div>
   );
 }
@@ -482,14 +483,16 @@ export function ExportBar({ text, title, sources }: { text: string; title: strin
     const { buildPpt } = await import('./pptExport');
     await buildPpt(title, text, srcLines);
   };
+  // 都是小号次按钮；正在生成用彗星尾 + 一句话（设计稿「对话组件库 ③」ExportBar）
+  const working = !!msg && msg.endsWith('…');
   return (
     <div className="export-bar">
-      <button type="button" onClick={() => void word()}><FileGlyph name="x.docx" />导出 Word</button>
-      <button type="button" onClick={() => void pdf()}><FileGlyph name="x.pdf" />PDF</button>
-      <button type="button" onClick={() => void ppt()}><FileGlyph name="x.pptx" />PPT</button>
-      {tables.length > 0 && <button type="button" onClick={() => void excel()}><FileGlyph name="x.xlsx" />导出 Excel（{tables.length} 个表）</button>}
-      <button type="button" onClick={() => void copy()}>复制</button>
-      {msg && <span className="hint">{msg}</span>}
+      <Btn icon={<FileGlyph name="x.docx" />} onClick={() => void word()}>导出 Word</Btn>
+      <Btn icon={<FileGlyph name="x.pdf" />} onClick={() => void pdf()}>PDF</Btn>
+      <Btn icon={<FileGlyph name="x.pptx" />} onClick={() => void ppt()}>PPT</Btn>
+      {tables.length > 0 && <Btn icon={<FileGlyph name="x.xlsx" />} onClick={() => void excel()}>导出 Excel（{tables.length} 个表）</Btn>}
+      <Btn icon="copy" onClick={() => void copy()}>复制</Btn>
+      {msg && <span className="export-msg">{working && <span className="comet" style={{ width: 10, height: 10 }} aria-hidden="true" />}{msg}</span>}
     </div>
   );
 }

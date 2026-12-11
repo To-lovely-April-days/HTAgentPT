@@ -803,14 +803,6 @@ button.pcite:hover { background: var(--accent); color: #fff; border-color: var(-
 .as-thought { margin: 0 16px 10px 116px; padding: 8px 10px; border-radius: 6px; background: #fafaf8; border: 1px solid #efefec; color: #5f5f5b; font-size: 12px; line-height: 1.7;
   white-space: pre-wrap; max-height: 260px; overflow: auto; }
 @media (max-width: 560px) { .as-step { grid-template-columns: minmax(0, 1fr) auto; } .as-step-k { display: none; } .as-thought { margin-left: 16px; } }
-.as-verify { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; padding-top: 10px;
-  border-top: 1px solid var(--line-soft); font-size: 12.5px; color: var(--ink-2); }
-.as-verify-s.ok { color: #1c6b45; }
-.as-verify-i { display: inline-flex; align-items: center; gap: 5px; color: #8a5a00; }
-.as-verify-i > i { width: 10px; height: 10px; background: #fff4d6; border: 1px dashed #c98a12; border-radius: 2px; }
-.as-refs-btn { margin-top: 10px; border: 1px solid var(--line-strong); background: var(--panel); border-radius: 8px; padding: 5px 10px;
-  font: inherit; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
-.as-refs-btn:hover { color: var(--ink); border-color: #c4c4c0; }
 .pflag { background: #fff4d6; border-bottom: 2px dotted #c98a12; padding: 0 2px; border-radius: 2px; cursor: help; }
 .pcite.on { background: var(--brand); border-color: var(--brand); color: #fff; }
 /* 行业通用知识：引用块灰底，和我司资料分开 */
@@ -1053,10 +1045,6 @@ button.pcite:hover { background: var(--accent); color: #fff; border-color: var(-
 .chem-ghs { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px; }
 .chem-ghs span { font-size: 12px; border: 1px solid #f0c9cf; color: var(--brand-fg); border-radius: 6px; padding: 2px 8px; }
 .export-bar { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
-.export-bar button { display: inline-flex; align-items: center; gap: 5px; }
-.export-bar button { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12.5px;
-  color: var(--ink-2); cursor: pointer; }
-.export-bar button:hover { color: var(--ink); border-color: #c4c4c0; }
 .refs-sec { font-size: 12px; font-weight: 600; color: var(--ink-3); padding: 4px 2px 0; }
 .tl-hd { padding: 12px 22px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 10px; }
 .tl-hd b { font-weight: 600; }
@@ -1086,11 +1074,6 @@ button.pcite:hover { background: var(--accent); color: #fff; border-color: var(-
 @media (prefers-reduced-motion: reduce) { .tl-sw i { transition: none; } }
 @media (max-width: 1200px) { .tl-row { flex-wrap: wrap; } .tl-roles, .tl-usage { width: auto; } }
 
-.mem-pill { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; }
-.mem-pill span { border: 1px solid #c2ded1; background: #f2f8f5; color: #1c4a33; border-radius: 999px; padding: 3px 10px; }
-.mem-pill span.rm { border-color: var(--line-strong); background: #f6f6f4; color: var(--ink-2); text-decoration: line-through; }
-.mem-pill span b { font-weight: 600; margin-right: 6px; text-decoration: none; display: inline-block; }
-.mem-pill a { color: var(--ink-3); font-size: 12px; }
 /* 询价缺项单：正式表格（序号、项目、客户答复、为什么要问），按组编号，表头汇总，底部导出和接着选型 */
 .form-card { border: 1px solid #e6e6e2; border-radius: 10px; overflow: hidden; background: #fff; margin: 6px 0 12px; font-size: 13px; }
 
@@ -1114,8 +1097,6 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .form-inp.has { border-color: #cfcfca; background: #fff; }
 .form-inp:focus { outline: 2px solid #2a4a85; outline-offset: -1px; background: #fff; }
 
-.export-bar button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
-.export-bar button.primary:disabled { background: #f1f1ef; color: var(--ink-3); border-color: var(--line); cursor: default; }
 .lit-list { display: flex; flex-direction: column; }
 .lit-row { display: flex; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
 
@@ -2445,5 +2426,4 @@ ul.pkv .pkv-v .pcite { font-family: var(--font); }
 .cmp-q-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmp-q-h .m { font-size: 11px; color: var(--ink-4); flex-shrink: 0; }
 .cmp-q mark { background: #FFF3C4; color: var(--ink-2); font-size: 12px; line-height: 1.6; padding: 0 2px; }
-.cmp-toggle.on { color: var(--accent); }
 @media (max-width: 760px) { .cmp-h { display: none; } .cmp-r { grid-template-columns: minmax(0, 1fr); gap: 8px; } }

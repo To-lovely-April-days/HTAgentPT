@@ -202,3 +202,75 @@ button.rc-t { border: 0; background: none; padding: 0; font-family: inherit; tex
 .pv-ic { padding: 0; background: none; color: var(--ink-2); }
 .html-card-ic { background: var(--accent-bg); color: var(--accent); }
 .cr-ic { color: var(--ink-2); }
+
+/* ── 对话组件库 ③ 回答正文和出处 ──────────────────────────────────────────
+   正文 13.5/1.8 · 小标题 15/600、13.5/600 · 表格同 ⓪ 的表格 · 引文灰竖线 · 行内代码浅灰底 */
+.prose { font-size: 13.5px; line-height: 1.8; }
+.prose p { margin: 0 0 9px; }
+.ph { margin: 16px 0 6px; }
+.ph1, .ph2 { font-size: 15px; padding-bottom: 0; border-bottom: 0; }
+.ph3, .ph4 { font-size: 13.5px; color: var(--ink); }
+.plist { padding-left: 18px; }
+.plist li::marker { color: var(--ink-4); }
+ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
+.pquote { border-left-color: #C3C7CF; padding-left: 12px; }
+.pcode { font-size: 12px; background: #EEF0F3; padding: 1px 5px; border-radius: 4px; }
+.ptable-wrap { border: 1px solid var(--line-soft); border-radius: 8px; margin: 4px 0 12px; }
+.ptable { width: 100%; font-size: 12.5px; }
+.ptable th, .ptable td { border: 0; border-bottom: 1px solid var(--line-soft); padding: 7px 10px; }
+.ptable th { background: var(--bg-soft); font-size: 11px; font-weight: 500; color: var(--ink-3); }
+.ptable tbody tr:last-child td { border-bottom: 0; }
+.ptable tbody tr:nth-child(even) td { background: none; }
+.ptable td.num { font-family: var(--mono); font-size: 12px; }
+.prose .katex-display { margin: 10px 0; }
+.pconcl { margin: 0 0 12px; border-color: #D9D6F3; }
+/* 代码块头上的小按钮：选中、运行都用靛蓝，不用黑和绿 */
+.cb-btn.on { background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent); }
+.cb-btn.run { background: var(--panel); border-color: var(--accent-line); color: var(--accent); }
+
+/* 回答下面一行行的文字链接：对照原文、按文档看、参考资料 */
+.kb.as-link { display: flex; width: fit-content; margin-top: 8px; height: 26px; }
+.kb.as-link .m { font-size: 11.5px; }
+
+/* 数字核对 VerifyBar：对上一行绿字；对不上一个细边框 */
+.as-verify { display: flex; align-items: center; gap: 7px; margin-top: 12px; padding: 0; border: 0; font-size: 12px; }
+.as-verify.ok { color: var(--ok); }
+.as-verify.bad { flex-direction: column; align-items: flex-start; gap: 5px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.as-verify-s { display: inline-flex; align-items: center; gap: 7px; color: #9A5B00; font-weight: 600; }
+.as-verify-i { display: inline; padding-left: 21px; color: var(--ink-2); line-height: 1.7; }
+.as-verify .m { font-size: 11.5px; }
+
+/* 导出 ExportBar：小号次按钮一排 */
+.export-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.export-msg { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; font-size: 11.5px; color: var(--ink-3); }
+
+/* 记住了 MemoryPill：一个细边小框，书签图标靛蓝 */
+.mem-pill { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 10px; border: 1px solid var(--line-soft); border-radius: 9px;
+  background: var(--panel); font-size: 12px; color: var(--ink-2); width: fit-content; max-width: 100%; }
+.mem-pill .mem-ic { color: var(--accent); flex-shrink: 0; }
+.mem-pill span { border: 0; background: none; padding: 0; border-radius: 0; color: var(--ink-2); }
+.mem-pill span b { font-weight: 600; color: var(--ink); margin: 0; }
+.mem-pill span.rm { color: var(--ink-4); text-decoration: none; }
+.mem-pill a.kb { height: 22px; font-size: 12px; color: var(--accent); }
+
+/* 依据 SourcesCard */
+.src-list { display: flex; flex-direction: column; gap: 6px; }
+.src-it { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.src-it.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.src-hd { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
+.src-hd .pcite { margin: 0; vertical-align: 0; }
+.src-hd b { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.src-score { flex-shrink: 0; font-size: 11px; color: var(--ink-4); }
+.src-where { font-size: 11px; color: var(--ink-3); }
+.src-ex { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+
+/* 没查到 NoResult：白底细边，只有放大镜是琥珀色 */
+.nores { display: flex; gap: 9px; margin-top: 8px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.nores-ic { flex-shrink: 0; margin-top: 3px; color: #B76E00; }
+.nores-t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nores-t .prose { font-size: 12.5px; line-height: 1.7; }
+.nores-t .prose p:first-child { font-weight: 600; }
+.nores-docs { font-size: 11.5px; color: var(--ink-3); }
+
+/* 对照原文：右栏 230，与设计稿一致 */
+.cmp-h, .cmp-r { grid-template-columns: minmax(0, 1fr) 230px; gap: 16px; }

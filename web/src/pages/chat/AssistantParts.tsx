@@ -53,21 +53,21 @@ export function StepsCard({ steps, streaming, seconds }: { steps: AssistantStep[
 export function VerifyBar({ report, onCite }: { report: VerifyReport; onCite: (n: number) => void }) {
   if (report.cited === 0 && report.checked === 0) return null;
   const ok = report.issues.length === 0 && report.missingRefs.length === 0;
+  const head = <>引用 <span className="m">{report.cited}</span> 处{report.checked > 0 && <>，<span className="m">{report.verified} / {report.checked}</span> 个数字已{ok ? '在原文中' : ''}核实</>}</>;
+  // 都对上：一行绿字；有对不上的：一个细边框，列出哪几个数、点角标看原文（设计稿「对话组件库 ③」VerifyBar）
+  if (ok) return <div className="as-verify ok"><Icon name="check" size={14} />{head}</div>;
   return (
-    <div className="as-verify">
-      <span className={'as-verify-s' + (ok ? ' ok' : '')}>
-        {ok && <Icon name="check" size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />}引用 {report.cited} 处
-        {report.checked > 0 && `，${report.verified} / ${report.checked} 个数字已在原文中核实`}
-      </span>
+    <div className="as-verify bad" role="note">
+      <span className="as-verify-s"><Icon name="warn" size={14} />{head}</span>
       {report.issues.map((i, k) => (
         <span key={k} className="as-verify-i" title={i.sentence}>
-          <i aria-hidden="true" />「{i.value}」没在引用的原文
-          {i.refs.map((n) => <button key={n} type="button" className="pcite" onClick={() => onCite(n)}>{n}</button>)}
+          「<span className="pflag">{i.value}</span>」没在引用的原文
+          {i.refs.map((n) => <button key={n} type="button" className="pcite" title={`看第 ${n} 条原文`} onClick={() => onCite(n)}>{n}</button>)}
           里找到，请核对
         </span>
       ))}
       {report.missingRefs.length > 0 && (
-        <span className="as-verify-i"><i aria-hidden="true" />编号 {report.missingRefs.join('、')} 没有对应的资料</span>
+        <span className="as-verify-i">编号 <span className="m">{report.missingRefs.join('、')}</span> 没有对应的资料</span>
       )}
     </div>
   );

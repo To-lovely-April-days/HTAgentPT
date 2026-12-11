@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { download } from '../../lib/api';
-import { DELIVERY_LABEL, TICKET_LABEL, ledgerFilterSummary } from '../../lib/types';
+import { CLS_LABEL, DELIVERY_LABEL, TICKET_LABEL, ledgerFilterSummary } from '../../lib/types';
 import type {
   CaseDetailData, CaseRow, GenTranslated, LedgerTable, ProjectDetail, QaTemplateRec, Source,
   TextTranslationResult, TicketRow, TicketStatus,
@@ -282,49 +282,43 @@ export function TemplatePicker({ templates, onPick, busy }: {
   );
 }
 
-/** 回答的依据：折起来，点开看每条出处与原文片段。 */
+/** 回答的依据：折起来，点开看每条出处与原文片段。一条 = 编号 · 密级 · 文件 · 相关度 / 章节页码 / 摘一段；点中的一圈靛蓝（设计稿「对话组件库 ③」）。 */
 export function SourcesCard({ sources, focus }: { sources: Source[]; focus: number | null }) {
   const [open, setOpen] = useState(false);
   const show = open || focus != null;
   return (
-    <div style={{ marginTop: 8 }}>
-      <button className="gbtn" style={{ height: 24, fontSize: 11.5 }} onClick={() => setOpen(!open)}>
-        {show ? '收起依据' : `查看 ${sources.length} 条依据`}
-      </button>
+    <ResultCard className="rc-mt src-card" icon="book" title="依据" sub={`${sources.length} 条`}
+      right={<Btn kind="text" aria-expanded={show} iconRight={show ? 'chevUp' : 'down'} onClick={() => setOpen(!show)}>{show ? '收起' : '展开'}</Btn>}>
       {show && (
-        <div style={{ marginTop: 7, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div className="src-list">
           {sources.map((s) => (
-            <div key={s.index} className="card"
-              ref={s.index === focus ? (el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) : undefined}
-              style={{
-                padding: '8px 11px',
-                ...(s.index === focus ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 3px var(--accent-bg)' } : {}),
-              }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
-                <span className="pill pill-accent m">{s.index}</span>
-                <ClsBadge cls={s.classification as Classification} />
-                <span style={{ fontSize: 12, fontWeight: 500 }}>{s.docTitle}</span>
-                <span className="m" style={{ fontSize: 10.5, color: 'var(--ink-3)', marginLeft: 'auto' }}>{s.score.toFixed(2)}</span>
+            <div key={s.index} className={'src-it' + (s.index === focus ? ' on' : '')}
+              ref={s.index === focus ? (el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) : undefined}>
+              <div className="src-hd">
+                <span className={'pcite' + (s.index === focus ? ' on' : '')}>{s.index}</span>
+                <Tag>{CLS_LABEL[s.classification as Classification] ?? s.classification}</Tag>
+                <b>{s.docTitle}</b>
+                <span className="m src-score" title="相关度">{s.score.toFixed(2)}</span>
               </div>
-              <div className="hint" style={{ marginBottom: 3 }}>
-                {s.section ?? '—'}{s.pageNo != null ? ` · 第 ${s.pageNo} 页` : ''}
-              </div>
-              <div style={{ fontSize: 11.5, lineHeight: 1.7, color: 'var(--ink-2)' }}>{s.excerpt}…</div>
+              <span className="src-where">{s.section ?? '—'}{s.pageNo != null ? ` · 第 ${s.pageNo} 页` : ''}</span>
+              <span className="src-ex">{s.excerpt}…</span>
             </div>
           ))}
         </div>
       )}
-    </div>
+    </ResultCard>
   );
 }
 
-/** 没有检索到依据时：说清楚为什么，不硬答（FR-4.8）。 */
+/** 没有检索到依据时：说清楚为什么，不硬答（FR-4.8）。白底细边，只有放大镜是琥珀色。 */
 export function NoResultCard({ message, docs }: { message: string; docs: string[] }) {
   return (
-    <div style={{ marginTop: 8, padding: '9px 12px', borderRadius: 6, background: 'var(--cls-int-bg)',
-      border: '1px solid var(--cls-int-line)', fontSize: 12, lineHeight: 1.8, color: 'var(--cls-int)' }}>
-      <Prose text={message} style={{ fontSize: 12, color: 'inherit' }} />
-      {docs.length > 0 && <div style={{ marginTop: 4 }}>可能相关的文档：{docs.map((d) => `《${d}》`).join('、')}</div>}
+    <div className="nores">
+      <Icon name="search" size={15} className="nores-ic" />
+      <div className="nores-t">
+        <Prose text={message} />
+        {docs.length > 0 && <span className="nores-docs">可能相关的文档：{docs.map((d) => `《${d}》`).join('')}</span>}
+      </div>
     </div>
   );
 }
