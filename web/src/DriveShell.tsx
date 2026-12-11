@@ -11,9 +11,9 @@ import { SideSlotCtx } from './Shell';
 import './styles/drive.css';
 import { GuideHost, HelpButton } from './components/guide/Guide';
 import type { GuidePaths } from './components/guide/Guide';
-import type { Group } from './components/guide/scenes';
+import type { Group } from './components/guide/steps';
 
-// 资料夹员工只看资料夹那几章（审核那章主管才用得上，放着也不碍事）
+// 独立的资料夹入口没有顶部菜单，不讲「从顶部菜单进来」；审核那章主管才用得上，放着也不碍事
 const DRIVE_GROUPS: Group[] = ['drive', 'review'];
 const DRIVE_PATHS: GuidePaths = { drive: '/drive', approvals: '/drive' };
 

@@ -7,6 +7,10 @@ import type { SignupState } from '../lib/types';
 import { AuthFrame, SignupCard, useSignupOptions } from './AuthFrame';
 import { GuideHost } from '../components/guide/Guide';
 import { guide } from '../components/guide/guideStore';
+import type { Group } from '../components/guide/steps';
+
+// 登录页的「看使用教程」：从顶部菜单进资料夹开始讲（还没登录，不能去真界面试）
+const LOGIN_GROUPS: Group[] = ['enter', 'drive'];
 
 /** C1 登录。异常态按原因码给对应的话（prototype-c1c4）：
  * 凭据错 / 账号停用 / 未指派角色 / 终端未绑定；被顶下线的一端回到这里时看到明确原因（决策 4）。 */
@@ -87,7 +91,7 @@ export default function Login({ drive = false }: { drive?: boolean }) {
         {(drive || opts.driveOnly) && (
           <div style={{ display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--ink-2)', marginTop: 14 }}>
             第一次用？<button type="button" className="kb kb-text kb-sm" style={{ height: 'auto', padding: 0, fontSize: 13 }} onClick={() => guide.open()}>看使用教程</button>
-            <GuideHost groups={['drive']} here="drive" paths={{}} canTry={false} />
+            <GuideHost groups={LOGIN_GROUPS} here="enter" paths={{}} canTry={false} />
           </div>
         )}
         {opts.signup && (

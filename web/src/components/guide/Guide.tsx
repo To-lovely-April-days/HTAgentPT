@@ -1,14 +1,15 @@
-// 使用教程（设计稿「使用教程 ①②③」）：顶栏右上角一个 ? 圆按钮，点了打开站内教程窗口——
-// 左边章节，中间是缩小的真界面在演（光标走过去、点一下一圈波纹、打字、卡片一张张出来），下面一句字幕和控制。
+// 使用教程（只讲资料夹）：顶栏右上角一个 ? 圆按钮，点了打开站内教程窗口——
+// 左边章节，中间放设计稿原样的资料夹画面（光标走过去点一下、换下一张画面、镜头推近到要看的地方），下面一句字幕和控制。
 // 「在真的界面上试试」：关掉教程，把这一步要点的按钮在真界面上用一圈靛蓝框起来，旁边一句话。
 // 第一次登录在按钮下面冒一张小卡片问要不要看；教程更新了按钮上一个靛蓝小点。按键盘 ? 也能打开。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../Icons';
 import { PixelSprite } from '../pet/PixelSprite';
 import { GUIDE_VERSION, guide, useGuide } from './guideStore';
-import { GROUP_LABEL, STAGE_H, STAGE_W, STEPS } from './scenes';
-import type { Group, Step } from './scenes';
+import { FULL, GROUP_LABEL, STAGE_H, STAGE_W, STEPS } from './steps';
+import type { Beat, Group, Step } from './steps';
 
 export type GuidePaths = Partial<Record<Step['tryIt']['path'], string>>;
 
@@ -30,7 +31,7 @@ export function HelpButton() {
           <PixelSprite pose="cheer" width={32} />
           <div>
             <b>第一次用？</b>
-            <span>跟着动画走一遍，不到 3 分钟：怎么问、怎么看出处、怎么带文件、怎么出文件。</span>
+            <span>跟着动画走一遍资料夹，不到 2 分钟：从哪进、怎么传、谁能查到、审核到哪了。</span>
             <span className="gd-first-a">
               <button type="button" className="kb kb-pri kb-sm" onClick={() => guide.open()}>看教程</button>
               <button type="button" className="kb kb-text kb-sm" onClick={() => guide.later()}>以后再说</button>
@@ -95,21 +96,65 @@ export function GuideHost({ groups, here, paths, canTry = true }: { groups: Grou
   );
 }
 
+// 画面：打开教程时才下载（一个单独的包）；下载过就留在内存里
+let FRAMES: Record<string, string> | null = null;
+function useFrames() {
+  const [f, setF] = useState(FRAMES);
+  useEffect(() => {
+    if (f) return;
+    let live = true;
+    void import('./driveFrames').then((m) => { FRAMES = m.FRAMES; if (live) setF(m.FRAMES); });
+    return () => { live = false; };
+  }, [f]);
+  return f;
+}
+
+/** 这一步用到的几张画面叠在一起，现在这张不透明，换的时候淡入淡出。 */
+const FrameStack = memo(function FrameStack({ keys, cur, frames, box }: { keys: string[]; cur: string; frames: Record<string, string>; box: RefObject<HTMLDivElement | null> }) {
+  return (
+    <div ref={box}>
+      {keys.map((k) => <div key={k} className={'gd-fr' + (k === cur ? ' on' : '')} data-fr={k} dangerouslySetInnerHTML={{ __html: frames[k] ?? '' }} />)}
+    </div>
+  );
+});
+
+/** 量出每张画面里 data-g 的中心（画面坐标，和缩放无关）。 */
+function measure(box: HTMLDivElement | null) {
+  const out: Record<string, Record<string, [number, number]>> = {};
+  if (!box) return out;
+  box.querySelectorAll<HTMLElement>('.gd-fr').forEach((fr) => {
+    const root = fr.firstElementChild as HTMLElement | null;
+    if (!root) return;
+    const r = root.getBoundingClientRect();
+    const k = r.width / STAGE_W || 1;
+    const m: Record<string, [number, number]> = {};
+    root.querySelectorAll<HTMLElement>('[data-g]').forEach((el) => {
+      const b = el.getBoundingClientRect();
+      m[el.dataset.g!] = [(b.left + b.width / 2 - r.left) / k, (b.top + b.height / 2 - r.top) / k];
+    });
+    out[fr.dataset.fr!] = m;
+  });
+  return out;
+}
+
 function Player({ steps, start, done, onTry }: { steps: Step[]; start: number; done: string[]; onTry?: (s: Step) => void }) {
   const [i, setI] = useState(start);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [auto, setAuto] = useState(true);
   const step = steps[i];
+  const frames = useFrames();
   const stageBox = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+  const frBox = useRef<HTMLDivElement>(null);
+  const [base, setBase] = useState(0.5);
+  const [spots, setSpots] = useState<Record<string, Record<string, [number, number]>>>({});
 
   const go = (n: number) => { setI(Math.max(0, Math.min(steps.length - 1, n))); setT(0); setPlaying(true); };
   useEffect(() => { guide.at(steps[i].id); }, [i, steps]);
 
-  // 时间线：一秒走二十来下就够顺
+  // 时间线：一秒走二十来下就够顺；画面没下载好先不走
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !frames) return;
     let last = performance.now(), shown = last, raf = 0;
     const tick = (now: number) => {
       if (now - shown >= 45) { const d = (now - last) / 1000; last = now; shown = now; setT((x) => Math.min(step.dur, x + d)); }
@@ -117,7 +162,7 @@ function Player({ steps, start, done, onTry }: { steps: Step[]; start: number; d
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, step]);
+  }, [playing, step, frames]);
 
   // 放完：记一下看过了；开着「自动放下一步」就停一下接着放下一步
   const ended = t >= step.dur;
@@ -128,14 +173,20 @@ function Player({ steps, start, done, onTry }: { steps: Step[]; start: number; d
     setPlaying(false);
   }, [ended]);
 
-  // 舞台按窗口宽度缩放（宽的时候放大一点点，铺满）
+  // 舞台按窗口大小缩放：宽度铺满，窗口矮的时候按高度收一点，下面的字幕和按钮不被挤出去
   useLayoutEffect(() => {
     const el = stageBox.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setScale(Math.min(1.15, el.clientWidth / STAGE_W)));
+    const fit = () => setBase(Math.min(el.clientWidth / STAGE_W, Math.max(240, window.innerHeight - 330) / STAGE_H));
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, []);
+
+  // 这一步用到的画面；画面放进去以后量一遍按钮位置
+  const keys = useMemo(() => [...new Set(step.beats.flatMap((b) => (b.frame ? [b.frame] : [])))], [step]);
+  useLayoutEffect(() => { if (frames) setSpots(measure(frBox.current)); }, [frames, keys]);
 
   // Esc 关；← → 上一步下一步；空格暂停
   useEffect(() => {
@@ -149,17 +200,22 @@ function Player({ steps, start, done, onTry }: { steps: Step[]; start: number; d
     return () => window.removeEventListener('keydown', key);
   }, [i]);
 
-  const beatsSoFar = step.beats.filter((b) => b.at <= t);
-  const cur = [...beatsSoFar].reverse().find((b) => b.cur)?.cur ?? [STAGE_W / 2, STAGE_H / 2];
-  const say = [...beatsSoFar].reverse().find((b) => b.say)?.say ?? '';
+  const last = <K extends keyof Beat>(k: K, until = t) => [...step.beats].reverse().find((b) => b.at <= until && b[k] !== undefined);
+  const frameAt = (at: number) => last('frame', at)?.frame ?? keys[0];
+  const curFrame = frameAt(t);
+  const mv = last('cur') && (!last('to') || last('cur')!.at >= last('to')!.at) ? last('cur') : last('to');
+  const cur: [number, number] = mv?.cur ?? (mv?.to ? spots[frameAt(mv.at)]?.[mv.to] : undefined) ?? [STAGE_W / 2, STAGE_H / 2];
+  const say = last('say')?.say ?? '';
+  const [cx, cy, z] = last('cam')?.cam ?? FULL;
+  const s = base * z;
+  const camX = Math.max(0, Math.min(STAGE_W - STAGE_W / z, cx - STAGE_W / z / 2));
+  const camY = Math.max(0, Math.min(STAGE_H - STAGE_H / z, cy - STAGE_H / z / 2));
   const clicks = step.beats.filter((b) => b.click && t >= b.at && t - b.at < 0.7);
-  const total = steps.reduce((n, s) => n + s.dur, 0);
-  const groups = steps.reduce<Group[]>((out, s) => {
-    const label = GROUP_LABEL[s.group];
-    if (!out.some((x) => GROUP_LABEL[x] === label)) out.push(s.group);
+  const total = steps.reduce((n, x) => n + x.dur, 0);
+  const groups = steps.reduce<Group[]>((out, x) => {
+    if (!out.some((g) => GROUP_LABEL[g] === GROUP_LABEL[x.group])) out.push(x.group);
     return out;
   }, []);
-  const Scene = step.Scene;
 
   return (
     <div className="gd-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) guide.close(); }}>
@@ -188,13 +244,17 @@ function Player({ steps, start, done, onTry }: { steps: Step[]; start: number; d
           </nav>
           <div className="gd-main">
             <div className="gd-title"><span className="gd-m">第 {i + 1} 步 / {steps.length}</span><b>{step.title}</b><span className="gd-sub" style={{ marginLeft: 'auto' }}>{GROUP_LABEL[step.group]}</span></div>
-            <div className="gd-stage-w" ref={stageBox} style={{ height: STAGE_H * scale }}>
-              <div className="gd-stage" style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})` }} aria-hidden="true">
-                <Scene t={t} />
-                {clicks.map((b) => <i key={b.at} className="gd-ripple" style={{ left: cur[0], top: cur[1] }} />)}
-                <svg className="gd-cur" viewBox="0 0 18 18" style={{ transform: `translate(${cur[0] - 2}px, ${cur[1] - 2}px)` }}>
-                  <path d="M2 1.5 L2 15 L5.6 11.6 L8.2 17 L10.4 16 L7.9 10.7 L13 10.7 Z" fill="#16181D" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" />
-                </svg>
+            <div className="gd-stage-w" ref={stageBox} style={{ height: STAGE_H * base }}>
+              <div className="gd-stage" style={{ width: STAGE_W * base, height: STAGE_H * base }} aria-hidden="true">
+                {!frames ? <span className="gd-load"><span className="comet sm" />正在载入动画…</span> : (
+                  <div className="gd-cam" style={{ width: STAGE_W, height: STAGE_H, transform: `translate(${-camX * s}px, ${-camY * s}px) scale(${s})` }}>
+                    <FrameStack keys={keys} cur={curFrame} frames={frames} box={frBox} />
+                    {clicks.map((b) => <i key={b.at} className="gd-rip-w" style={{ left: cur[0], top: cur[1], transform: `scale(${1 / s})` }}><i className="gd-ripple" /></i>)}
+                    <svg className="gd-cur" viewBox="0 0 18 18" style={{ transform: `translate(${cur[0] - 2 / s}px, ${cur[1] - 1.5 / s}px) scale(${1 / s})` }}>
+                      <path d="M2 1.5 L2 15 L5.6 11.6 L8.2 17 L10.4 16 L7.9 10.7 L13 10.7 Z" fill="#16181D" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                )}
               </div>
             </div>
             <p className="gd-say" aria-live="polite" key={say}>{say}</p>

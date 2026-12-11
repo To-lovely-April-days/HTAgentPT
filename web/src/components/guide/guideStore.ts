@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 
 /** 教程内容改了就把这个数加一：右上角 ? 按钮出一个小点，看过就消失。 */
-export const GUIDE_VERSION = 2;
+export const GUIDE_VERSION = 3;
 
 const K = { seen: 'ht.guide.seen', done: 'ht.guide.done', at: 'ht.guide.at', later: 'ht.guide.later' };
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };

@@ -267,7 +267,7 @@ function FileDetail({ f, mine, approver, categories, folders, depts, myDeptId, m
       </div>
       {f.folderPath && <div className="dv-kv"><span>位置</span><b>{f.folderPath}</b></div>}
       {err && <div className="dv-err">{err}</div>}
-      <div className="dv-acts">
+      <div className="dv-acts" data-guide="acts">
         <button type="button" className="gbtn dv-b" onClick={onPreview}><Icon name="eye" size={15} />预览</button>
         <button type="button" className="gbtn dv-b" onClick={() => void download(`/api/files/${f.id}`, f.fileName).catch((e) => setErr(errText(e, '下载失败')))}><Icon name="download" size={15} />下载</button>
         {mine && <>
@@ -888,7 +888,7 @@ export default function FilesPage() {
           </div>
         </>
       )}
-      <div className="dv-tl">分享给我的</div>
+      <div className="dv-tl" data-guide="shared">分享给我的</div>
       {([['all', '全部', 'share'], ['company', '全公司共享', 'globe'], ['dept', `分享给${p?.myDept ?? '我们部门'}`, 'users']] as const).map(([k, t, icn]) => {
         const n = k === 'all' ? allShared.length : allShared.filter((r) => (k === 'company' ? r.visibility === 'Company' : r.visibility !== 'Company')).length;
         return (
@@ -938,7 +938,7 @@ export default function FilesPage() {
       <div className="dv-sep" />
       <div className={'dv-tr' + (view.kind === 'trash' ? ' on' : '')}>
         <span className="dv-caret" />
-        <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'trash' })}><Icon name="trash" size={15} /><span className="dv-ell">最近删除</span></button>
+        <button type="button" className="dv-tr-b" data-guide="trash" onClick={() => go({ kind: 'trash' })}><Icon name="trash" size={15} /><span className="dv-ell">最近删除</span></button>
       </div>
       <div className="dv-hint">
         <b><Icon name="lock" size={13} />谁能查到</b>
@@ -970,7 +970,7 @@ export default function FilesPage() {
           </span>
         )}
         {viewingMine && <button type="button" className="gbtn dv-b" onClick={() => setDlg({ kind: 'newFolder' })}><Icon name="folderPlus" size={15} />新建文件夹</button>}
-        <button type="button" className="pbtn dv-b" onClick={() => { if (!viewingMine) go({ kind: 'drive', owner: null, folder: null }); fileRef.current?.click(); }}>
+        <button type="button" className="pbtn dv-b" data-guide="upload" onClick={() => { if (!viewingMine) go({ kind: 'drive', owner: null, folder: null }); fileRef.current?.click(); }}>
           <Icon name="upload" size={15} />{viewingMine ? '上传' : '上传到我的'}
         </button>
       </div>

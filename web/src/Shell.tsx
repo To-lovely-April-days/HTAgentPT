@@ -12,9 +12,9 @@ import { Splash } from './components/Splash';
 import { Perm } from './lib/types';
 import { GuideHost, HelpButton } from './components/guide/Guide';
 import type { GuidePaths } from './components/guide/Guide';
-import type { Group } from './components/guide/scenes';
+import type { Group } from './components/guide/steps';
 
-const GUIDE_PATHS: GuidePaths = { chat: '/chat', drive: '/files', approvals: '/approvals', projects: '/projects' };
+const GUIDE_PATHS: GuidePaths = { drive: '/files', approvals: '/approvals' };
 
 interface NavItem { to: string; label: string; icon: string; badge?: number; }
 
@@ -126,16 +126,12 @@ export default function Shell() {
     .sort((a, b) => order(a.to) - order(b.to));
   const canAdmin = items.some((i) => i.to === '/admin');
 
-  // 使用教程：按能用的功能给章节；从现在所在页面那一章开始
-  const guideGroups: Group[] = [
-    ...(canChat ? ['chat', 'project'] as Group[] : []),
-    ...(canUpload ? ['drive'] as Group[] : []),
-    ...(isHead || approvals.data?.isApprover ? ['review'] as Group[] : []),
-    ...(has(Perm.ProjectSearch) || has(Perm.CaseRead) ? ['more'] as Group[] : []),
-  ];
+  // 使用教程只讲资料夹：能上传才有；主管、审核人多一章「审核」。已经在资料夹里就跳过「从顶部菜单进来」那一步
+  const guideGroups: Group[] = canUpload
+    ? ['enter', 'drive', ...(isHead || approvals.data?.isApprover ? ['review'] as Group[] : [])]
+    : [];
   const p = location.pathname;
-  const guideHere: Group = p.startsWith('/files') ? 'drive' : p.startsWith('/approvals') ? 'review'
-    : p.startsWith('/projects') || p.startsWith('/cases') ? 'more' : canChat ? 'chat' : 'drive';
+  const guideHere: Group = p.startsWith('/files') ? 'drive' : p.startsWith('/approvals') ? 'review' : 'enter';
 
   // 只开资料夹：员工打开主界面也转到资料夹的独立入口（/drive）；后台照常进
   if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
@@ -167,7 +163,7 @@ export default function Shell() {
               <i />{m.mode === 'stub' ? '演示应答' : m.online ? '对话模型在线' : '对话模型不在线'}
             </span>
           )}
-          <HelpButton />
+          {guideGroups.length > 0 && <HelpButton />}
           {inAdmin
             ? (canChat || profile.driveOnly) && (
               <NavLink to={canChat ? '/chat' : '/drive'} className="app-top-a"><Icon name="back" size={15} /><span>{canChat ? '回到对话' : '回到资料夹'}</span></NavLink>
