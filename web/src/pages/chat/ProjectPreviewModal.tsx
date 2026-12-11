@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { get } from '../../lib/api';
-import { DELIVERY_LABEL } from '../../lib/types';
+import { CLS_LABEL, DELIVERY_LABEL } from '../../lib/types';
 import type { ProjectDetail } from '../../lib/types';
-import { ClsBadge, ErrorBox, Spinner } from '../../components/Common';
+import { ErrorBox, Spinner } from '../../components/Common';
+import { Btn, KvList, Tag } from '../../components/Kit';
+import { Icon } from '../../components/Icons';
+import { FileGlyph } from '../../components/FileTypeIcon';
 import { FileView } from '../../components/FileView';
 
 export function ProjectPreviewModal({ projectNo, onClose, onPick }: {
@@ -39,16 +42,12 @@ export function ProjectPreviewModal({ projectNo, onClose, onPick }: {
     <div className="modal-mask" onClick={onClose}>
       <div className="modal-box pv" onClick={(e) => e.stopPropagation()}>
         <div className="pv-hd">
-          <span className="m" style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>{projectNo}</span>
-          {r && <span style={{ fontSize: 13 }}>{r.customerName}</span>}
+          <span className="m" style={{ fontSize: 13, fontWeight: 500, color: 'var(--accent)' }}>{projectNo}</span>
+          {r && <b style={{ fontSize: 13.5, fontWeight: 600 }}>{r.customerName}</b>}
           <div style={{ flexGrow: 1 }} />
-          {onPick && <button className="pbtn" style={{ height: 26, fontSize: 12, padding: '0 12px' }}
-            onClick={() => { onPick(projectNo); onClose(); }}>用这个做基准</button>}
-          <button className="gbtn" style={{ height: 26, fontSize: 12 }}
-            onClick={() => nav(`/projects/${encodeURIComponent(projectNo)}`, { state: { from: 'chat' } })}>
-            打开完整档案
-          </button>
-          <button className="gbtn" style={{ height: 26, fontSize: 12 }} onClick={onClose}>关闭</button>
+          <Btn icon="external" onClick={() => nav(`/projects/${encodeURIComponent(projectNo)}`, { state: { from: 'chat' } })}>打开完整档案</Btn>
+          {onPick && <Btn kind="pri" onClick={() => { onPick(projectNo); onClose(); }}>用这个做基准</Btn>}
+          <button type="button" className="ppm-x" aria-label="关闭" onClick={onClose}><Icon name="x" size={16} /></button>
         </div>
 
         <div className="pv-body">
@@ -57,16 +56,11 @@ export function ProjectPreviewModal({ projectNo, onClose, onPick }: {
             {q.isError && <div style={{ padding: 12 }}><ErrorBox message="这个项目的档案取不到" /></div>}
             {r && (
               <>
-                <div className="sum-sec">台账</div>
-                {([['年份', String(r.year)], ['设备类型', r.deviceType], ['设备型号', r.deviceModel ?? '—'],
+                <KvList className="ppm-kv" items={([['年份', String(r.year)], ['设备类型', r.deviceType], ['设备型号', r.deviceModel ?? '—'],
                    ['规格参数', r.specParams ?? '—'],
                    ['交付状态', r.deliveryStatus ? (DELIVERY_LABEL[r.deliveryStatus] ?? r.deliveryStatus) : '—'],
-                   ['负责人', r.ownerName ?? '—']] as [string, string][]).map(([k, v]) => (
-                  <div key={k} className="sum-row"><span className="sum-name">{k}</span><span className="sum-val">{v}</span></div>
-                ))}
-                <div className="sum-sec">
-                  项目资料<span className="sum-cnt">{q.data!.documents.length}</span>
-                </div>
+                   ['负责人', r.ownerName ?? '—']] as [string, string][]).map(([k, v]) => ({ name: k, value: v }))} />
+                <div className="rc-sec">项目资料<em>{q.data!.documents.length}</em></div>
                 {q.data!.documents.length === 0 && (
                   <div className="hint" style={{ padding: '8px 11px' }}>这个项目下还没有归档资料。</div>
                 )}
@@ -74,8 +68,9 @@ export function ProjectPreviewModal({ projectNo, onClose, onPick }: {
                   <button key={d.docId} type="button"
                     className={`pv-doc${d.docId === docId ? ' on' : ''}`}
                     onClick={() => setDocId(d.docId)}>
-                    <span className="pv-doc-t">{d.title}</span>
-                    <span className="pv-doc-m"><ClsBadge cls={d.classification} /> {d.docCategory}</span>
+                    <FileGlyph name={d.title} size={16} />
+                    <span className="pv-doc-t">{d.title}<small>{d.docCategory}</small></span>
+                    <Tag>{CLS_LABEL[d.classification]}</Tag>
                   </button>
                 ))}
               </>

@@ -27,11 +27,8 @@ export function WeekCard({ name }: { name: string }) {
         <span className="wk-t"><b>这周辛苦了{name ? `，${name}` : ''}</b><span>{md(w.from)} – {md(w.to)}</span></span>
         <button type="button" className="hm-link" onClick={hide}>收起</button>
       </div>
-      <div className="wk-nums">
-        <span><b className="tn">{w.questions}</b>个问题</span>
-        <span><b className="tn">{w.files}</b>份做好的文件</span>
-        <span><b className="tn">{w.lookups}</b>次查资料</span>
-      </div>
+      {/* 一行数字，不做方块（设计稿「对话组件库 ⑨」） */}
+      <p className="wk-line"><b className="m">{w.questions}</b> 个问题 · <b className="m">{w.files}</b> 份做好的文件 · <b className="m">{w.lookups}</b> 次查资料</p>
       {h && (
         <p className="wk-note">来回最多的一件：<b>{h.title}</b>，来回 {h.rounds} 轮{h.files > 0 ? `，做出 ${h.files} 份文件` : ''}。</p>
       )}

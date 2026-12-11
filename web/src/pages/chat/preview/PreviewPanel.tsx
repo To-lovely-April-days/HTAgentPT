@@ -28,7 +28,8 @@ function DocPanel({ title, markdown, onClose }: { title: string; markdown: strin
     }
     return out;
   }, [markdown]);
-  const jump = (i: number) => body.current?.querySelectorAll('.ph1, .ph2, .ph3')[i]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const [cur, setCur] = useState(0);
+  const jump = (i: number) => { setCur(i); body.current?.querySelectorAll('.ph1, .ph2, .ph3')[i]?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   const exp = async (kind: 'docx' | 'pdf') => {
     setMsg(null);
     try { await postDownload(`/api/export/${kind}`, { title, markdown, sources: [] }, `${title}.${kind}`); }
@@ -48,7 +49,7 @@ function DocPanel({ title, markdown, onClose }: { title: string; markdown: strin
       <div className="dp">
         {toc.length > 2 && (
           <nav className="dp-toc sc" aria-label="目录">
-            {toc.map((t, i) => <button key={i} type="button" className={'l' + t.level} onClick={() => jump(i)}>{t.text}</button>)}
+            {toc.map((t, i) => <button key={i} type="button" className={'l' + t.level + (i === cur ? ' on' : '')} aria-current={i === cur ? 'location' : undefined} onClick={() => jump(i)}>{t.text}</button>)}
           </nav>
         )}
         <div className="dp-page sc" ref={body}><div className="dp-sheet"><Prose text={markdown} /></div></div>

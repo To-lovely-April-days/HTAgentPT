@@ -866,3 +866,70 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .thr-cls.ok { background: #E8F5EE; color: var(--ok); } .thr-cls.warn { background: #FFF6E5; color: #9A5B00; } .thr-cls.bad { background: #FDECEC; color: #C8262B; } .thr-cls.na { background: #EEF0F3; color: var(--ink-2); }
 .thr-line { background: #EEF0F3; }
 .thr-say, .thr-say.ok, .thr-say.warn, .thr-say.bad, .thr-say.na { padding: 0; background: none; font-size: 12px; color: var(--ink-2); }
+
+/* ── 对话组件库 ⑨ 右侧面板、首页、左栏 ─────────────────────────────────── */
+/* 参考资料：分组小灰字；文件头 = 文件图标 + 名字 + 一行灰字 + 打开原文；原文段落一段一个细边小框，点中 1.5px 靛蓝圈 */
+.refs { flex-basis: 380px; background: var(--panel); }
+.refs-hd { padding: 12px 14px; border-bottom-color: var(--line-soft); }
+.refs-hd b { font-size: 13.5px; }
+.refs-body { padding: 4px 0 18px; gap: 0; }
+.refs-sec { padding: 12px 14px 6px; font-size: 11px; font-weight: 500; color: var(--ink-3); }
+.refs-file { background: none; border: 0; border-radius: 0; overflow: visible; }
+.refs-file-hd { padding: 4px 14px 8px; border-bottom: 0; gap: 9px; }
+.refs-file-t b { font-size: 12.5px; }
+.refs-file-t span { font-size: 11px; }
+.refs-open { border: 0; padding: 0 2px; background: none; font-size: 12px; color: var(--accent); font-weight: 500; }
+.refs-open:hover { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.refs-chunk { margin: 0 14px 8px; padding: 9px 11px; gap: 8px; border: 0; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.refs-chunk + .refs-chunk { border-top: 0; }
+.refs-chunk:hover { background: var(--bg-soft); }
+.refs-chunk.on { background: var(--panel); border-left: 0; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.refs-chunk:focus-visible { outline: 2px solid var(--accent); }
+.refs-where { font-size: 11.5px; }
+.refs-go { color: var(--accent); font-weight: 500; }
+.refs-text { font-size: 12px; line-height: 1.7; color: var(--ink-2); }
+.refs-text mark, .fv-hit { background: #FFF3C4; }
+.refs-other { margin: 4px 0 0; padding: 8px 14px 0; border-top: 1px solid var(--line-soft); }
+.refs-other-hd { font-size: 11.5px; color: var(--ink-3); }
+.refs-other-row { font-size: 12px; }
+/* 按文档看：左目录（当前项 2px 靛蓝线 + 靛蓝字）右纸面 */
+.dp-toc { flex-basis: 150px; padding: 10px 6px; border-right-color: var(--line-soft); }
+.dp-toc button { font-size: 11.5px; padding: 3px 8px; border-radius: 0; }
+.dp-toc button:hover { background: var(--bg-soft); }
+.dp-toc button.on { color: var(--accent); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.dp-page { background: var(--bg-soft); }
+.dp-sheet { border-radius: 4px; box-shadow: 0 1px 3px rgba(16, 24, 40, .12); }
+/* 预览 / 代码这类切换：和 ⓪ 的 Seg 一样（原来黑底） */
+.pv-seg { border: 0; border-radius: 8px; padding: 2px; background: #EEF0F3; overflow: visible; }
+.pv-seg button { background: none; border-radius: 6px; font-size: 11.5px; padding: 4px 10px; }
+.pv-seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+/* 浏览器：下载提示不再浅蓝；页签上的编号灰标签 */
+.wb-dl { background: var(--bg-soft); border-bottom-color: var(--line-soft); }
+.wb-dl svg { color: var(--ink-3); }
+.wb-n { color: var(--ink-2); background: #EEF0F3; }
+/* 看一个历史项目（台账卡「预览」）：左名字—值 + 资料列表，右原件 */
+.modal-box.pv { border-radius: 14px; }
+.ppm-x { border: 0; background: none; padding: 4px; border-radius: 6px; color: var(--ink-3); cursor: pointer; display: inline-flex; }
+.ppm-x:hover { background: var(--bg-soft); color: var(--ink); }
+.pv-side { flex-basis: 240px; padding: 6px 0 12px; }
+.ppm-kv { padding: 4px 14px; }
+.pv-doc { display: flex; align-items: center; gap: 8px; margin: 0 8px; width: calc(100% - 16px); padding: 6px 8px; border: 0; border-left: 0; border-radius: 8px; }
+.pv-doc:hover { background: var(--bg-soft); }
+.pv-doc.on { background: var(--accent-bg); border-left: 0; }
+.pv-doc .pv-doc-t { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; font-size: 12px; }
+.pv-doc .pv-doc-t small { font-size: 11px; color: var(--ink-3); }
+.pv-main { background: var(--bg-soft); }
+/* 首页「这周」：一行数字 */
+.wk-line { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+.wk-line b { font-weight: 600; color: var(--ink); }
+.wk-t b { font-size: 13px; }
+.wk-t span { font-size: 11.5px; color: var(--ink-3); }
+.wk-note { font-size: 11.5px; color: var(--ink-3); }
+.wk-note b { font-weight: 500; color: var(--ink-2); }
+/* 首页技能：圆角胶囊，细边 */
+.hm2-chip { height: 32px; padding: 0 12px 0 8px; gap: 6px; border-radius: 99px; border-color: var(--line-strong); font-size: 12.5px; color: var(--ink-2); }
+.hm2-chip:hover { border-color: var(--accent-line); background: var(--accent-bg); box-shadow: none; color: var(--accent-ink); }
+.hm2-chip-i { width: auto; height: auto; background: none; color: inherit; }
+/* 项目页：台账号淡紫标签（原来浅蓝） */
+.pjh-tag { height: 20px; padding: 0 7px; border-radius: 5px; background: #EEF0F3; font-size: 11px; font-weight: 500; color: var(--ink-2); }
+.pjh-tag.ledger { background: var(--accent-bg); color: var(--accent); }
