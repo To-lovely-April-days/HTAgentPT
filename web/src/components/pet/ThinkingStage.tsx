@@ -42,6 +42,7 @@ export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasT
   }, []);
 
   const def = ACTS[shown.act];
+  const [idiom, plain] = shown.say.split(' · ');
   const unit = SIZE / 32;
   return (
     <div className="ts">
@@ -52,7 +53,11 @@ export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasT
           {def.icon && <PixelIcon icon={def.icon} unit={unit} className={'ts-ic ts-ic-' + def.icon} />}
         </div>
         <div className="ts-say" role="status" aria-live="polite">
-          <span className="ts-say-t">{shown.act !== 'idea' && <span className="comet" style={{ width: 11, height: 11 }} aria-hidden="true" />}<b>{shown.say}</b></span>
+          <span className="ts-say-t">
+            {shown.act !== 'idea' && <span className="comet" style={{ width: 11, height: 11 }} aria-hidden="true" />}
+            {/* 「成语 · 白话」：成语加粗，后半句白话说清在干什么 */}
+            <b>{idiom}</b>{plain && <span className="ts-say-p">{plain}</span>}
+          </span>
           {shown.sub && <span className="ts-say-s">{shown.sub}</span>}
         </div>
       </div>
