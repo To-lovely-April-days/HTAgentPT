@@ -4,8 +4,9 @@
 //
 // 类型按文件头判，不认扩展名：语料是人上传的，名字不可靠。
 // zip 家族（docx/xlsx/pptx）再按包内结构细分，都在浏览器里做，不出网也不加转换服务。
+// 老格式（Word 97–2003 的 .doc、.ppt、WPS、RTF）浏览器里还原不了，交给服务器上的 LibreOffice 转成 PDF 再看；老的 .xls 浏览器里直接读。
 import { useEffect, useRef, useState } from 'react';
-import { download, fetchBlob, ApiError } from '../lib/api';
+import { download, fetchBlob, uploadForBlob, ApiError } from '../lib/api';
 import { ErrorBox, Spinner } from './Common';
 import { Icon } from './Icons';
 
@@ -22,11 +23,13 @@ export async function renderDocxInto(blob: Blob, el: HTMLElement) {
   el.replaceChildren(...Array.from(stage.childNodes));
 }
 
-async function sniff(blob: Blob): Promise<'pdf' | 'zip' | 'other'> {
-  const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+async function sniff(blob: Blob): Promise<'pdf' | 'zip' | 'ole' | 'rtf' | 'other'> {
+  const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
   const s = String.fromCharCode(...head);
   if (s.startsWith('%PDF')) return 'pdf';
   if (head[0] === 0x50 && head[1] === 0x4b) return 'zip';   // docx/xlsx/pptx 都是 zip
+  if (head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0) return 'ole';   // .doc/.xls/.ppt/WPS 老格式
+  if (s.startsWith('{\\rtf')) return 'rtf';
   return 'other';
 }
 
@@ -114,7 +117,7 @@ function whyFailed(e: unknown): string {
 export function FileView({ docId, src, fileName, page, find }: { docId?: string; src?: string; fileName: string; page?: number | null; find?: string | null }) {
   const url = src ?? `/api/files/${docId}`;
   const box = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<'loading' | 'docx' | 'pdf' | 'xlsx' | 'pptx' | 'other' | 'fail'>('loading');
+  const [state, setState] = useState<'loading' | 'converting' | 'docx' | 'pdf' | 'xlsx' | 'pptx' | 'other' | 'fail'>('loading');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [sheets, setSheets] = useState<{ name: string; html: string }[]>([]);
   const [sheetAt, setSheetAt] = useState(0);
@@ -139,6 +142,34 @@ export function FileView({ docId, src, fileName, page, find }: { docId?: string;
           objUrl = URL.createObjectURL(blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' }));
           setPdfUrl(objUrl);
           setState('pdf');
+          return;
+        }
+        if (kind === 'ole' && /\.(xls|et)$/i.test(fileName)) {
+          // 老的 Excel：浏览器里的表格库直接能读
+          const XLSX = await import('xlsx');
+          const wb = XLSX.read(await blob.arrayBuffer(), { type: 'array' });
+          if (!alive) return;
+          setSheets(wb.SheetNames.map((name) => ({ name, html: XLSX.utils.sheet_to_html(wb.Sheets[name], { id: `sh-${name}` }) })));
+          setSheetAt(0);
+          setState('xlsx');
+          return;
+        }
+        if (kind === 'ole' || kind === 'rtf') {
+          // 老格式的 Word、PPT、WPS：服务器上转成 PDF 再看（转不了就照旧给下载）
+          setState('converting');
+          try {
+            const form = new FormData();
+            form.append('file', blob, fileName);
+            const pdf = await uploadForBlob('/api/export/preview-pdf', form);
+            if (!alive) return;
+            objUrl = URL.createObjectURL(pdf.type === 'application/pdf' ? pdf : new Blob([pdf], { type: 'application/pdf' }));
+            setPdfUrl(objUrl);
+            setState('pdf');
+          } catch (e) {
+            if (!alive) return;
+            setError(e instanceof ApiError ? e.message : null);
+            setState('other');
+          }
           return;
         }
         if (kind === 'zip') {
@@ -180,11 +211,12 @@ export function FileView({ docId, src, fileName, page, find }: { docId?: string;
       }
     })();
     return () => { alive = false; if (objUrl) URL.revokeObjectURL(objUrl); };
-  }, [url, find]);
+  }, [url, find, fileName]);
 
   return (
     <div className="fv">
       {state === 'loading' && <div style={{ padding: 14 }}><Spinner text="打开原件…" /></div>}
+      {state === 'converting' && <div style={{ padding: 14 }}><Spinner text="老格式的文件，正在转成能在浏览器里看的版式…" /></div>}
       {state === 'fail' && (
         <div style={{ padding: 14 }}>
           <ErrorBox message={error ?? '原件打不开'} />
@@ -227,7 +259,7 @@ export function FileView({ docId, src, fileName, page, find }: { docId?: string;
       )}
       {state === 'other' && (
         <div style={{ padding: 16, textAlign: 'center' }}>
-          <div className="hint" style={{ marginBottom: 8 }}>这个格式没法在浏览器里还原版式。</div>
+          <div className="hint" style={{ marginBottom: 8 }}>{error ?? '这个格式没法在浏览器里还原版式。'}</div>
           <button className="pbtn" onClick={() => void download(url, fileName)}>
             下载原件<Icon name="download" size={13} className="gi" />
           </button>

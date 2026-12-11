@@ -179,6 +179,39 @@ public class ExportController(IAuditWriter audit, ICurrentUser me, IRuntimeConfi
     /// <summary>默认的转换容器地址（docker-compose.tools.yml 里的 office）。</summary>
     public const string DefaultConverter = "http://office:3000/convert";
 
+    private static readonly HashSet<string> PreviewExts = new(StringComparer.OrdinalIgnoreCase) { ".doc", ".dot", ".wps", ".rtf", ".ppt", ".pps", ".xls", ".et" };
+
+    /// <summary>预览老格式（Word 97–2003 的 .doc、.ppt、WPS、RTF）：浏览器里还原不了版式，网页把已经取到的原件交上来，
+    /// LibreOffice 容器转成 PDF 返回，只给预览窗口看，不存。转不了返回 503，网页照旧给「下载原件」。</summary>
+    [HttpPost("preview-pdf")]
+    [RequestSizeLimit(50L * 1024 * 1024)]
+    public async Task<IActionResult> PreviewPdf(IFormFile? file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0) return BadRequest(new { code = "NO_FILE", message = "没有收到文件" });
+        var ext = Path.GetExtension(file.FileName);
+        if (!PreviewExts.Contains(ext)) ext = ".doc";   // 名字不可靠时按最常见的老 Word 交给它认
+        var url = (await config.GetStringAsync(ConfigKeys.PdfConverterUrl, "", ct)).Trim();
+        if (url.Length == 0) url = DefaultConverter;
+        try
+        {
+            // 读成整块再发：转换服务要 Content-Length，分块发它读到的是空的
+            using var buf = new MemoryStream();
+            await file.CopyToAsync(buf, ct);
+            using var form = new MultipartFormDataContent { { new ByteArrayContent(buf.ToArray()), "file", "preview" + ext } };
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(150));
+            // 用「sandbox」这个客户端：「tools」只等 60 秒，几十页的老 Word 转不完
+            using var resp = await http.CreateClient("sandbox").PostAsync(url, form, cts.Token);
+            if (!resp.IsSuccessStatusCode)
+                return StatusCode(503, new { code = "PREVIEW_UNAVAILABLE", message = "这个文件转不出可预览的版式，请下载原件看" });
+            return File(await resp.Content.ReadAsByteArrayAsync(ct), "application/pdf");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(503, new { code = "PREVIEW_UNAVAILABLE", message = "预览转换服务没连上，请下载原件看" });
+        }
+    }
+
     /// <summary>导出 PDF：先按 Word 的样子排好，再交给 LibreOffice 容器转 PDF。</summary>
     [HttpPost("pdf")]
     public async Task<IActionResult> Pdf([FromBody] DocxBody b, CancellationToken ct)

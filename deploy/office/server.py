@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, b'{"error":"missing file"}')
         name = os.path.basename(form["file"].filename or "input.docx")
         ext = os.path.splitext(name)[1].lower()
-        if ext not in (".docx", ".doc", ".xlsx", ".pptx", ".odt", ".rtf"):
+        if ext not in (".docx", ".doc", ".dot", ".wps", ".xlsx", ".xls", ".et", ".pptx", ".ppt", ".pps", ".odt", ".rtf"):
             ext = ".docx"
         work = tempfile.mkdtemp(prefix="conv-")
         try:

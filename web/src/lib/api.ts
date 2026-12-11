@@ -102,6 +102,17 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
   return (await resp.json()) as T;
 }
 
+/** multipart 上传、拿回二进制（老格式的 Word 转成 PDF 预览）。 */
+export async function uploadForBlob(path: string, form: FormData): Promise<Blob> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  headers.set('X-Terminal-Id', terminalId());
+  const resp = await fetch(path, { method: 'POST', headers, body: form });
+  if (!resp.ok) throw await parseError(resp);
+  return await resp.blob();
+}
+
 /** POST 一段内容、把返回的文件存下来（导出 Word 等）。 */
 export async function postDownload(path: string, body: unknown, fallbackName = '下载文件') {
   const headers = new Headers({ 'Content-Type': 'application/json' });
