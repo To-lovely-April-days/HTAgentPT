@@ -545,10 +545,11 @@ export type ToolArtifact =
   | { kind: 'estimate'; title: string; subtitle: string; priced: number; count: number; oldest: string | null; stale: boolean;
       total: { taxLow: number; taxHigh: number; netLow: number; netHigh: number };
       groups: { name: string; subLow: number; subHigh: number; lines: EstimateLine[] }[] }
-  | { kind: 'block'; block: string; title: string; note: string; data: unknown }
+  /** draft：边写边显示时的调用编号（草稿和正式卡片靠它对上）；partial：还在写的草稿；pending：图这类画一半没法看的，草稿只出「正在画」 */
+  | { kind: 'block'; block: string; title: string; note: string; data: unknown; draft?: string; partial?: boolean; pending?: boolean }
   | { kind: 'webpage'; url: string; title: string; host: string; pieces: number }
   | { kind: 'table'; style: 'matrix' | 'trend' | 'projects' | 'compare' | 'spec' | 'plain'; title: string; note: string;
-      columns: { label: string; type: string }[]; rows: string[][]; highlight: number | null };
+      columns: { label: string; type: string }[]; rows: string[][]; highlight: number | null; draft?: string; partial?: boolean };
 
 export interface EstimateLine {
   i: number; name: string; spec: string; qty: number | null; qtyUnit: string; status: 'ok' | 'missing' | 'unit' | 'noqty'; why: string | null;

@@ -124,6 +124,9 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             if (payload == "[DONE]") { finished = true; break; }
             var text = acc.Feed(payload, clock.Elapsed.TotalSeconds);
             if (!string.IsNullOrEmpty(text) && onText is not null) await onText(text);
+            // 工具参数写到一半也报出去：回答卡片边写边显示（调用方自己节流）
+            if (options.OnToolDraft is { } draft)
+                foreach (var (id, name, args) in acc.TakeTouched()) await draft(id, name, args);
         }
         var result = acc.Result();
         // 流中途断了（模型服务重启、连接被掐）：没收到结束标记也没有结束原因，写出来的是半截，不能当成答完了
@@ -201,6 +204,23 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
         private string? _finish;
         private readonly StringBuilder _reasoning = new();
         private double _thinkEnd;
+        private readonly HashSet<int> _touched = [];
+
+        /// <summary>上次取过之后参数有新内容的调用：编号、工具名、到目前为止的参数（半截的）。
+        /// 模型服务没给编号的，这里先补一个——之后就一直用它，边写边显示的卡片和最后执行时对得上。</summary>
+        public List<(string Id, string Name, string Args)> TakeTouched()
+        {
+            var list = new List<(string, string, string)>();
+            foreach (var index in _touched)
+            {
+                var slot = _calls[index];
+                if (slot.Name.Length == 0) continue;
+                if (slot.Id is null) { slot.Id = "call_" + Guid.NewGuid().ToString("N")[..12]; _calls[index] = slot; }
+                list.Add((slot.Id, slot.Name.ToString(), slot.Args.ToString()));
+            }
+            _touched.Clear();
+            return list;
+        }
 
         /// <summary>吃一条 data: 负载，返回这一条里的正文增量（没有为 null）。at：从发出请求到现在的秒数，用来算想了多久。</summary>
         public string? Feed(string json, double at = 0)
@@ -227,11 +247,16 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
                     {
                         var index = tc.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var i) ? i : _calls.Count;
                         if (!_calls.TryGetValue(index, out var slot)) slot = (null, new StringBuilder(), new StringBuilder());
-                        if (tc.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String) slot.Id = id.GetString();
+                        // 编号只认第一次给的（边写边显示时已经用上了，后面再给的不换）
+                        if (slot.Id is null && tc.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() is { Length: > 0 } ids) slot.Id = ids;
                         if (tc.TryGetProperty("function", out var fn))
                         {
                             if (fn.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String) slot.Name.Append(n.GetString());
-                            if (fn.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.String) slot.Args.Append(a.GetString());
+                            if (fn.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.String && a.GetString() is { Length: > 0 } piece)
+                            {
+                                slot.Args.Append(piece);
+                                _touched.Add(index);
+                            }
                         }
                         _calls[index] = slot;
                     }

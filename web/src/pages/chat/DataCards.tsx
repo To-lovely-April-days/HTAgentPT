@@ -144,12 +144,13 @@ function Cell({ v, type }: { v: string; type: string }) {
   }
 }
 
-export function TableCard({ a }: { a: Table }) {
+/** draft：还在写的草稿，一行一行长出来；写完换成正式的才给导出。 */
+export function TableCard({ a, draft = false }: { a: Table; draft?: boolean }) {
   const [label, icon] = STYLE[a.style] ?? STYLE.plain;
   const exportIt = () => void exportXlsx(a.title, [{ name: label, rows: [a.columns.map((c) => c.label), ...a.rows] }]);
   return (
-    <ResultCard icon={icon} title={a.title || label} sub={a.title && a.title !== label ? label : undefined} flush
-      foot={<>
+    <ResultCard icon={icon} title={a.title || label} sub={a.title && a.title !== label ? label : undefined} flush live={draft}
+      foot={draft ? <FootNote>正在写，已写 {a.rows.length} 行</FootNote> : <>
         <FootNote>{a.note}</FootNote>
         <Btn icon="download" onClick={exportIt}>导出 Excel</Btn>
       </>}>

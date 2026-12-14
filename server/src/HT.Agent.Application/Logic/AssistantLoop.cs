@@ -19,10 +19,11 @@ public record StepRecord(string Id, string Tool, string Label, string Detail, st
 public record LoopResult(string Answer, int Rounds, IReadOnlyList<StepRecord> Steps, bool HitRoundLimit, string? PausedCallId = null,
     bool Truncated = false, string Reasoning = "", double ThinkSeconds = 0);
 
-/// <summary>ContextTokens：模型服务的上下文长度（0=不知道）。知道时每轮按已用的估一下，回答上限不超出剩下的，免得模型服务直接拒掉。</summary>
+/// <summary>ContextTokens：模型服务的上下文长度（0=不知道）。知道时每轮按已用的估一下，回答上限不超出剩下的，免得模型服务直接拒掉。
+/// OnToolDraft：工具参数写到一半时报出去（调用编号、工具名、半截参数），回答卡片边写边显示；不要的留空。</summary>
 public record AssistantLoopOptions(int MaxRounds = 6, bool Think = true, int MaxTokens = 6000, double Temperature = 0.2, int ContextChars = 40000,
     string? Effort = null, double? TopP = null, int? TopK = null, double? PresencePenalty = null, int ContextTokens = 0,
-    double CharsPerToken = 1.3);
+    double CharsPerToken = 1.3, Func<string, string, string, Task>? OnToolDraft = null);
 
 /// <summary>通用助手的回合循环：把问题和工具交给模型 → 模型要查什么就执行什么、把结果交回去 → 直到它直接回答。
 /// 这里不判断问题类型、不规定先查什么后查什么——全由模型决定。系统只负责：执行工具、限制回合数、
@@ -64,6 +65,13 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         var written = new System.Text.StringBuilder();   // 回答写到长度上限、系统让它接着写时，前面已经写出来的
         var continues = 0;
         var noThink = false;       // 上一轮想完了一个字没写就到了长度上限：这一轮关掉思考，额度全给回答
+        var drafted = new HashSet<string>();   // 这一轮报过草稿的调用编号
+        // 告诉界面：这些调用的草稿到头了（变成正式卡片的界面会留着正式的；没变成的收掉）
+        async Task SettleDraftsAsync()
+        {
+            foreach (var dId in drafted) await emit(new QaEvent("artifact_settle", new { draft = dId }));
+            drafted.Clear();
+        }
         var overflows = 0;         // 模型服务说放不下（超出上下文）的次数：按它报的实际数字重估、压短再发，最多两次
         var hiccups = 0;           // 模型服务临时出错（重启、5xx、断流、卡住）重试了几次：整问最多 RetryDelays.Length 次
 
@@ -160,11 +168,16 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             widen = false;
             ToolRoundResult result;
             var asked = RoundMaxTokens(messages, allowTools ? toolChars : 0, roundOptions);
+            // 这一轮边写边显示了哪几张卡片的草稿：这一轮作废重来、或工具执行完，都要告诉界面收掉没变成正式卡片的草稿
+            drafted.Clear();
+            Func<string, string, string, Task>? draftHook = options.OnToolDraft is { } dh
+                ? async (dId, dTool, dArgs) => { drafted.Add(dId); await dh(dId, dTool, dArgs); }
+                : null;
             try
             {
                 result = await client.RunRoundAsync(messages, tools,
                     new ToolRoundOptions(allowTools, think, asked, options.Temperature,
-                        options.Effort, options.TopP, options.TopK, options.PresencePenalty),
+                        options.Effort, options.TopP, options.TopK, options.PresencePenalty, draftHook),
                     async text => { streamed = true; await emit(new QaEvent("delta", new { text })); }, ct);
             }
             catch (ContextOverflowException ox) when (overflows < 2 && !streamed)
@@ -185,6 +198,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                     ContextTokens = ctx,
                     MaxTokens = known ? options.MaxTokens : Math.Max(Math.Min(256, options.MaxTokens), Math.Min(options.MaxTokens, asked / 2)),
                 };
+                await SettleDraftsAsync();
                 round--;
                 continue;
             }
@@ -193,6 +207,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                 // 模型服务临时出错：已经做完的工具步骤都在对话里，等一会儿把这一轮重发一遍（不算轮数）。写了一半的字先清掉
                 var wait = RetryDelays[hiccups++];
                 if (streamed) await emit(new QaEvent("replace", new { text = written.ToString() }));
+                await SettleDraftsAsync();
                 var rid = $"{stepPrefix}{++stepNo}";
                 var why = ex is ModelStalledException ? "模型服务卡住了" : ex is HttpRequestException { StatusCode: null } ? "模型服务连不上（可能在重启）" : "模型服务临时出错";
                 await emit(new QaEvent("step", new { id = rid, tool = "retry", label = "重试", detail = $"{why}，{wait} 秒后重发这一轮（第 {hiccups} 次）", status = "running" }));
@@ -266,6 +281,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             // 第一次：不执行，长度放宽一倍把这一轮重来；放宽了还截断：告诉模型拆短了再写
             if (result.FinishReason == "length")
             {
+                await SettleDraftsAsync();   // 参数是半截的，不执行：草稿收掉
                 if (!widened)
                 {
                     widened = true;
@@ -321,6 +337,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                 messages.Add(new AgentMessage("tool", forModel, ToolCallId: call.Id));
                 compacts[messages.Count - 1] = outcome.Compact;
             }
+            await SettleDraftsAsync();   // 正式卡片执行时已经发了；没发出来的（类型不对、太长被拒）草稿收掉
             if (pausedOn is null && progressHint?.Invoke(calls) is { Length: > 0 } ph && messages[^1].Role == "tool")
                 messages[^1] = messages[^1] with { Content = messages[^1].Content + "\n（" + ph + "）" };
             Shrink(messages, compacts, options.ContextChars);

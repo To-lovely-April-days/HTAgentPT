@@ -1,10 +1,11 @@
 // 助手工具生成的卡片：请你确认（选项）、计算结果（代码/输出/图）、化学品数据，以及回答下面的导出条。
-import { useState } from 'react';
+import { Component, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ApiError, download, postDownload } from '../../lib/api';
 import type { AskQuestion, AskSpec, EvidenceCard, HazardChemCard, HazardProcessCard, ToolArtifact } from '../../lib/types';
 import { EstimateCard, TableCard } from './DataCards';
 import { FileGlyph, FileTile } from '../../components/FileTypeIcon';
-import { BlockCard } from './blocks/BlockCard';
+import { BlockCard, blockMeta } from './blocks/BlockCard';
 import { LitOfferCard, LitResultCard } from './LitCards';
 import { SimCard } from './SimCard';
 import { PptPages, Restyle } from './PptTemplates';
@@ -423,6 +424,7 @@ export function ArtifactCards({ items, onSend, messageId }: { items: ToolArtifac
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '4px 0 12px' }}>
       {items.map((a, i) => {
+        if ('partial' in a && a.partial) return <DraftView key={i} a={a} />;
         switch (a.kind) {
           case 'calc': return i === firstCalc ? <CalcGroup key={i} runs={calcs} /> : null;
           case 'chem': return <ChemCard key={i} a={a} />;
@@ -502,4 +504,32 @@ export function ExportBar({ text, title, sources }: { text: string; title: strin
       {msg && <span className="export-msg">{working && <span className="comet" style={{ width: 10, height: 10 }} aria-hidden="true" />}{msg}</span>}
     </div>
   );
+}
+
+/** 还在写的卡片草稿（边写边显示）：表格、清单这类一行一行长出来；图这类画一半没法看，只出「正在画」。
+ *  写到一半的数据不全、某个组件画不出来时，也只退回「正在画」，不影响整页。写完后换成正式卡片（核对过、能导出）。 */
+function DraftView({ a }: { a: ToolArtifact }) {
+  const block = a.kind === 'block' ? a.block : '';
+  const title = a.kind === 'block' || a.kind === 'table' ? a.title : '';
+  const [label, icon] = a.kind === 'table' ? ['表格', 'table'] : blockMeta(block);
+  const drawing = (
+    <ResultCard live icon={icon} title={title || label} sub={title && title !== label ? label : undefined}
+      foot={<FootNote>正在画，画完整张一起出来</FootNote>} />
+  );
+  if (a.kind === 'block') {
+    if (a.pending || !a.data) return drawing;
+    return <DraftBoundary fallback={drawing}><BlockCard a={a} draft /></DraftBoundary>;
+  }
+  if (a.kind === 'table') return <DraftBoundary fallback={drawing}><TableCard a={a} draft /></DraftBoundary>;
+  return null;
+}
+
+/** 草稿画不出来时退回 fallback；下一份草稿（多写了几行）来了再试一次。 */
+class DraftBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { bad: boolean }> {
+  state = { bad: false };
+  static getDerivedStateFromError() { return { bad: true }; }
+  componentDidUpdate(prev: { children: ReactNode }) {
+    if (this.state.bad && prev.children !== this.props.children) this.setState({ bad: false });
+  }
+  render() { return this.state.bad ? this.props.fallback : this.props.children; }
 }

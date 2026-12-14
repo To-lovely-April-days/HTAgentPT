@@ -22,6 +22,8 @@ const META: Record<string, [string, string]> = {
   pfd: ['工艺流程图', 'flow'], pid: ['管道仪表图', 'flow'], molecule: ['分子结构', 'flask'], reaction: ['反应方程式', 'flask'],
   equipment: ['设备简图', 'pkg'], interlock: ['联锁因果表', 'shield'], thermal: ['反应热安全评估', 'thermo'],
 };
+/** 组件的名字和卡头图标（草稿「正在画」的卡头也用）。 */
+export const blockMeta = (block: string): [string, string] => META[block] ?? ['组件', 'grid'];
 const PICTURE = new Set(['pfd', 'pid', 'molecule', 'equipment', 'flow', 'chart']);
 
 /** 能导出成表格的组件 → 行。 */
@@ -63,7 +65,8 @@ function mdOf(kind: string, d: D): string | null {
   }
 }
 
-export function BlockCard({ a }: { a: { block: string; title: string; note: string; data: unknown } }) {
+/** draft：还在写的草稿——卡头一条细线在走，脚上说「正在写」，不给复制、导出（写完换成正式卡片才给）。 */
+export function BlockCard({ a, draft = false }: { a: { block: string; title: string; note: string; data: unknown }; draft?: boolean }) {
   const d = (a.data && typeof a.data === 'object' ? a.data : {}) as D;
   const [label, icon] = META[a.block] ?? ['组件', 'grid'];
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -124,8 +127,8 @@ export function BlockCard({ a }: { a: { block: string; title: string; note: stri
   };
   const picture = PICTURE.has(a.block);
   return (
-    <ResultCard className="blk" icon={icon} title={title || label} sub={title && title !== label ? label : undefined} flush
-      foot={<>
+    <ResultCard className="blk" icon={icon} title={title || label} sub={title && title !== label ? label : undefined} flush live={draft}
+      foot={draft ? <FootNote>正在写，写完会核对一遍</FootNote> : <>
         <FootNote>{msg ?? a.note}</FootNote>
         <Btn icon="copy" onClick={() => void copy()}>{a.block === 'followups' ? '复制成邮件' : '复制'}</Btn>
         {md && <Btn icon={<FileGlyph name="x.docx" />} onClick={() => void word()}>导出 Word</Btn>}

@@ -10,9 +10,12 @@ public interface IToolChatClient
         ToolRoundOptions options, Func<string, Task>? onText, CancellationToken ct = default);
 }
 
-/// <summary>一轮的参数。Effort：思考强度（low / medium / xhigh，空=模型默认）；TopP/TopK/PresencePenalty 空=不传、用模型服务的默认。</summary>
+/// <summary>一轮的参数。Effort：思考强度（low / medium / xhigh，空=模型默认）；TopP/TopK/PresencePenalty 空=不传、用模型服务的默认。
+/// OnToolDraft：工具调用的参数还在一段段写来时，每来一段就报一次（调用编号、工具名、到目前为止的参数原文，可能是半截 JSON）——
+/// 回答卡片据此边写边显示。不需要的传空。</summary>
 public record ToolRoundOptions(bool AllowTools = true, bool Think = false, int MaxTokens = 4096, double Temperature = 0.2,
-    string? Effort = null, double? TopP = null, int? TopK = null, double? PresencePenalty = null);
+    string? Effort = null, double? TopP = null, int? TopK = null, double? PresencePenalty = null,
+    Func<string, string, string, Task>? OnToolDraft = null);
 
 /// <summary>一个工具的说明：名字、给模型看的用途说明、参数的 JSON Schema。</summary>
 public record ToolSpec(string Name, string Description, object Parameters);

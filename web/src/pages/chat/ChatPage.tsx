@@ -315,7 +315,7 @@ export default function ChatPage() {
           off: off.length > 0 ? off : null,
         }, ac.signal)) {
           const p = ev.payload as Record<string, unknown>;
-          if (ev.kind === 'step' || ev.kind === 'delta' || ev.kind === 'artifact') progressed = true;
+          if (ev.kind === 'step' || ev.kind === 'delta' || ev.kind === 'artifact' || ev.kind === 'artifact_draft') progressed = true;
           switch (ev.kind) {
             case 'meta':
               if (p.sessionId && !sid) { sid = p.sessionId as string; setQaSessionId(sid); }
@@ -384,8 +384,17 @@ export default function ChatPage() {
             case 'ask':
               patch(id, { ask: ev.payload as AskSpec });
               break;
+            case 'artifact_draft':
+              // 卡片还在写：按调用编号放进去，后来的草稿换掉前面的（表格一行一行长出来）
+              setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
+              break;
+            case 'artifact_settle':
+              // 这张卡写完了：正式卡片已经换上的留着，没换上的（类型不对、太长被拒、这一轮重来）草稿收掉
+              setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: (m.artifacts ?? []).filter((a) => !(isDraft(a) && draftOf(a) === p.draft)) } : m)));
+              break;
             case 'artifact':
-              setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: [...(m.artifacts ?? []), ev.payload as ToolArtifact] } : m)));
+              // 正式卡片：有同一个调用的草稿就原地换掉，不跳位置
+              setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
               // 助手读了网页：右侧跟着打开（阅读模式）
               if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
               break;
@@ -454,6 +463,8 @@ export default function ChatPage() {
         else { failed = 'soft'; failMsg = err instanceof ApiError ? err.message : '连接中断，本轮未完成'; }
       } finally {
         if (abortRef.current === ac) abortRef.current = null;
+        // 这一段结束（答完、断了、停了）：还挂着的卡片草稿收掉
+        setMsgs((x) => x.map((m) => (m.id === id && m.artifacts?.some(isDraft) ? { ...m, artifacts: m.artifacts.filter((a) => !isDraft(a)) } : m)));
       }
       if (failed !== 'soft') { patch(id, { streaming: false }); return; }
       if (attempt >= AUTO_RETRIES) { patch(id, { streaming: false, interrupted: true, error: failMsg }); return; }
@@ -1250,6 +1261,19 @@ function AssistantMessage() {
 }
 
 /** 断了自动接着做时替用户说的那句话（服务端认「接着」开头的话从存下的进度续上）；历史里不显示这句。 */
+/** 回答卡片的草稿（边写边显示，还没写完）。 */
+const draftOf = (a: ToolArtifact) => ('draft' in a ? a.draft : undefined);
+const isDraft = (a: ToolArtifact) => 'partial' in a && !!a.partial;
+/** 同一个调用编号的卡片原地换掉（草稿换草稿、正式卡片换草稿）；没有就加在后面。 */
+function upsertDraft(list: ToolArtifact[], card: ToolArtifact): ToolArtifact[] {
+  const key = draftOf(card);
+  const at = key ? list.findIndex((a) => draftOf(a) === key && isDraft(a)) : -1;
+  if (at < 0) return [...list, card];
+  const next = list.slice();
+  next[at] = card;
+  return next;
+}
+
 const AUTO_RESUME = '接着做：刚才连接断了一下，从中断的地方继续，前面查到的直接用，不用重新查。';
 /** 连着断几次以内自动续；再断就给「接着做」按钮。 */
 const AUTO_RETRIES = 2;

@@ -367,11 +367,26 @@ public sealed class AssistantService(
                     preloaded = run.Loaded.ToArray(), similarity = run.Similarity?.OrderByDescending(kv => kv.Value).Take(4).ToDictionary(kv => kv.Key, kv => Math.Round(kv.Value, 3)) }), ct);
         }
 
+        // 回答卡片边写边显示：show_block / show_table 的参数写到一半就按已经写完的行发「草稿」，一行一行长出来；
+        // 写完执行时（核对引用、重算计算书之后）发正式卡片，界面按同一个调用编号把草稿换掉。每张卡最快 0.25 秒发一次
+        var drafts = new Dictionary<string, (long At, int Len)>();
+        async Task DraftAsync(string dId, string dTool, string dArgs)
+        {
+            if (dTool is not ("show_block" or "show_table")) return;
+            var dNow = Environment.TickCount64;
+            if (drafts.TryGetValue(dId, out var dLast) && dNow - dLast.At < 250) return;
+            var dCard = CardDraft(dId, dTool, dArgs);
+            if (dCard is null) return;
+            var dLen = JsonSerializer.Serialize(dCard).Length;
+            var dChanged = !drafts.TryGetValue(dId, out dLast) || dLast.Len != dLen;
+            drafts[dId] = (dNow, dLen);
+            if (dChanged) await emit(new QaEvent("artifact_draft", dCard));
+        }
         var options = new AssistantLoopOptions(
             MaxRounds: lv.MaxRounds, Think: lv.Think, MaxTokens: lv.MaxTokens, Temperature: lv.Temperature,
             ContextChars: Math.Clamp(await config.GetIntAsync(ConfigKeys.AssistantContextChars, 36000, ct), 6000, 200000),
             Effort: lv.Think ? lv.Effort : null, TopP: sampling.TopP, TopK: sampling.TopK, PresencePenalty: sampling.PresencePenalty,
-            ContextTokens: levels.ContextTokens);
+            ContextTokens: levels.ContextTokens, OnToolDraft: DraftAsync);
         browserActivity.Resume(session.Id.ToString("N"));   // 新的一问：上次按的「停下」作废
         run.LoopOptions = options;
         run.CanDocs = canDocs;
@@ -1689,7 +1704,7 @@ public sealed class AssistantService(
                     }
                 }
                 ChemChecks(kind, data, checks);
-                var card = new { kind = "block", block = kind, title = Clip(S("title") ?? "", 60), note = Clip(S("note") ?? "", 160), data = JsonNode.Parse(data.ToJsonString()) };
+                var card = new { kind = "block", block = kind, title = Clip(S("title") ?? "", 60), note = Clip(S("note") ?? "", 160), data = JsonNode.Parse(data.ToJsonString()), draft = call.Id };
                 run.Artifacts.Add(card);
                 await emit(new QaEvent("artifact", card));
                 var msg = $"组件已显示给用户。" + (checks.Count > 0 ? $"系统核对发现：{string.Join("；", checks)}。请改正后重新显示，或在回答里说明。" : "回答里不用再把这部分内容写一遍。");
@@ -1705,7 +1720,7 @@ public sealed class AssistantService(
                     .Select(r => r.Take(cols.Count).Select(x => Clip(x?.ToString() ?? "", 200)).ToList()).ToList();
                 if (cols.Count == 0 || rows.Count == 0) return new ToolOutcome("表格至少要有一列、一行。", "空的", label, title, "空的");
                 int? highlight = a["highlight"] is JsonValue hv && hv.TryGetValue<int>(out var hi) && hi >= 0 && hi < cols.Count ? hi : null;
-                var card = new { kind = "table", style = kind, title, columns = cols, rows, highlight, note = Clip(S("note") ?? "", 120) };
+                var card = new { kind = "table", style = kind, title, columns = cols, rows, highlight, note = Clip(S("note") ?? "", 120), draft = call.Id };
                 run.Artifacts.Add(card);
                 await emit(new QaEvent("artifact", card));
                 return new ToolOutcome($"表格「{title}」已显示给用户（{rows.Count} 行）。回答里不要再把这张表写一遍，说结论和要注意的地方就行。",
@@ -2516,7 +2531,7 @@ public sealed class AssistantService(
         var profile = (await config.GetStringAsync(ConfigKeys.AssistantProfile, "", ct)).Trim();
         var subEnabled = enabled.Where(t => !Delegation.SubAgentDrops.Contains(t)).ToHashSet();
         var subTools = BuildTools(run.CanDocs, run.CanProjects, attachments.Count > 0, subEnabled, new HashSet<string>());
-        var subOptions = run.LoopOptions with { MaxRounds = rounds, MaxTokens = Math.Min(run.LoopOptions.MaxTokens, 4000) };
+        var subOptions = run.LoopOptions with { MaxRounds = rounds, MaxTokens = Math.Min(run.LoopOptions.MaxTokens, 4000), OnToolDraft = null };
         var skillsPrompt = SkillsPrompt(run.Skills.Where(k => MadeFiles.SkillKind(k.Code) is null).ToList(), null);
 
         var card = new AgentsCard { Id = $"g{run.Agents.Count + 1}", Items = tasks.Select(t => new AgentItem { N = t.N, Title = t.Title, Deliver = t.Deliver }).ToList() };
@@ -3309,6 +3324,35 @@ public sealed class AssistantService(
     }
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>画一半没法看的组件（图、图表、诊断树、甘特图）：草稿只出一个「正在画」的框，写完整张再出来。</summary>
+    private static readonly HashSet<string> WholeKinds = ["chart", "flow", "fault_tree", "risk_matrix", "gantt", "pfd", "pid", "molecule", "reaction", "equipment", "thermal"];
+
+    /// <summary>show_block / show_table 写到一半的参数 → 卡片草稿（只放已经写完的行）；还认不出是什么卡片时返回 null。
+    /// 草稿不核对、不存，只给界面看；正式卡片执行时另发。</summary>
+    internal static object? CardDraft(string id, string tool, string args)
+    {
+        if (tool == "show_table")
+        {
+            if (PartialJson.Parse(args, 2) is not JsonObject t) return null;
+            var cols = (t["columns"] as JsonArray ?? []).OfType<JsonObject>().Take(12)
+                .Select(c => new { label = Clip(c["label"]?.ToString() ?? "", 30), type = c["type"]?.ToString() ?? "text" }).ToList();
+            if (cols.Count == 0) return null;
+            var rows = (t["rows"] as JsonArray ?? []).OfType<JsonArray>().Take(80)
+                .Select(r => r.Take(cols.Count).Select(x => Clip(x?.ToString() ?? "", 200)).ToList()).ToList();
+            var style = t["kind"]?.ToString() is "matrix" or "trend" or "projects" or "compare" or "spec" or "plain" ? t["kind"]!.ToString() : "plain";
+            return new { kind = "table", style, title = Clip(t["title"]?.ToString() ?? "", 60), columns = cols, rows, highlight = (int?)null, note = "", draft = id, partial = true };
+        }
+        if (PartialJson.Parse(args, 3) is not JsonObject b) return null;
+        var kind = b["kind"]?.ToString() ?? "";
+        if (!BlockKinds.Contains(kind)) return null;
+        var whole = WholeKinds.Contains(kind) || b["data"] is not JsonObject;
+        return new
+        {
+            kind = "block", block = kind, title = Clip(b["title"]?.ToString() ?? "", 60), note = "",
+            data = whole ? null : JsonNode.Parse(b["data"]!.ToJsonString()), draft = id, partial = true, pending = whole,
+        };
+    }
 
     private static readonly string[] BlockKinds =
     [
