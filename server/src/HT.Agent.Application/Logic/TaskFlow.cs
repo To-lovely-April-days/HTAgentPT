@@ -148,7 +148,7 @@ public static class TaskFlow
     private static readonly System.Text.RegularExpressions.Regex MadeClaim = new(
         @"(?:已经?|重新|已重新)(?:生成|做好|做出|做完|导出|更新|修改|改好|调整|重做)了?.{0,12}?(?:文件|表格|报价单|清单|Excel|Word|PPT|PDF|xlsx|docx|pptx|模板|演示稿)"
         + @"|(?:文件|表格|报价单|清单|Excel|Word|PPT|PDF|xlsx|docx|pptx|模板|演示稿).{0,8}?(?:(?:已经?|已重新)(?:生成|做好|做出|更新|修改|改好|调整|重做)|(?:重新)?(?:生成|做好|做出|改好|重做)(?:好)?了)"
-        + @"|(?:上方|上面|下方|卡片上).{0,4}(?:可以?|能)?(?:直接)?下载
+        + @"|(?:上方|上面|下方|卡片上).{0,4}(?:可以?|能)?(?:直接)?下载"
         + @"|(?:正在|还在)(?:生成|制作|导出|整理)|(?:生成|制作)中|稍后(?:发|给|生成|提供|补)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     private static readonly System.Text.RegularExpressions.Regex MakeAsk = new(@"生成|做|改|更新|导出|调整|弄|出一[份个版]|重新", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
