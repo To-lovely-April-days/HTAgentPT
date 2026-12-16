@@ -36,4 +36,4 @@ description: 问仪表位号怎么写、测量方式怎么选、控制回路和�
 search_standards（HG/T 20505、GB/T 21109）· search_documents（公司仪表选型、以往项目的仪表清单）· show_block（interlock 联锁因果表）
 
 ## 回答怎么写
-结论 → show_table 仪表清单（位号、被测变量、测量方式、量程、安装位置、去向）→ 联锁用 show_block 的 interlock 因果表 → 提醒「联锁和 SIL 以 HAZOP、SIL 评估为准」
+结论 → 仪表清单（同时出了 P&ID 的，pid 卡片自带仪表清单，不再另出；没出 P&ID 的用 show_table：位号、被测变量、测量方式、量程、安装位置、去向）→ 联锁用 show_block 的 interlock 因果表 → 提醒「联锁和 SIL 以 HAZOP、SIL 评估为准」

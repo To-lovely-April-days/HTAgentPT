@@ -5,13 +5,13 @@ category: 设计与标准
 menu: hidden
 status: enabled
 source: own
-description: 问釜升温要多久、夹套换热够不够、放热反应滴加多快不会超温、冷却压不压得住时用。
+description: 有放热反应时用：滴加多快不会超温、冷却压不压得住、反应过程中釜温怎么变。只问单纯升温或降温多久、换热面积够不够的，用「换热与夹套」。
 ---
 
 # 间歇釜升温与放热模拟
 
 ## 先确认
-- 釜的规格：换热面积（先用 query_projects、search_documents 查产品资料和台账，查不到请用户给）
+- 釜的规格：换热面积（先用 search_documents 查产品资料、query_projects 查同型号项目；查不到就按釜的尺寸估，写明是估算）
 - 物料质量、比热；初温、工艺温度、允许最高温度
 - 夹套介质：加热最高温度（导热油、蒸汽）、冷却最低温度（冷却水、冷冻水）
 - 放热反应：反应热、滴加量和滴加物料质量；有没有反应速率数据（半衰期、动力学）
@@ -59,7 +59,7 @@ for h in (0.5, 1, 2):
 - 把估算结果说成确定值
 
 ## 该查什么
-run_python（scipy、ht）· query_projects、search_documents（换热面积、夹套形式）· show_block（metrics、chart）
+run_python（scipy、ht）· query_projects、search_documents（换热面积、夹套形式）· show_block（metrics）
 
 ## 回答怎么写
-结论（升温多久、最短滴加时间）→ show_block 的 metrics → 温度曲线 → 不同滴加时间对比表 → 假设和不确定项（传热系数、半衰期）
+结论（升温多久、最短滴加时间）→ show_block 的 metrics → 温度曲线 → 不同滴加时间对比表（show_table plain）→ 假设和不确定项（传热系数、半衰期）

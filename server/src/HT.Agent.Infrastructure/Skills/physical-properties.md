@@ -41,4 +41,4 @@ print(f"50% 乙醇水溶液密度（估算）{m.rho:.1f} kg/m³")
 run_python · chemical_info · search_documents（实测数据、物性手册）
 
 ## 回答怎么写
-结论（物性数值和单位）→ show_block 的 properties 物性表（每项写数据来源：CoolProp、thermo 估算或资料）→ 适用条件和误差提醒
+结论（物性数值和单位）→ show_block 的 properties 物性表（一张表只有一个 source：数据来源不同就按来源分几张，或者在 note 里写哪几项是估算）→ 适用条件和误差提醒

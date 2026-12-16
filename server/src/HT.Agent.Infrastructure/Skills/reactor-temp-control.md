@@ -68,7 +68,7 @@ print(f"第 30 分钟温控单元停了：{(t[i] - 1800) / 60:.1f} 分钟后超�
 - 只看平均放热，不看冷却能力的上限
 
 ## 该查什么
-run_python · process_sim · show_block（chart、metrics、interlock）
+run_python · process_sim · show_block（metrics、interlock）
 
 ## 回答怎么写
 结论（推荐的参数、会不会超温）→ 温度曲线 → 几组参数对比 → 故障工况和建议的联锁 → 说明哪些是估算，现场要按实际响应再整定

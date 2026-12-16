@@ -18,7 +18,7 @@ description: 问化学反应方程式、配平、分子结构、反应热、物�
 1. 方程式用 show_block 的 reaction（反应物、产物、系数、条件），系统会核对是否配平
 2. 分子结构用 show_block 的 molecule（给 SMILES），分子式和分子量由系统算
 3. 物料配比、理论产量用 calculate 或 run_python 算，写清过量的是哪个反应物、限量的是哪个
-4. 反应热：用标准生成焓估算 ΔH = Σ产物 − Σ反应物。run_python 里 thermo 库的 Chemical('名称').Hfgm 给气相标准生成焓（J/mol），液相要考虑汽化热；结果写明是估算
+4. 反应热：用标准生成焓估算 ΔH = Σ产物 − Σ反应物。run_python 里 thermo 库的 Chemical('英文名或 CAS 号')（中文名认不出）.Hfgm 给气相标准生成焓（J/mol），液相要考虑汽化热；结果写明是估算
 5. 物质的危险性用 chemical_info 查；放热明显的反应提醒做热安全评估
 
 ## 常见的坑

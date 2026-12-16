@@ -14,7 +14,8 @@ description: 要做 Excel 文件时用：报价单、计算表、选型对比表
 
 ## 先确认
 - 做什么表、给谁用（内部核算还是发客户）；报价含不含税、税率多少
-- 数据从哪来：价格用 search_prices 查价格库，配置、数量问清楚；缺的先问，不要编
+- 数据从哪来：内部成本表的价格用 search_prices 查价格库（采购进价）；发客户的报价单，售价用用户给的或查到的已审批报价单，都没有就空着标「待定」，不要把采购价填进去
+- 配置、数量没给的按常见情况填，在表里标成蓝色「假设」格，回答里列出来请用户核对；不要编价格
 - 列哪些项、要不要分工作表（报价单 / 材料明细 / 计算依据）
 
 ## 怎么判断
@@ -28,7 +29,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 wb = Workbook(); ws = wb.active; ws.title = "报价单"
 ws.append(["序号", "项目", "数量", "单价（元）", "小计（元）"])
-rows = [("30L 釜体 316L", 1, 68000), ("磁力搅拌器", 1, 21500)]
+rows = [("30L 釜体 316L", 1, None), ("磁力搅拌器", 1, None)]   # 单价没查到就留空，不要照抄示例数字
 for i, (name, q, p) in enumerate(rows):
     r = i + 2
     ws.append([i + 1, name, q, p, f"=C{r}*D{r}"])
@@ -54,7 +55,7 @@ wb.save("out/30L加氢釜报价单.xlsx")
 - 一个文件最多几个工作表，别把计算过程全堆进报价单页
 
 ## 该查什么
-search_prices（单价，写明是采购价还是售价、哪个月的）· query_projects（同类项目的配置和数量）· cost_estimate（材料成本）
+search_prices（内部成本表的采购价，写明哪个月的；不进发客户的表）· query_projects（同类项目的配置和数量）· cost_estimate（材料成本）
 
 ## 回答怎么写
 一两句说明做了什么、关键数字（合计、含税总价）、数据来源和日期；提醒哪些是假设、员工要核对哪几格（蓝色格）。不要把整张表再贴一遍。

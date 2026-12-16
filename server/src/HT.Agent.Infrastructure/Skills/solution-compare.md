@@ -16,7 +16,7 @@ description: 客户在几个方案或几家供应商之间比较，要列优缺�
 
 ## 怎么做
 1. 统一对比维度：技术满足度、安全性、可靠性和维护、能耗、材料和成本、交期、业绩（公司同类项目）
-2. 每一项写事实和出处：我方数据用 search_documents、query_projects 查；成本用 search_prices
+2. 每一项写事实和出处：我方数据用 search_documents、query_projects 查；价格对客户用合同金额（query_projects）或已审批的报价单，采购进价（search_prices）只用于内部比成本，不写进给客户的表
 3. 用 show_table 的 compare 表：一行一个指标，一列一个方案，highlight 填推荐方案的列号，格子开头写 ✓ ! ✕
 4. 给推荐，写清理由和前提（什么情况下另一个方案更合适）
 

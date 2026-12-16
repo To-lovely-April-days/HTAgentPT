@@ -5,7 +5,7 @@ category: 设计与标准
 menu: hidden
 status: enabled
 source: library
-description: 问夹套、盘管、换热器的换热面积、加热或冷却要多久、热媒怎么选时用。
+description: 问夹套、盘管、换热器的换热面积、单纯加热或冷却要多久、热媒怎么选时用（没有反应放热）。有放热反应、滴加控温的，用「间歇釜升温与放热模拟」。
 ---
 
 # 换热与夹套

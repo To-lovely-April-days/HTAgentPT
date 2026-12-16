@@ -16,7 +16,7 @@ description: 要写英文技术邮件、回复海外客户、或把技术资料�
 
 ## 怎么写
 1. 结构：Subject（简短，带项目名或询价号）→ 称呼 → 第一句说目的 → 要点用编号列 → 下一步和时间 → 署名
-2. 术语按公司术语表；用 search_documents 找以往的英文协议和邮件，照公司的叫法写
+2. 术语：用 search_documents 找以往的英文协议和邮件，照公司的叫法写；整份 Word 要翻译的用 translate_file，它会自动套用公司审定的术语
 3. 单位用国际单位，必要时括号里附英制，例如 1.6 MPa (232 psi)；压力写清 gauge 还是 absolute
 4. 标准编号原样写（GB/T 150、ASME VIII Div.1），不要翻译编号
 5. 语气正式、简洁，一句一个意思；避免中式表达（如 "Please kindly find"）

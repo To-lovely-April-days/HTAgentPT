@@ -15,7 +15,7 @@ description: 问设备怎么保养、多久换一次件、备件型号和库存�
 - 问的是日常保养、定期检修还是某个零件
 
 ## 怎么做
-1. 先用 search_documents 查产品手册里的维护保养章节和备件清单；用 query_projects 查这台设备的项目和维修记录
+1. 先用 search_documents 查产品手册里的维护保养章节和备件清单；用 query_projects 查这台设备是哪个项目、哪年交付、什么型号；维修记录、服务报告用 search_documents 查
 2. 保养内容按类别整理：
    - 每次使用前后：密封面清洁、检漏、仪表读数是否正常
    - 定期：密封件、垫片检查更换；搅拌轴承、减速机润滑；磁力耦合冷却水路
@@ -29,7 +29,7 @@ description: 问设备怎么保养、多久换一次件、备件型号和库存�
 - 自行拆检带压、带温设备
 
 ## 该查什么
-search_documents（手册、维保记录、备件清单）· query_projects（设备档案）· search_prices（备件价格，有权限才看得到）
+search_documents（手册、维保记录、备件清单）· query_projects（项目、型号、交付年份）· search_prices（备件价格，有权限才看得到）
 
 ## 回答怎么写
-结论 → show_block 的 checklist（保养项、周期、说明）→ show_table 备件清单（名称、规格、材质、数量）→ 法定检验提醒 → 需要上门服务时怎么联系（按公司售后服务说明）
+结论 → show_block 的 checklist（text 写「周期：保养项」，如「每次使用后：清洁密封面」；note 写说明）→ show_table 备件清单（名称、规格、材质、数量）→ 法定检验提醒 → 需要上门服务时怎么联系（按公司售后服务说明）
