@@ -148,7 +148,8 @@ public static class TaskFlow
     private static readonly System.Text.RegularExpressions.Regex MadeClaim = new(
         @"(?:已经?|重新|已重新)(?:生成|做好|做出|做完|导出|更新|修改|改好|调整|重做)了?.{0,12}?(?:文件|表格|报价单|清单|Excel|Word|PPT|PDF|xlsx|docx|pptx|模板|演示稿)"
         + @"|(?:文件|表格|报价单|清单|Excel|Word|PPT|PDF|xlsx|docx|pptx|模板|演示稿).{0,8}?(?:(?:已经?|已重新)(?:生成|做好|做出|更新|修改|改好|调整|重做)|(?:重新)?(?:生成|做好|做出|改好|重做)(?:好)?了)"
-        + @"|(?:上方|上面|下方|卡片上).{0,4}(?:可以?|能)?(?:直接)?下载",
+        + @"|(?:上方|上面|下方|卡片上).{0,4}(?:可以?|能)?(?:直接)?下载
+        + @"|(?:正在|还在)(?:生成|制作|导出|整理)|(?:生成|制作)中|稍后(?:发|给|生成|提供|补)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     private static readonly System.Text.RegularExpressions.Regex MakeAsk = new(@"生成|做|改|更新|导出|调整|弄|出一[份个版]|重新", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
@@ -157,7 +158,8 @@ public static class TaskFlow
         => MakeAsk.IsMatch(question) && MadeClaim.IsMatch(answer);
 
     public const string NoFileNote =
-        "系统核对：你在回答里说文件已经做好（或重新生成、改好了），但这一轮你没有调用工具，文件并没有做出来——上一轮的文件不会自己变，用户下载到的还是旧的。"
+        "系统核对：你在回答里说文件已经做好（或重新生成、改好了、正在生成、稍后给），但这一轮你没有调用工具，文件并没有做出来——上一轮的文件不会自己变，用户下载到的还是旧的；"
+        + "回答发出去这一轮就结束了，后台不会接着做，所以也不能说「正在生成」「稍后发」。"
         + "现在就用工具把文件真的做出来（Excel、Word、PDF 用运行代码写到 out/，PPT 用做 PPT 的工具），做完检查通过后再重写完整回答；"
         + "确实做不了的，如实告诉用户没做成、为什么，不要说已经做好。";
 

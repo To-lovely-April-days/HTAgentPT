@@ -140,7 +140,8 @@ export function Prose({ text, onCite, style, flags, focus, live }: {
   live?: boolean;
 }) {
   const key = (flags ?? []).join('\u0001');
-  const plugins = useMemo(() => [remarkGfm, [remarkMath, { singleDollarTextMath: true }], remarkChem, remarkMarks(key ? key.split('\u0001') : []), remarkKv], [key]);
+  // 单个 ~ 不当删除线：回答里常写「P-101~103」「80~120 ℃」这种范围，两个波浪号之间的字会被划掉
+  const plugins = useMemo(() => [[remarkGfm, { singleTilde: false }], [remarkMath, { singleDollarTextMath: true }], remarkChem, remarkMarks(key ? key.split('\u0001') : []), remarkKv], [key]);
   const md = useMemo(() => normalizeMath(text), [text]);
   const { concl, rest } = useMemo(() => splitConclusion(md), [md]);
   const render = (src: string) => (

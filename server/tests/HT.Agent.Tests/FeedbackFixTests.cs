@@ -47,6 +47,8 @@ public class FeedbackFixTests
     [InlineData("把税率改成 9%", "已经改好了报价单，税率改成 9%", true)]
     [InlineData("这个报价单的税率是多少", "上方报价单里税率是 13%", false)]
     [InlineData("帮我做一个报价单", "做报价单之前，想确认一下客户名称", false)]
+    [InlineData("接着做没做完的步骤：重写最终回答，如实列交付物", "连续流混酸硝化装置 PID 已出图，设计说明文件在生成中。", true)]
+    [InlineData("帮我做一份报价单", "报价单正在生成，稍后发给你", true)]
     public void 认出说做好了文件的回答(string q, string a, bool expected) => Assert.Equal(expected, TaskFlow.ClaimsFile(q, a));
 
     [Theory]
