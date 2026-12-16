@@ -593,6 +593,7 @@ public sealed class AssistantService(
             // 嘴上说做好了文件、其实这一轮一个文件都没做出来（没调工具就说「文件已重新生成，上方可下载」）：
             // 系统核对一次，让它真的用工具做出来；做不了的如实说。不靠模型自觉
             string? fileCheckNote = null;
+            string? drawCheckNote = null;
             if (result.PausedCallId is null && (enabled.Contains("run_python") || enabled.Contains("make_ppt"))
                 && !MadeAnyFile(run) && TaskFlow.ClaimsFile(req.Question, result.Answer))
             {
@@ -601,6 +602,16 @@ public sealed class AssistantService(
                 result = await FixPassAsync(result, TaskFlow.NoFileNote, "h");
                 fileCheckNote = MadeAnyFile(run) ? "原来没做出来，已经补做出来" : "没做出文件，回答里已说明";
                 await emit(new QaEvent("step", FileCheck(fileCheckNote, "done")));
+            }
+
+            // 说了「下面出一张图」、其实一张图都没画（快速档轮数少、不思考时容易这样）：系统核对一次，让它真的画出来
+            if (result.PausedCallId is null && enabled.Contains("show_block") && !DrewAny(run) && TaskFlow.ClaimsDiagram(req.Question, result.Answer))
+            {
+                object DrawCheck(string? res, string status) => new { id = "chkd", tool = "check", label = "核对图", detail = "回答里说出图了，核对是不是真的画出来了", result = res, status };
+                await emit(new QaEvent("step", DrawCheck("这一轮没有画出图，接着画", "running")));
+                result = await FixPassAsync(result, TaskFlow.NoDiagramNote, "d");
+                drawCheckNote = DrewAny(run) ? "原来没画出来，已经补画出来" : "没画出图，回答里已说明";
+                await emit(new QaEvent("step", DrawCheck(drawCheckNote, "done")));
             }
 
             // ④ 交付前自查（多步任务）：对照要求和计划看有没有硬缺口，有就让助手补一次；⑤ 再整理收尾卡（假设、没做的、最后问一句）
@@ -645,6 +656,8 @@ public sealed class AssistantService(
             stepRows.AddRange(result.Steps.Select(s => new { id = s.Id, tool = s.Tool, label = s.Label, detail = s.Detail, result = s.Result, status = s.Status, seconds = s.Seconds, more = (string?)null }));
             if (fileCheckNote is not null)
                 stepRows.Add(new { id = "chkf", tool = "check", label = "核对文件", detail = "回答里说文件做好了，核对是不是真的做出来了", result = (string?)fileCheckNote, status = "done", seconds = 0.0, more = (string?)null });
+            if (drawCheckNote is not null)
+                stepRows.Add(new { id = "chkd", tool = "check", label = "核对图", detail = "回答里说出图了，核对是不是真的画出来了", result = (string?)drawCheckNote, status = "done", seconds = 0.0, more = (string?)null });
             if (checkNote is not null)
                 stepRows.Add(new { id = "chk", tool = "check", label = "自查", detail = "对照要求和计划检查", result = (string?)checkNote, status = "done", seconds = 0.0, more = (string?)null });
             var levelCode = ThinkLevels.Code(choice.Level);
@@ -2728,6 +2741,11 @@ public sealed class AssistantService(
     /// <summary>这一轮有没有真的交出文件（文件卡）。</summary>
     private static bool MadeAnyFile(Run run)
         => run.Artifacts.Any(a => a.GetType().GetProperty("kind")?.GetValue(a) as string == "file");
+
+    /// <summary>这次画出图了没有：show_block 的卡片，或者运行代码画出的图。</summary>
+    private static bool DrewAny(Run run)
+        => run.Artifacts.Any(a => a.GetType().GetProperty("kind")?.GetValue(a) as string is { } k
+            && (k == "block" || k == "calc" && a.GetType().GetProperty("images")?.GetValue(a) is System.Collections.ICollection { Count: > 0 }));
 
     /// <summary>这条对话最后一条消息若是做到一半断了的，取出存下的进度。</summary>
     private async Task<(QaMessage Message, Checkpoint State)?> InterruptedAsync(Guid sessionId, CancellationToken ct)

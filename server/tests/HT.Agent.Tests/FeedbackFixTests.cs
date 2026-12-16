@@ -49,6 +49,20 @@ public class FeedbackFixTests
     [InlineData("帮我做一个报价单", "做报价单之前，想确认一下客户名称", false)]
     public void 认出说做好了文件的回答(string q, string a, bool expected) => Assert.Equal(expected, TaskFlow.ClaimsFile(q, a));
 
+    [Theory]
+    [InlineData("帮我生成一个硝化反应的PID流程图", "下面按「间歇釜式硝化（混酸滴加到反应釜）」这一最常见形式出一张示意 PID，含加料泵、反应釜", true)]
+    [InlineData("画一个加氢反应的工艺流程图", "流程如下图，反应器出口经冷却器进分离罐", true)]
+    [InlineData("PID流程图里FV是什么意思", "FV 是流量调节阀，下面这张图里……", false)]
+    [InlineData("帮我生成一个硝化反应的PID流程图", "做 PID 之前想确认一下：是间歇釜式还是连续管式？", false)]
+    public void 认出说出图了的回答(string q, string a, bool expected) => Assert.Equal(expected, TaskFlow.ClaimsDiagram(q, a));
+
+    [Fact]
+    public void 要画图的问题自动走标准档()
+    {
+        Assert.Equal(ThinkLevel.Standard, ThinkLevels.Auto("帮我生成一个硝化反应的PID流程图", false).Level);
+        Assert.Equal(ThinkLevel.Fast, ThinkLevels.Auto("你好", false).Level);
+    }
+
     [Fact]
     public void Excel排版问题_还有重做次数就先改_最后一次照样交()
     {

@@ -66,10 +66,11 @@ public static class ThinkLevels
     private static readonly string[] Heavy =
     [
         "选型", "怎么选", "选哪", "推荐", "计算", "算一下", "核算", "校核", "多大", "对比", "比较", "区别",
-        "方案", "设计", "标准", "规范", "为什么", "原因", "分析", "评估", "能不能用", "行不行", "故障", "报价", "技术协议", "偏离"
+        "方案", "设计", "标准", "规范", "为什么", "原因", "分析", "评估", "能不能用", "行不行", "故障", "报价", "技术协议", "偏离",
+        "画", "流程图", "PID", "P&ID", "PFD", "图纸"
     ];
 
-    /// <summary>自动：带了文件、问选型计算对比方案标准这类、或者问题比较长的，先想一想（标准）；其余直接答（快速）。深度只能手动选。</summary>
+    /// <summary>自动：带了文件、问选型计算对比方案标准这类、要画图的、或者问题比较长的，先想一想（标准）；其余直接答（快速）。深度只能手动选。</summary>
     public static (ThinkLevel Level, string Reason) Auto(string question, bool hasAttachments)
     {
         if (hasAttachments) return (ThinkLevel.Standard, "带了文件");

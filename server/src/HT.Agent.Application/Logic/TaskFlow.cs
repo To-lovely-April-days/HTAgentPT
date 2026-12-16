@@ -161,6 +161,23 @@ public static class TaskFlow
         + "现在就用工具把文件真的做出来（Excel、Word、PDF 用运行代码写到 out/，PPT 用做 PPT 的工具），做完检查通过后再重写完整回答；"
         + "确实做不了的，如实告诉用户没做成、为什么，不要说已经做好。";
 
+    // ── 核对图：要画图、回答也说出图了，结果一张图都没画 ─────────────
+
+    private static readonly System.Text.RegularExpressions.Regex DrawNoun = new(@"图|P&?ID|PFD", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex DrawVerb = new(@"画|生成|出一|做一|来一|给我|帮我|出个|出张");
+    private static readonly System.Text.RegularExpressions.Regex DrawClaim = new(
+        @"(?:出|画)(?:了|好)?一[张幅份]|如下图|见下图|下图|下面[^。\n]{0,40}?(?:图|P&?ID|PFD)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>用户要画图（「帮我生成一个硝化反应的PID流程图」）、回答里也说出图了（「下面……出一张示意 PID」）。调用方再看这次有没有真的画出来。</summary>
+    public static bool ClaimsDiagram(string question, string answer)
+        => DrawNoun.IsMatch(question) && DrawVerb.IsMatch(question) && DrawClaim.IsMatch(answer);
+
+    public const string NoDiagramNote =
+        "系统核对：你在回答里说要出图，但这一轮没有调用 show_block，图并没有画出来，用户只看到了文字。"
+        + "现在就用 show_block 把图画出来（管道仪表图用 pid，工艺流程图用 pfd，其他图按对应的 kind），画好后把完整回答重写一遍；"
+        + "确实画不了的，如实告诉用户没画成、为什么。";
+
     // ── 中断后接着做 ─────────────────────────────────────
 
     /// <summary>用户这句是不是要接着上次没做完的（「接着做」「继续」……）。问别的就不续，免得把旧现场套到新问题上。</summary>
