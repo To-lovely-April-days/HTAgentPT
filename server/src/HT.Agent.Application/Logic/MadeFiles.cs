@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace HT.Agent.Application.Logic;
 
@@ -13,6 +14,19 @@ public static class MadeFiles
     /// <summary>CAD 文件（外形图 DXF、三维模型 STEP）：能运行代码就能做，不另设开关，也不过 office 检查。</summary>
     public static readonly string[] CadKinds = ["dxf", "step"];
     public static bool IsCad(string kind) => CadKinds.Contains(kind);
+
+    /// <summary>用 ezdxf 手画管道仪表图、工艺流程图：中文成问号、线斜着乱连、字叠在一起，还要来回改很久。
+    /// 这两种图由 show_block 的 pid / pfd 按图例画、自动排版，卡片上就能下载 DXF。是这种代码就返回退回给模型的话，不是返回 null。</summary>
+    public static string? HandDrawnDiagram(string code)
+    {
+        if (!code.Contains("ezdxf", StringComparison.Ordinal) || code.Contains("htcad", StringComparison.Ordinal)) return null;
+        if (!DiagramWords.IsMatch(code)) return null;
+        return "这段代码没有运行：管道仪表图、工艺流程图不要用代码画。改用 show_block 的 pid（管道仪表图）或 pfd（工艺流程图）出图，"
+            + "只给设备、管线、阀门、仪表的结构化内容，系统按图例画、自动排版；卡片上可以直接下载 DXF（CAD 能打开，按图层分）、draw.io、PDF。"
+            + "用户要 CAD 图纸也这样做，回答里告诉用户点卡片上的「DXF」下载。ezdxf 只用来出设备外形图（htcad.vessel）。";
+    }
+
+    private static readonly Regex DiagramWords = new(@"P&ID|\bPID\b|\bPFD\b|管道仪表|工艺流程|流程图|仪表图", RegexOptions.IgnoreCase);
 
     /// <summary>重做最多两次：一个回答里同一种文件最多做 3 遍。</summary>
     public const int MaxAttempts = 3;

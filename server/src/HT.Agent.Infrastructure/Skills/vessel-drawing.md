@@ -4,7 +4,7 @@ title: 外形图和三维模型
 category: 图纸与文档
 status: enabled
 source: own
-description: 要出设备外形图（DXF，CAD 能打开）、三维模型（STEP）、管口方位图和管口表时用。
+description: 要出设备外形图（DXF，CAD 能打开）、三维模型（STEP）、管口方位图和管口表时用。管道仪表图、工艺流程图不归这里，用「工艺流程图与管道仪表图」。
 ---
 
 # 外形图和三维模型

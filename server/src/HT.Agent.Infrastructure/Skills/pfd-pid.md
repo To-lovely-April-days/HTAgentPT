@@ -28,6 +28,7 @@ description: 要画工艺流程图（PFD）或管道仪表图（PID），或把�
 - 位号前后不一致（设备、管线、仪表互相引用对不上）
 - 调节阀要有对应的控制仪表（signal_to 指向它）
 - 图只是示意，正式图纸以设计出图为准
+- 用户要 CAD 图纸（DXF）也用 show_block 的 pid / pfd 出图，卡片上点「DXF」就能下载；不要用 run_python 写 ezdxf 自己画（中文会成问号、线会乱，系统也会退回）
 
 ## 该查什么
 show_block（pfd、pid）· query_projects、search_documents（公司以往项目的流程和图纸）

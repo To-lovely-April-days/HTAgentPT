@@ -1179,7 +1179,8 @@ public sealed class AssistantService(
                 + "\n每次运行都是全新的环境：上一次的变量、out/ 里的文件都不在了。所以一段代码里一口气做完（算、出文件都在这一次），出错了把整段改好重跑；"
                 + "不要另跑一段去读、去检查之前做的文件（会报找不到），做好的文件系统会自动检查。运行前自己过一遍常见错：openpyxl 的 cell(row, column) 两个都是从 1 开始的数字，按字母定位用 ws[\"A1\"]；路径都用 out/ 开头。"
                 + "代码和中间输出默认收起来不给用户看，用户只看你在回答里写的结果，所以关键数字要写进回答。"
-                + "\n设备外形图和三维模型：cadquery（三维建模，导出 STEP）、ezdxf（二维 DXF 图纸），文件写到 out/（如 out/30L加氢釜外形图.dxf），先用 use_skill 翻看「外形图和三维模型」。";
+                + "\n设备外形图和三维模型：cadquery（三维建模，导出 STEP）、ezdxf（二维 DXF 图纸），文件写到 out/（如 out/30L加氢釜外形图.dxf），先用 use_skill 翻看「外形图和三维模型」。"
+                + "管道仪表图、工艺流程图不要用代码画（用户要 CAD 图纸也一样）：用 show_block 的 pid / pfd，卡片上能直接下载 DXF。";
             if (kinds.Count > 0)
             {
                 desc += $"\n做文件：能做 {string.Join("、", MadeFiles.Kinds.Where(kinds.Contains).Select(MadeFiles.Label))}"
@@ -1952,6 +1953,7 @@ public sealed class AssistantService(
             {
                 var code = S("code") ?? "";
                 if (code.Length == 0) return new ToolOutcome("没有代码。", "没有代码", label, "", "没有代码");
+                if (MadeFiles.HandDrawnDiagram(code) is { } back) return new ToolOutcome(back, "改用图卡片", label, "", "改用管道仪表图卡片出图");
                 var url = await config.GetStringAsync(ConfigKeys.SandboxUrl, "http://sandbox:8000", ct);
                 var timeout = Math.Clamp(await config.GetIntAsync(ConfigKeys.SandboxTimeout, 30, ct), 5, 120);
                 // 要用的附件：只读副本放进 in/（做文件、改客户文件时用）

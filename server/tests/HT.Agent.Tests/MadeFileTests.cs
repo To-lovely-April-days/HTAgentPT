@@ -43,6 +43,20 @@ public class MadeFileTests
     }
 
     [Fact]
+    public void Hand_drawn_pid_code_is_sent_back_to_the_card()
+    {
+        // 今天出问题的那种：ezdxf 自己画 P&ID
+        var pid = "import ezdxf\ndoc = ezdxf.new()\nmsp = doc.modelspace()\nmsp.add_text('HT-PID-NG-001')\ndoc.saveas('out/管道仪表图.dxf')";
+        Assert.Contains("show_block 的 pid", MadeFiles.HandDrawnDiagram(pid));
+        Assert.NotNull(MadeFiles.HandDrawnDiagram("import ezdxf\n# 工艺流程图\ndoc = ezdxf.new()"));
+        // 设备外形图照常跑：走 htcad 的、不是流程图的都放过
+        Assert.Null(MadeFiles.HandDrawnDiagram("import htcad\nr = htcad.vessel('30L加氢釜', D=300, L=420)  # 不是 PID"));
+        Assert.Null(MadeFiles.HandDrawnDiagram("import ezdxf\ndoc = ezdxf.new()\nmsp.add_text('法兰')"));
+        Assert.Null(MadeFiles.HandDrawnDiagram("import matplotlib.pyplot as plt\n# 流程图里的温度曲线"));
+        Assert.Null(MadeFiles.HandDrawnDiagram("import ezdxf\nrapid = 1"));
+    }
+
+    [Fact]
     public void Gives_up_after_three_tries()
     {
         Assert.Contains("还能再试 2 次", MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], 1));
