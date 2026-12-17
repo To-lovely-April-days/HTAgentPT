@@ -6,7 +6,7 @@
 // （问答走 SSE，方案生成走生成会话的回合端点），assistant-ui 负责消息流、
 // 自动滚动、输入框与运行态。领域结果卡按消息 id 从我们自己的表里取，
 // 不经它的 part 体系——那样两边都不别扭。
-import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -33,6 +33,7 @@ import { LitSessionCtx } from './LitCards';
 import type { UsedCond } from './UsedPanel';
 import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
+import { TaskList } from '../../components/TaskList';
 import { Icon } from '../../components/Icons';
 import { Btn } from '../../components/Kit';
 import { AvatarPet } from '../../components/pet/AvatarPet';
@@ -47,7 +48,6 @@ import { AgentProgressCard, BaseCards, CasesCard, LedgerCard, mergeAgentSteps, N
 import type { AgentStep } from './ResultCards';
 import { LivePreview } from './LivePreview';
 import { Home } from './home/Home';
-import { InputPet } from '../../components/pet/InputPet';
 import { ThinkingStage } from '../../components/pet/ThinkingStage';
 import { FeedbackBar } from './Feedback';
 import { ThinkPicker } from './ThinkPicker';
@@ -60,7 +60,7 @@ import { PlusMenu } from './PlusMenu';
 import { PptPicker } from './PptTemplates';
 import { usePptTemplates } from './pptUtil';
 import type { PlusProps } from './PlusMenu';
-import { projectColor, scopeLabel } from './composerUtil';
+import { scopeLabel } from './composerUtil';
 import type { PluginRow, ProjectRow, Scope, ScopeOptions, SkillRow } from './composerUtil';
 import { ProjectDialog, ProjectHome } from './ProjectHome';
 import type { ProjectEdit } from './ProjectHome';
@@ -265,15 +265,8 @@ export default function ChatPage() {
     void qc.invalidateQueries({ queryKey: ['home-today'] });
   }, [mem.data, qc]);
   const sessions = useQuery({ queryKey: ['qa-sessions'], queryFn: () => get<QaSessionRow[]>('/api/qa-sessions') });
-  // 侧栏的对话按今天 / 昨天 / 更早分组，每组能收起（记在这台电脑上）
-  const [sideOpen, setSideOpen] = useState<'search' | 'skills' | 'projects' | null>(null);
+  const [sideOpen, setSideOpen] = useState<'search' | null>(null);
   const [sideQuery, setSideQuery] = useState('');
-  const [folded, setFolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('side-folded') ?? '["更早"]') as string[]; } catch { return ['更早']; } });
-  const toggleFold = (g: string) => setFolded((f) => {
-    const next = f.includes(g) ? f.filter((x) => x !== g) : [...f, g];
-    try { localStorage.setItem('side-folded', JSON.stringify(next)); } catch { /* 存不了 */ }
-    return next;
-  });
 
   // 「停止生成」：正在答的这一轮的连接，按停止就断开（服务端收到断开会把做到哪存下来，可以「接着做」）
   const abortRef = useRef<AbortController | null>(null);
@@ -625,6 +618,13 @@ export default function ChatPage() {
   // 侧栏顶上的放大镜：展开找对话的输入框；「创建新项目」：打开新建项目的框
   const searchReq = (location.state as { search?: number } | null)?.search;
   useEffect(() => { if (searchReq) setSideOpen('search'); }, [searchReq]);
+  // 别的页面左栏里点了某个项目：到这里打开项目首页
+  const projectReq = (location.state as { project?: string } | null)?.project;
+  useEffect(() => {
+    if (!projectReq) return;
+    const t = setTimeout(() => { window.history.replaceState({}, ''); newChat(projectReq); }, 0);
+    return () => clearTimeout(t);
+  }, [projectReq]); // eslint-disable-line react-hooks/exhaustive-deps
   const newProjectReq = (location.state as { newProject?: number } | null)?.newProject;
   useEffect(() => { if (newProjectReq) setProjectDlg('new'); }, [newProjectReq]);
   const reask = (location.state as { ask?: string } | null)?.ask;
@@ -761,59 +761,14 @@ export default function ChatPage() {
         {/* 最近的对话放进外框侧栏（导航下面），状态仍在这一页 */}
         {sideSlot && createPortal(
           <>
-            {/* 找对话（侧栏顶上的放大镜点开）/ 技能 / 项目：各一行，点开在下面展开 */}
+            {/* 侧栏顶上的放大镜点开：按名字找任务 */}
             {sideOpen === 'search' && (
-              <input className="side-search" autoFocus value={sideQuery} onChange={(e) => setSideQuery(e.target.value)} placeholder="按标题找对话" />
+              <input className="side-search" autoFocus value={sideQuery} onChange={(e) => setSideQuery(e.target.value)} placeholder="按名字找任务"
+                onKeyDown={(e) => { if (e.key === 'Escape') { setSideQuery(''); setSideOpen(null); } }} />
             )}
-            {(skills.data?.length ?? 0) > 0 && (
-              <button type="button" className={'side-row' + (sideOpen === 'skills' ? ' on' : '')} onClick={() => setSideOpen(sideOpen === 'skills' ? null : 'skills')}>
-                <Icon name="bolt" size={16} /><span>技能</span><em>{skills.data!.length}</em>
-              </button>
-            )}
-            {sideOpen === 'skills' && (
-              <div className="side-fold-list">
-                {skills.data!.map((sk) => (
-                  <button key={sk.code} type="button" className="side-hist" title={sk.description}
-                    onClick={() => { plus.skills?.onChange(sk); document.querySelector<HTMLTextAreaElement>('textarea.composer-input')?.focus(); }}>
-                    {sk.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            <button type="button" className={'side-row' + (sideOpen === 'projects' ? ' on' : '')} onClick={() => setSideOpen(sideOpen === 'projects' ? null : 'projects')}>
-              <Icon name="folder" size={16} /><span>项目</span><em>{projects.data?.length || ''}</em>
-            </button>
-            {sideOpen === 'projects' && (
-              <div className="side-fold-list">
-                {(projects.data ?? []).map((p) => (
-                  <button key={p.id} type="button" className={'side-pj' + (p.id === projectId ? ' on' : '')} disabled={busy}
-                    title={p.ledgerNo ? `${p.name}（台账 ${p.ledgerNo}）` : p.name} onClick={() => newChat(p.id)}>
-                    <span className="pj-ic" style={{ background: projectColor(p.id) }}>{p.name.slice(0, 1)}</span>
-                    <span className="n">{p.name}</span><span className="c">{p.count || ''}</span>
-                  </button>
-                ))}
-                <button type="button" className="side-more" onClick={() => setProjectDlg('new')}><Icon name="plus" size={12} />新建项目</button>
-              </div>
-            )}
-            <div className="fs-th">任务 {sessions.data?.length || ''}</div>
-            {sessions.data?.length === 0 && <div className="fs-empty">暂无任务记录</div>}
-            {groupSessions((sessions.data ?? []).filter((x) => !sideQuery.trim() || x.title.toLowerCase().includes(sideQuery.trim().toLowerCase()))).map((g) => (
-              <Fragment key={g.label}>
-                <button type="button" className="side-fold" aria-expanded={!folded.includes(g.label) || !!sideQuery.trim()} onClick={() => toggleFold(g.label)}>
-                  <i className={folded.includes(g.label) && !sideQuery.trim() ? 'off' : ''} />{g.label}<span>{g.items.length}</span>
-                </button>
-                {(!folded.includes(g.label) || !!sideQuery.trim()) && (
-                  <div className="side-fold-list">
-                    {g.items.map((x) => (
-                      <button key={x.id} className={'side-hist' + (x.id === qaSessionId ? ' on' : '')}
-                        disabled={busy} title={`${x.title}（${x.updatedAt.slice(0, 10)}）`} onClick={() => void openSession(x.id)}>
-                        {x.title}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </Fragment>
-            ))}
+            <TaskList active={qaSessionId} activeProject={projectId} disabled={busy} query={sideOpen === 'search' ? sideQuery : ''}
+              onOpen={(id) => void openSession(id)} onOpenProject={(id) => newChat(id)}
+              onHidden={(ids) => { if (qaSessionId && ids.includes(qaSessionId)) newChat(); }} />
           </>, sideSlot)}
 
         <div className="chat-page">
@@ -941,7 +896,7 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
   chips?: ReactNode;
   /** 右边、发送前面：思考档位 */
   children?: ReactNode;
-  /** 助手正在回答：输入框上的小人坐到右端抱着笔记本等 */
+  /** 助手正在回答：发送左边多一个「停止」 */
   busy?: boolean;
 }) {
   const pick = useRef<HTMLInputElement>(null);
@@ -952,7 +907,7 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
     if (fs && fs.length > 0) { e.preventDefault(); attach.onAdd(fs); }
   } : undefined;
   return (
-    <ComposerPrimitive.Root className={'composer has-pet' + (big ? ' big' : '') + (drag ? ' drag' : '')}
+    <ComposerPrimitive.Root className={'composer' + (big ? ' big' : '') + (drag ? ' drag' : '')}
       onDragOver={attach ? (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true); } } : undefined}
       onDragLeave={attach ? () => setDrag(false) : undefined}
       onDrop={attach ? (e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) attach.onAdd(e.dataTransfer.files); } : undefined}
@@ -983,19 +938,7 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
         aria-label="输入你的问题或任务" placeholder={placeholder} />
       <div className="composer-bar">
         <PlusMenu {...plus} onUpload={attach ? () => pick.current?.click() : undefined} />
-        {attach && (
-          <button type="button" className="composer-tool" title="添加文件（也可以拖进来、粘贴）" onClick={() => pick.current?.click()}>
-            <Icon name="clip" size={15} />
-          </button>
-        )}
-        {plus?.skills && plus.skills.list.length > 0 && <QuickSkills skills={plus.skills} />}
-        {plus?.plugins?.list.some((p) => p.code === 'web') && (
-          <button type="button" className={'composer-tool' + (plus.plugins.off.includes('web') ? '' : ' on')}
-            title={plus.plugins.off.includes('web') ? '联网搜索已关，点一下打开' : '联网搜索开着：资料里没有时会上网查，点一下关掉'}
-            onClick={() => plus.plugins!.onToggle('web')}>
-            <Icon name="globe" size={15} />联网
-          </button>
-        )}
+        {/* 设计稿：下排只有「＋」、模型和发送。传文件、技能、联网都在「＋」里，也能直接拖文件进来、打 / 叫技能 */}
         {attach && (
           <input ref={pick} type="file" multiple accept={ATTACH_ACCEPT} hidden
             onChange={(e) => { if (e.target.files?.length) attach.onAdd(e.target.files); e.target.value = ''; }} />
@@ -1013,37 +956,7 @@ function Composer({ placeholder, big, attach, plus, chips, children, busy = fals
         </ComposerPrimitive.Send>
       </div>
       {drag && <div className="composer-drop"><Icon name="upload" size={18} />松开即可添加文件</div>}
-      <InputPet busy={busy} size={big ? 40 : 32} />
     </ComposerPrimitive.Root>
-  );
-}
-
-/** 输入框下排的「技能」：点开列出技能，点一个就用上（和「＋ → 技能」一样）。 */
-function QuickSkills({ skills }: { skills: NonNullable<PlusProps['skills']> }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
-  }, [open]);
-  return (
-    <span className="composer-qs" ref={box}>
-      <button type="button" className={'composer-tool' + (open || skills.value ? ' on' : '')} onClick={() => setOpen(!open)}>
-        <Icon name="book" size={15} />{skills.value ? skills.value.name : '技能'}
-      </button>
-      {open && (
-        <span className="composer-qs-pop" role="menu">
-          {skills.list.map((s) => (
-            <button key={s.code} type="button" role="menuitem" className={s.code === skills.value?.code ? 'on' : ''} title={s.description}
-              onClick={() => { skills.onChange(s.code === skills.value?.code ? null : s); setOpen(false); }}>
-              <Icon name="book" size={15} /><span className="qs-t"><b>{s.name}</b><span>{s.description}</span></span>{s.code === skills.value?.code && <Icon name="check" size={14} stroke={2.4} className="qs-ok" />}
-            </button>
-          ))}
-        </span>
-      )}
-    </span>
   );
 }
 
@@ -1364,16 +1277,4 @@ function lastQuestion(byId: Map<string, Msg>, assistantId: string): string {
     if (m?.role === 'user') return m.text;
   }
   return '';
-}
-
-/** 侧栏的对话按最后更新时间分成今天、昨天、更早（空组不出现）。 */
-function groupSessions<T extends { updatedAt: string }>(rows: T[]): { label: string; items: T[] }[] {
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const t0 = start.getTime(), y0 = t0 - 86_400_000;
-  const g = { 今天: [] as T[], 昨天: [] as T[], 更早: [] as T[] };
-  for (const r of rows) {
-    const t = new Date(r.updatedAt).getTime();
-    (t >= t0 ? g.今天 : t >= y0 ? g.昨天 : g.更早).push(r);
-  }
-  return (Object.entries(g) as [string, T[]][]).filter(([, items]) => items.length > 0).map(([label, items]) => ({ label, items }));
 }

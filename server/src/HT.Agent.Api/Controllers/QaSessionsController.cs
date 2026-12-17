@@ -17,10 +17,24 @@ public class QaSessionsController(AppDbContext db, ICurrentUser me) : Controller
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
         => Ok(await db.QaSessions.AsNoTracking()
-            .Where(s => s.UserId == me.UserId)
+            .Where(s => s.UserId == me.UserId && s.HiddenAt == null)
             .OrderByDescending(s => s.UpdatedAt).Take(100)
             .Select(s => new { s.Id, s.Title, s.CreatedAt, s.UpdatedAt, s.ProjectId })
             .ToListAsync(ct));
+
+    public record HideBody(List<Guid>? Ids);
+
+    /// <summary>侧栏「批量删除」：从自己的任务列表里拿掉。问答记录本身留着（回答质量、审计还要用）。</summary>
+    [HttpPost("hide")]
+    public async Task<IActionResult> Hide([FromBody] HideBody b, CancellationToken ct)
+    {
+        var ids = b.Ids?.Distinct().ToList() ?? [];
+        if (ids.Count == 0 || ids.Count > 500) return BadRequest(new { code = "BAD_REQUEST", message = "没有选要删的任务" });
+        DateTimeOffset? now = DateTimeOffset.UtcNow;
+        var n = await db.QaSessions.Where(s => s.UserId == me.UserId && s.HiddenAt == null && ids.Contains(s.Id))
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.HiddenAt, now), ct);
+        return Ok(new { hidden = n });
+    }
 
     public record ProjectBody(Guid? ProjectId);
 

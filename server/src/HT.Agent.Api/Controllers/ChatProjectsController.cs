@@ -22,7 +22,7 @@ public class ChatProjectsController(AppDbContext db, ICurrentUser me, IChatAttac
     {
         var rows = await db.ChatProjects.AsNoTracking().Where(p => p.OwnerId == me.UserId && p.ArchivedAt == null)
             .OrderByDescending(p => p.UpdatedAt)
-            .Select(p => new { p.Id, p.Name, p.LedgerNo, p.UpdatedAt, count = db.QaSessions.Count(s => s.ProjectId == p.Id) })
+            .Select(p => new { p.Id, p.Name, p.LedgerNo, p.UpdatedAt, count = db.QaSessions.Count(s => s.ProjectId == p.Id && s.HiddenAt == null) })
             .ToListAsync(ct);
         return Ok(rows);
     }
@@ -63,7 +63,7 @@ public class ChatProjectsController(AppDbContext db, ICurrentUser me, IChatAttac
     {
         var p = await MineAsync(id, ct);
         if (p is null) return NotFound(new { code = "NOT_FOUND", message = "找不到这个项目" });
-        var sessions = await db.QaSessions.AsNoTracking().Where(s => s.ProjectId == id && s.UserId == me.UserId)
+        var sessions = await db.QaSessions.AsNoTracking().Where(s => s.ProjectId == id && s.UserId == me.UserId && s.HiddenAt == null)
             .OrderByDescending(s => s.UpdatedAt).Select(s => new { s.Id, s.Title, s.UpdatedAt, messages = s.Messages.Count }).ToListAsync(ct);
         var files = await db.ChatAttachments.AsNoTracking().Where(a => a.ProjectId == id).OrderBy(a => a.CreatedAt)
             .Select(a => new { a.Id, a.FileName, a.Size, a.Status, a.Error, a.CreatedAt }).ToListAsync(ct);

@@ -53,7 +53,7 @@ export const STEPS: Step[] = [
       { at: 9.2, to: 'tree-trash', say: '删掉的进「最近删除」，30 天内能找回。' },
       { at: 12, cam: FULL, to: 'r-wanhua', say: '右边是这个文件夹里的文件：谁能查到、审核到哪了、第几版，一眼看到。' },
     ],
-    tryIt: { sel: ['.app-nv[href="/files"]', '[data-guide="upload"]'], path: 'drive', tip: '点顶上的「资料夹」进来。' },
+    tryIt: { sel: ['.fs-nav a[href="/files"]', '.app-nv[href="/files"]', '[data-guide="upload"]'], path: 'drive', tip: '点左边的「资料夹」进来。' },
   },
   {
     id: 'd-upload', group: 'drive', title: '上传资料、选谁能查到', dur: 20,
@@ -124,7 +124,7 @@ export const STEPS: Step[] = [
       ...tap(10.2, 'pass', 'review2', { say: '没问题点「通过并入库」，自动跳到下一份。' }),
       { at: 12.0, cam: TOAST, say: '通过的解析好，大家就能在助手里查到。' },
     ],
-    tryIt: { sel: ['.app-nv[href="/approvals"]', '[data-guide="review"]'], path: 'approvals', tip: '部门主管在这里审本部门同事传的资料。' },
+    tryIt: { sel: ['.fs-me-btn', '.app-nv[href="/approvals"]', '[data-guide="review"]'], path: 'approvals', tip: '部门主管点左下角自己的名字，菜单里有「审批」。' },
   },
 ];
 

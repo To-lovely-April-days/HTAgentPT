@@ -176,6 +176,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("memory_off");
 
+                    b.Property<string>("Interests")
+                        .HasColumnType("text")
+                        .HasColumnName("interests");
+
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("boolean")
                         .HasColumnName("must_change_password");
@@ -2895,6 +2899,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("HiddenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("hidden_at");
 
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid")

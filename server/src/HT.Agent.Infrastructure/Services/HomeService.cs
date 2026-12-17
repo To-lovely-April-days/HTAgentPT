@@ -97,7 +97,7 @@ public class HomeService(AppDbContext db, ICurrentUser me, IRuntimeConfig config
         var name = user?.DisplayName ?? me.Username;
         var drafts = me.Permissions.Contains(PermissionKeys.Generate)
             ? await db.GenerationSessions.CountAsync(x => x.CreatedById == me.UserId && x.Status == GenerationStatus.Draft, ct) : 0;
-        var recent = await db.QaSessions.AsNoTracking().Where(s => s.UserId == me.UserId)
+        var recent = await db.QaSessions.AsNoTracking().Where(s => s.UserId == me.UserId && s.HiddenAt == null)
             .OrderByDescending(s => s.UpdatedAt).Select(s => s.Title).Take(6).ToListAsync(ct);
 
         var pending = false;

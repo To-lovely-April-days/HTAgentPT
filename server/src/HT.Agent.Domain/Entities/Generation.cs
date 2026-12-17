@@ -98,6 +98,8 @@ public class QaSession
     public DateTimeOffset UpdatedAt { get; set; }
     /// <summary>归在哪个项目里（可空）。</summary>
     public Guid? ProjectId { get; set; }
+    /// <summary>本人在侧栏「批量删除」删掉的时间：自己的列表里不再显示；问答记录留着（回答质量、审计还要用）。</summary>
+    public DateTimeOffset? HiddenAt { get; set; }
     public List<QaMessage> Messages { get; set; } = [];
 }
 

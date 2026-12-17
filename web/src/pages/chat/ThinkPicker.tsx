@@ -32,7 +32,8 @@ export function ThinkPicker({ value, onChange, deepOk }: { value: Level; onChang
     <div className="think-pick" ref={box}>
       <button type="button" className={'composer-tool think-btn' + (value !== 'auto' || open ? ' on' : '')} aria-haspopup="listbox" aria-expanded={open}
         title="思考档位：答得快一点，还是想得细一点" onClick={() => setOpen(!open)}>
-        <Icon name="gauge" size={15} /><span className="think-cap">思考 · </span>{LEVEL_LABEL[value]}
+        {/* 设计稿里是「化工大模型3.0pro ⌄」的灰色小块；我们这里选的是想多久，名字照实写 */}
+        <span className="think-cap">化工大模型 · </span>{LEVEL_LABEL[value]}<Icon name="down" size={12} className="think-chev" />
       </button>
       {open && (
         <div className="think-pop" role="listbox" aria-label="思考档位">

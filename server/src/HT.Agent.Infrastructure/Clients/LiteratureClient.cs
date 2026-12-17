@@ -21,6 +21,23 @@ public class LiteratureClient(IHttpClientFactory http)
                   + "&select=id,doi,display_name,publication_year,cited_by_count,primary_location,abstract_inverted_index,open_access,best_oa_location"
                   + (string.IsNullOrWhiteSpace(mailto) ? "" : $"&mailto={Uri.EscapeDataString(mailto)}");
         using var doc = JsonDocument.Parse(await http.CreateClient("tools").GetStringAsync(url, ct));
+        return Works(doc);
+    }
+
+    /// <summary>首页「为你推荐」：近三年的期刊论文，按和这个方向的相关度排，能翻页。</summary>
+    public async Task<IReadOnlyList<Item>> RecentPapersAsync(string query, int page, int take, string? mailto, CancellationToken ct)
+    {
+        var since = DateTime.UtcNow.AddYears(-3).ToString("yyyy-MM-dd");
+        var url = $"https://api.openalex.org/works?search={Uri.EscapeDataString(query)}"
+                  + $"&filter=from_publication_date:{since},type:article&per-page={take}&page={page}"
+                  + "&select=id,doi,display_name,publication_year,cited_by_count,primary_location,abstract_inverted_index,open_access,best_oa_location"
+                  + (string.IsNullOrWhiteSpace(mailto) ? "" : $"&mailto={Uri.EscapeDataString(mailto)}");
+        using var doc = JsonDocument.Parse(await http.CreateClient("tools").GetStringAsync(url, ct));
+        return Works(doc);
+    }
+
+    private static List<Item> Works(JsonDocument doc)
+    {
         var list = new List<Item>();
         foreach (var w in doc.RootElement.GetProperty("results").EnumerateArray())
         {

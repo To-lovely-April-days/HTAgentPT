@@ -41,6 +41,8 @@ public class AppUser
     public Guid? PositionId { get; set; }
     /// <summary>本人关掉了助手的长期记忆。</summary>
     public bool MemoryOff { get; set; }
+    /// <summary>首页「为你推荐」按这些方向推文献（JSON 字符串数组，存方向的名字）。为空 = 还没选过；"[]" = 选过、点了跳过。</summary>
+    public string? Interests { get; set; }
     public required string PasswordHash { get; set; }
     public UserKind Kind { get; set; } = UserKind.Employee;
     /// <summary>客户账号绑定的客户编号，仅可见本人名下项目（FR-7.4）。</summary>
