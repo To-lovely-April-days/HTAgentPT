@@ -629,17 +629,19 @@ export default function ChatPage() {
   useEffect(() => { if (newProjectReq) setProjectDlg('new'); }, [newProjectReq]);
   // 技能库里点「使用」：开一条新对话，输入框上先挂好这个技能
   // （技能清单过一会儿会重新拉，用 n 记住这一下点过了，免得再清一次对话）
-  const useSkillReq = (location.state as { useSkill?: string; n?: number } | null);
+  const useSkillReq = (location.state as { useSkill?: string; skillName?: string; n?: number } | null);
   const skillDone = useRef(0);
   useEffect(() => {
     if (!useSkillReq?.useSkill || !useSkillReq.n || skillDone.current === useSkillReq.n || !skills.data) return;
     skillDone.current = useSkillReq.n;
     const code = useSkillReq.useSkill;
+    const name = useSkillReq.skillName;
     const list = skills.data;
     setTimeout(() => {
       window.history.replaceState({}, '');
       newChat();
-      const row = list.find((s) => s.code === code);
+      // 智能体库来的：背后的技能可能不在「＋ → 技能」菜单里（比如物性查询），照样挂上
+      const row = list.find((s) => s.code === code) ?? (name ? { code, name, category: '', description: '' } : undefined);
       if (row) setSkill(row);
     }, 0);
   }, [useSkillReq?.n, skills.data]); // eslint-disable-line react-hooks/exhaustive-deps

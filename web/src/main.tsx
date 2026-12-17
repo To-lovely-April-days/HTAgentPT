@@ -45,7 +45,7 @@ import UsersPage from './pages/admin/UsersPage'
 import SettingsPage from './pages/admin/SettingsPage'
 import StatsPage from './pages/admin/StatsPage'
 import PricesPage from './pages/prices/PricesPage'
-import ComingPage from './pages/front/Coming'
+import AgentsPage from './pages/front/Agents'
 import ReviewPage from './pages/review/ReviewPage'
 import FilesPage from './pages/files/FilesPage'
 import ApprovalsPage from './pages/approvals/ApprovalsPage'
@@ -124,7 +124,7 @@ function App() {
         <Route path="prices" element={<PricesPage />} />
         <Route path="discover" element={<AcademicPage />} />
         <Route path="skill-store" element={<SkillStorePage />} />
-        <Route path="agents" element={<ComingPage page="agents" />} />
+        <Route path="agents" element={<AgentsPage />} />
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminHome />} />
           <Route path="corpus" element={<CorpusPage />} />
