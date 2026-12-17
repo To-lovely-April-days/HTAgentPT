@@ -1956,17 +1956,11 @@ a:hover { color: var(--accent); }
 .splash.out ~ .dshell-main { animation: splash-up .6s cubic-bezier(.2,.8,.2,1) .08s both; }
 
 /* 登录、注册、首次改口令（pages/AuthFrame.tsx）：照设计稿「登录弹窗」——
-   后面是压暗 47% 的工作台样子，正中 422 宽的弹窗，上浅紫到浅蓝渐变，圆角 19；主色 #340FF7 */
-.lg-page { position: relative; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box; overflow: hidden;
+   浅灰底，正中 422 宽的弹窗，上浅紫到浅蓝渐变，圆角 19；主色 #340FF7 */
+.lg-page { position: relative; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box; overflow: hidden; background: #F5F6FA;
   font-family: "Noto Sans SC", var(--font); }
-.lg-back { position: absolute; inset: 0; display: flex; background: #fff; }
-.lg-back-side { width: 220px; flex-shrink: 0; background: #FAFCFF; padding: 22px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
-.lg-back-new { height: 32px; border-radius: 6px; background: #340FF7; color: #fff; font-size: 14px; display: flex; align-items: center; padding-left: 14px; }
-.lg-back-main { flex: 1; display: flex; align-items: center; justify-content: center; }
-.lg-back-box { width: min(756px, 90%); height: 163px; border: 1px solid #E5E5EA; border-radius: 23px; background: #fff; }
-.lg-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .467); }
 .lg-modal { position: relative; width: 422px; max-width: 100%; box-sizing: border-box; padding: 23px 32px 59px; border-radius: 19px;
-  background: linear-gradient(180deg, #F4F1FF 0%, #F0FAFF 100%); }
+  background: linear-gradient(180deg, #F4F1FF 0%, #F0FAFF 100%); box-shadow: 0 8px 32px rgba(52, 15, 247, .08); }
 .lg-tabs { display: flex; gap: 36px; padding-left: 2px; }
 .lg-tab { position: relative; font-size: 16px; line-height: 24px; font-weight: 700; color: #757575; padding-bottom: 10px; }
 .lg-tab.on { font-size: 18px; line-height: 26px; color: #340FF7; }

@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react';
 import { get } from '../lib/api';
 import type { SignupOptions, SignupState } from '../lib/types';
-import { LogoLockup } from '../components/BrandLogo';
 import { Icon } from '../components/Icons';
 
 /** 登录页要的开关：能不能自己注册、是不是只开资料夹（拿不到就当都关着）。 */
@@ -13,18 +12,10 @@ export function useSignupOptions(): SignupOptions {
 }
 
 /** 登录、注册、首次改口令共用的外框（设计稿「登录弹窗」）：
- * 后面是压暗的工作台样子，正中一张浅紫渐变的弹窗，左上角是这一页的标题（带下划线的页签），下面一行小字说明。 */
-export function AuthFrame({ children, driveOnly, note, wide, title = '账号密码登录' }: { children: React.ReactNode; driveOnly: boolean; note: string; wide?: boolean; title?: string }) {
+ * 浅灰底上正中一张浅紫渐变的弹窗，左上角是这一页的标题（带下划线的页签），下面一行小字说明。 */
+export function AuthFrame({ children, note, wide, title = '账号密码登录' }: { children: React.ReactNode; driveOnly: boolean; note: string; wide?: boolean; title?: string }) {
   return (
     <div className="lg-page">
-      <div className="lg-back" aria-hidden>
-        <div className="lg-back-side">
-          <LogoLockup size={22} />
-          <span className="lg-back-new">{driveOnly ? '资料夹' : '新建任务'}</span>
-        </div>
-        <div className="lg-back-main"><span className="lg-back-box" /></div>
-      </div>
-      <div className="lg-dim" />
       <div className="lg-modal" style={wide ? { width: 480 } : undefined} role="dialog" aria-label={title}>
         <div className="lg-tabs"><span className="lg-tab on">{title}</span></div>
         <div className="lg-note">{note}</div>
