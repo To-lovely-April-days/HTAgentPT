@@ -5,6 +5,7 @@ using HT.Agent.Domain;
 using HT.Agent.Domain.Entities;
 using HT.Agent.Infrastructure.Clients;
 using HT.Agent.Infrastructure.Persistence;
+using HT.Agent.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,7 @@ namespace HT.Agent.Api.Controllers;
 [Route("api/academic")]
 [Authorize]
 public partial class AcademicController(AppDbContext db, ICurrentUser me, AcademicClient oa, IRuntimeConfig config,
-    IMemoryCache cache, IChatModelClient llm, ILogger<AcademicController> logger) : ControllerBase
+    IMemoryCache cache, IChatModelClient llm, JournalCoverService covers, ILogger<AcademicController> logger) : ControllerBase
 {
     private const int PageSize = 12;
     private const int MaxSubs = 100;
@@ -214,6 +215,17 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
             logger.LogInformation("学术发现：找学者没找到（{Why}）", e.Message);
             return Ok(Array.Empty<object>());
         }
+    }
+
+    /// <summary>期刊封面小图；没有就 404（前端显示刊名缩写）。</summary>
+    [HttpGet("journal-cover/{id}")]
+    public async Task<IActionResult> JournalCover(string id, CancellationToken ct)
+    {
+        if (!JournalCoverService.IsSourceId(id)) return NotFound();
+        var img = await covers.GetAsync(id, ct);
+        if (img is null) return NotFound();
+        Response.Headers.CacheControl = "private, max-age=604800";
+        return File(img, PaperCoverService.ContentType(img) ?? "image/jpeg");
     }
 
     // ── 收藏、点赞 ──────────────────────────────────────────

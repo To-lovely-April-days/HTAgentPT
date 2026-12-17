@@ -118,6 +118,7 @@ public static class DependencyInjection
         services.AddSingleton<SandboxClient>();
         services.AddSingleton<OfficeCheckClient>();
         services.AddSingleton<PaperCoverService>();
+        services.AddSingleton<JournalCoverService>();
         services.AddSingleton<BrowserClient>();
         services.AddSingleton<DwsimClient>();
         services.AddScoped<ProcessSimRunner>();

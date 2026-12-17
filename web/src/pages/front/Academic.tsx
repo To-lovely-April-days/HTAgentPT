@@ -3,7 +3,7 @@
 // 论文来自 OpenAlex；卡片上的中文标题、中文要点是大模型翻的，列表出来以后再补上。收藏只自己看，点赞按公司计数。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type UseInfiniteQueryResult } from '@tanstack/react-query';
-import { ApiError, del, get, post, put } from '../../lib/api';
+import { ApiError, del, fetchBlobUrl, get, post, put } from '../../lib/api';
 import { Icon } from '../../components/Icons';
 
 interface Sub { id: string; kind: 'journal' | 'author' | 'keyword'; lang: 'en' | 'zh'; key: string; name: string }
@@ -20,6 +20,45 @@ interface Author { id: string; name: string; inst: string | null; works: number 
 interface Brief { date: string; text: string; refs: { n: number; workId: string; title: string; source: string | null; url: string }[] }
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+
+// ── 期刊封面小图：同一本刊只取一次，同时最多取 3 张；取不到就显示刊名缩写 ──
+const coverCache = new Map<string, Promise<string | null>>();
+let coverActive = 0;
+const coverWaiting: (() => void)[] = [];
+function coverOf(id: string) {
+  let p = coverCache.get(id);
+  if (!p) {
+    p = (async () => {
+      if (coverActive >= 3) await new Promise<void>((r) => coverWaiting.push(r));
+      coverActive++;
+      try { return await fetchBlobUrl(`/api/academic/journal-cover/${id}`); } catch { return null; } finally { coverActive--; coverWaiting.shift()?.(); }
+    })();
+    coverCache.set(id, p);
+  }
+  return p;
+}
+const SMALL = /^(of|and|the|for|in|on|at|to|de|la|le|des|du|et|und|der|die)$/i;
+function abbr(name: string) {
+  const n = name.trim();
+  if (/[\u4e00-\u9fff]/.test(n)) return n.replace(/[^\u4e00-\u9fff]/g, '').slice(0, 2);
+  const words = n.replace(/[&(),:.\-–/]/g, ' ').split(/\s+/).filter((w) => w && !SMALL.test(w));
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+  return words.slice(0, 3).map((w) => w[0].toUpperCase()).join('');
+}
+
+/** 期刊的封面小图（圆形或竖条，看 className）；没有封面就是带刊名缩写的色块。 */
+function JournalMark({ id, name, className }: { id: string | null; name: string; className: string }) {
+  const [url, setUrl] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!id) { setUrl(null); return; }
+    let alive = true;
+    void coverOf(id).then((u) => { if (alive) setUrl(u); });
+    return () => { alive = false; };
+  }, [id]);
+  return url
+    ? <img className={className + ' img'} src={url} alt="" aria-hidden="true" />
+    : <span className={className} aria-hidden="true">{url === null ? abbr(name) : ''}</span>;
+}
 
 export default function AcademicPage() {
   const [tab, setTab] = useState<'sub' | 'lib'>('sub');
@@ -119,7 +158,8 @@ function SubTree({ subs, loading, sel, setSel, goLib, onRemove }: {
   const item = (s: Sub) => (
     <div key={s.id} className={'aca-it' + (sel === s.id ? ' on' : '')}>
       <button type="button" className="aca-it-b" onClick={() => setSel(s.id)} title={s.name}>
-        <span className="aca-dot" aria-hidden="true" /><span className="aca-it-n">{s.name}</span>
+        {s.kind === 'journal' ? <JournalMark id={s.key} name={s.name} className="aca-dot" /> : <span className="aca-dot" aria-hidden="true" />}
+        <span className="aca-it-n">{s.name}</span>
       </button>
       <button type="button" className="aca-it-x" onClick={() => onRemove(s.id)} title="取消订阅" aria-label={`取消订阅 ${s.name}`}>
         <Icon name="x" size={15} stroke={2} />
@@ -329,6 +369,7 @@ function LibraryView({ seed }: { seed: { q: string; n: number } }) {
           <div className="aca-jl">
             {journals.map((j) => (
               <div key={j.id} className="aca-j">
+                <JournalMark id={j.id} name={j.name} className="aca-jcv" />
                 <button type="button" className="aca-j-b" onClick={() => setJournal({ id: j.id, name: j.name })} title="看这本刊的新论文">
                   <b>{j.name}</b>
                   <span>{[j.publisher, `${j.works.toLocaleString()} 篇`].filter(Boolean).join(' · ')}</span>
@@ -434,7 +475,7 @@ function PaperCard({ c, zh, onMark }: { c: Card; zh: { title: string; gist: stri
   };
   return (
     <article className="aca-card">
-      <div className="aca-src"><span className="aca-av" aria-hidden="true" /><span className="aca-src-n" title={c.source ?? ''}>{c.source ?? '未注明期刊'}</span></div>
+      <div className="aca-src"><JournalMark id={c.sourceId} name={c.source ?? ''} className="aca-av" /><span className="aca-src-n" title={c.source ?? ''}>{c.source ?? '未注明期刊'}</span></div>
       <div className="aca-meta">
         <span className="aca-date"><Icon name="calendar" size={17} stroke={1.8} />{c.date || '—'}</span>
         <span className="aca-hot" title={`被引用 ${c.cited} 次`}><Icon name="flame" size={19} stroke={1.8} />{kfmt(c.cited)}</span>

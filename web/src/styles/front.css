@@ -422,3 +422,10 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .aca-orig { display: flex; align-items: center; gap: 6px; height: 28px; margin-left: auto; padding: 0 10px; border-radius: 4px; background: #E4E9FF;
   font-size: 15px; color: #340FF7; text-decoration: none; white-space: nowrap; }
 .aca-orig:hover { background: #340FF7; color: #fff; }
+/* 期刊封面小图 / 刊名缩写 */
+.aca-av, .aca-dot, .aca-jcv { display: flex; align-items: center; justify-content: center; overflow: hidden; font-weight: 700; color: #fff; letter-spacing: -.02em; }
+.aca-av { font-size: 10px; }
+.aca-dot { font-size: 8px; }
+.aca-av.img, .aca-dot.img { object-fit: cover; object-position: center top; background: #fff; box-shadow: 0 0 0 1px #E4E7EF; }
+.aca-jcv { flex: none; width: 42px; height: 56px; border-radius: 3px; background: #B9C7FF; font-size: 12px; }
+.aca-jcv.img { object-fit: cover; background: #fff; box-shadow: 0 1px 3px rgba(20, 30, 60, .18); }
