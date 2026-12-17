@@ -66,6 +66,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
     public DbSet<DocumentKb> DocumentKbs => Set<DocumentKb>();
     public DbSet<CustomerRequest> CustomerRequests => Set<CustomerRequest>();
     public DbSet<UserMemory> UserMemories => Set<UserMemory>();
+    public DbSet<AcademicSub> AcademicSubs => Set<AcademicSub>();
+    public DbSet<PaperMark> PaperMarks => Set<PaperMark>();
     public DbSet<PriceTable> PriceTables => Set<PriceTable>();
     public DbSet<PriceVersion> PriceVersions => Set<PriceVersion>();
     public DbSet<PriceItem> PriceItems => Set<PriceItem>();
@@ -199,6 +201,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
         });
 
         b.Entity<UserMemory>(e => e.HasIndex(x => new { x.UserId, x.CreatedAt }));
+        b.Entity<AcademicSub>(e => e.HasIndex(x => new { x.UserId, x.Kind, x.Lang, x.Key }).IsUnique());
+        b.Entity<PaperMark>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.WorkId, x.Kind }).IsUnique();
+            e.HasIndex(x => new { x.CompanyId, x.WorkId, x.Kind });
+            e.HasIndex(x => new { x.UserId, x.Kind, x.CreatedAt });
+        });
         b.Entity<PriceTable>(e => e.HasIndex(x => new { x.CompanyId, x.Name }).IsUnique());
         b.Entity<PriceVersion>(e => e.HasIndex(x => x.TableId));
         b.Entity<PriceItem>(e =>

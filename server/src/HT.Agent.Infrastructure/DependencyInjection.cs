@@ -128,6 +128,7 @@ public static class DependencyInjection
         services.AddSingleton<SearxClient>();
         services.AddSingleton<WebFetcher>();
         services.AddSingleton<LiteratureClient>();
+        services.AddSingleton<AcademicClient>();
         services.AddScoped<IChatAttachmentService, ChatAttachmentService>();
         services.AddScoped<IVisionClient, OpenAiVisionClient>();
         services.AddScoped<Vision.ImageDescriber>();

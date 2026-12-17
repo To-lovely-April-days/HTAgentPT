@@ -3456,6 +3456,105 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.ToTable("translation_task");
                 });
 
+            modelBuilder.Entity("HT.Agent.Domain.Entities.AcademicSub", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Lang")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("lang");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_academic_sub");
+
+                    b.HasIndex("UserId", "Kind", "Lang", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_academic_sub_user_id_kind_lang_key");
+
+                    b.ToTable("academic_sub");
+                });
+
+            modelBuilder.Entity("HT.Agent.Domain.Entities.PaperMark", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Card")
+                        .HasColumnType("text")
+                        .HasColumnName("card");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("WorkId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("work_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_paper_mark");
+
+                    b.HasIndex("CompanyId", "WorkId", "Kind")
+                        .HasDatabaseName("ix_paper_mark_company_id_work_id_kind");
+
+                    b.HasIndex("UserId", "Kind", "CreatedAt")
+                        .HasDatabaseName("ix_paper_mark_user_id_kind_created_at");
+
+                    b.HasIndex("UserId", "WorkId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paper_mark_user_id_work_id_kind");
+
+                    b.ToTable("paper_mark");
+                });
+
             modelBuilder.Entity("HT.Agent.Domain.Entities.UserMemory", b =>
                 {
                     b.Property<Guid>("Id")
