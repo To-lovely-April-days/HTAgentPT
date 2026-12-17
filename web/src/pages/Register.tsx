@@ -49,7 +49,7 @@ export default function Register({ drive = false }: { drive?: boolean }) {
   };
 
   const frame = (children: React.ReactNode) => (
-    <AuthFrame driveOnly={drive || opts.driveOnly} note="提交后等审批，通过就能登录" wide>{children}</AuthFrame>
+    <AuthFrame driveOnly={drive || opts.driveOnly} note="提交后等审批，通过就能登录" wide title="注册账号">{children}</AuthFrame>
   );
 
   const loginPath = drive ? '/drive/login' : '/login';

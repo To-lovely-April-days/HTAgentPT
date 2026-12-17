@@ -1955,15 +1955,37 @@ a:hover { color: var(--accent); }
 .splash.out ~ .dshell-top { animation: splash-up .5s cubic-bezier(.2,.8,.2,1) both; }
 .splash.out ~ .dshell-main { animation: splash-up .6s cubic-bezier(.2,.8,.2,1) .08s both; }
 
-/* 登录、注册（pages/AuthFrame.tsx）：灰底细网格上一张白卡，标志在卡片顶上 */
-.auth-bg { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box;
-  background-color: var(--bg);
-  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 28px 28px; background-position: center; }
-.auth-card { width: 100%; padding: 30px 28px 28px; border-radius: 14px; border-color: var(--line); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
-.auth-brand { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 22px; text-align: center; }
-.auth-note { font-size: 12.5px; color: var(--ink-3); }
-.auth-card .pbtn { box-shadow: none; }
+/* 登录、注册、首次改口令（pages/AuthFrame.tsx）：照设计稿「登录弹窗」——
+   后面是压暗 47% 的工作台样子，正中 422 宽的弹窗，上浅紫到浅蓝渐变，圆角 19；主色 #340FF7 */
+.lg-page { position: relative; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box; overflow: hidden;
+  font-family: "Noto Sans SC", var(--font); }
+.lg-back { position: absolute; inset: 0; display: flex; background: #fff; }
+.lg-back-side { width: 220px; flex-shrink: 0; background: #FAFCFF; padding: 22px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+.lg-back-new { height: 32px; border-radius: 6px; background: #340FF7; color: #fff; font-size: 14px; display: flex; align-items: center; padding-left: 14px; }
+.lg-back-main { flex: 1; display: flex; align-items: center; justify-content: center; }
+.lg-back-box { width: min(756px, 90%); height: 163px; border: 1px solid #E5E5EA; border-radius: 23px; background: #fff; }
+.lg-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .467); }
+.lg-modal { position: relative; width: 422px; max-width: 100%; box-sizing: border-box; padding: 23px 32px 59px; border-radius: 19px;
+  background: linear-gradient(180deg, #F4F1FF 0%, #F0FAFF 100%); }
+.lg-tabs { display: flex; gap: 36px; padding-left: 2px; }
+.lg-tab { position: relative; font-size: 16px; line-height: 24px; font-weight: 700; color: #757575; padding-bottom: 10px; }
+.lg-tab.on { font-size: 18px; line-height: 26px; color: #340FF7; }
+.lg-tab.on::after { content: ""; position: absolute; left: 1px; right: -1px; bottom: 0; height: 4px; background: #340FF7; }
+.lg-note { margin: 7px 0 23px 9px; font-size: 14px; line-height: 20px; color: #757575; }
+.lg-form { display: flex; flex-direction: column; }
+.lg-inp { height: 44px; border: 0; border-radius: 4px; background: #F1F1F7; padding: 0 20px; font: inherit; font-size: 14px; color: #333; outline: none; box-sizing: border-box; width: 100%; }
+.lg-inp + .lg-inp { margin-top: 19px; }
+.lg-inp::placeholder { color: #757575; }
+.lg-inp:focus { box-shadow: 0 0 0 1px #340FF7 inset; }
+.lg-hint { margin: 27px 11px 0; font-size: 14px; line-height: 20px; color: #8C8C8C; }
+.lg-err { margin: 0 11px 14px; }
+.lg-form .lg-err { margin: 14px 11px 0; }
+.lg-btn { margin: 21px 11px 0; height: 44px; border: 0; border-radius: 4px; background: #340FF7; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.lg-btn:disabled { background: #C3C2C9; cursor: default; }
+.lg-foot { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 16px; font-size: 14px; color: #8C8C8C; }
+.lg-link { background: none; border: 0; padding: 0; font: inherit; color: #340FF7; cursor: pointer; text-decoration: none; }
+.lg-modal .inp { border-radius: 4px; }
+.lg-modal .pbtn { box-shadow: none; }
 
 /* 后台里剩下的几处选中、比例条、主管头像：红改靛蓝（红只留给出错、待办数、必填） */
 .dash-gap-bar, .us-gap i { background: var(--accent); }

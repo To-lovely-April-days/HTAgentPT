@@ -12,19 +12,22 @@ export function useSignupOptions(): SignupOptions {
   return o;
 }
 
-export function AuthFrame({ children, driveOnly, note, wide }: { children: React.ReactNode; driveOnly: boolean; note: string; wide?: boolean }) {
-  // 灰底细网格上一张白卡，标志在卡片顶上（和进场动画是同一个底）。
-  // 打开登录页时标志一笔一笔写出来（约 2 秒，设计稿「登录页 · 标志动画」A），写完只剩红泡轻轻呼吸；开了「减少动态效果」直接显示完整标志
+/** 登录、注册、首次改口令共用的外框（设计稿「登录弹窗」）：
+ * 后面是压暗的工作台样子，正中一张浅紫渐变的弹窗，左上角是这一页的标题（带下划线的页签），下面一行小字说明。 */
+export function AuthFrame({ children, driveOnly, note, wide, title = '账号密码登录' }: { children: React.ReactNode; driveOnly: boolean; note: string; wide?: boolean; title?: string }) {
   return (
-    <div className="auth-bg">
-      <div className="card auth-card" style={{ maxWidth: wide ? 440 : 400 }}>
-        <div className="auth-brand">
-          <span className="brand-lockup rt big">
-            <LogoLockup size={38} draw className="rt-breathe" />
-            <span className="auth-sub">HTLAB · {driveOnly ? '资料夹' : '企业智能协作平台'}</span>
-          </span>
-          <div className="auth-note">{note}</div>
+    <div className="lg-page">
+      <div className="lg-back" aria-hidden>
+        <div className="lg-back-side">
+          <LogoLockup size={22} />
+          <span className="lg-back-new">{driveOnly ? '资料夹' : '新建任务'}</span>
         </div>
+        <div className="lg-back-main"><span className="lg-back-box" /></div>
+      </div>
+      <div className="lg-dim" />
+      <div className="lg-modal" style={wide ? { width: 480 } : undefined} role="dialog" aria-label={title}>
+        <div className="lg-tabs"><span className="lg-tab on">{title}</span></div>
+        <div className="lg-note">{note}</div>
         {children}
       </div>
     </div>

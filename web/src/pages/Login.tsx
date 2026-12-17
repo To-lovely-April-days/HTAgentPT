@@ -60,7 +60,7 @@ export default function Login({ drive = false }: { drive?: boolean }) {
         <InfoBox>
           登录成功。你的账号在另一处的会话已被终止——同一账号同一时刻只允许一处在线。
         </InfoBox>
-        <button className="pbtn" style={{ width: '100%', height: 36, marginTop: 14 }}
+        <button className="lg-btn" style={{ marginTop: 21 }}
           onClick={() => nav(drive ? '/drive' : '/', { replace: true })}>{drive ? '进入资料夹' : '进入工作台'}</button>
       </>
     );
@@ -69,34 +69,29 @@ export default function Login({ drive = false }: { drive?: boolean }) {
   return frame(
     <>
       {endedReason && (
-        <div style={{ marginBottom: 14 }}>
+        <div className="lg-err">
           <InfoBox>{endedReason.message}</InfoBox>
         </div>
       )}
-      <form onSubmit={submit}>
-        <div className="sect" style={{ fontSize: 13, color: "var(--ink-2)", marginBottom: 6 }}>账号</div>
-        <input className="inp" name="username" style={{ height: 42, fontSize: 15, marginBottom: 14, borderRadius: 10 }}
+      <form onSubmit={submit} className="lg-form">
+        <input className="lg-inp" name="username" placeholder="请输入账号" aria-label="账号"
           value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" />
-        <div className="sect" style={{ fontSize: 13, color: "var(--ink-2)", marginBottom: 6 }}>口令</div>
-        <input className="inp" name="password" type="password" style={{ height: 42, fontSize: 15, marginBottom: 8, borderRadius: 10 }}
+        <input className="lg-inp" name="password" type="password" placeholder="请输入口令" aria-label="口令"
           value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-        <div className="hint" style={{ marginBottom: 14 }}>
-          忘记口令请联系系统管理员重置——本系统不提供自助改密。
-        </div>
-        {error && <div style={{ marginBottom: 12 }}><ErrorBox message={error.message} /></div>}
-        <button className="pbtn" type="submit" disabled={busy || !username || !password}
-          style={{ width: '100%', height: 42, fontSize: 15, borderRadius: 10 }}>
+        <div className="lg-hint">忘记口令请联系系统管理员重置</div>
+        {error && <div className="lg-err"><ErrorBox message={error.message} /></div>}
+        <button className="lg-btn" type="submit" disabled={busy || !username || !password}>
           {busy ? '登录中…' : '登录'}
         </button>
         {(drive || opts.driveOnly) && (
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--ink-2)', marginTop: 14 }}>
-            第一次用？<button type="button" className="kb kb-text kb-sm" style={{ height: 'auto', padding: 0, fontSize: 13 }} onClick={() => guide.open()}>看使用教程</button>
+          <div className="lg-foot">
+            第一次用？<button type="button" className="lg-link" onClick={() => guide.open()}>看使用教程</button>
             <GuideHost groups={LOGIN_GROUPS} here="enter" paths={{}} canTry={false} />
           </div>
         )}
         {opts.signup && (
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--ink-2)', marginTop: 16 }}>
-            还没有账号？<Link to={drive ? '/drive/register' : '/register'} style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>注册账号</Link>
+          <div className="lg-foot">
+            还没有账号？<Link to={drive ? '/drive/register' : '/register'} className="lg-link">注册账号</Link>
           </div>
         )}
       </form>

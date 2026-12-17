@@ -29,7 +29,7 @@ export default function ChangePassword({ drive }: { drive: boolean }) {
     } finally { setBusy(false); }
   };
   return (
-    <AuthFrame driveOnly={drive || !!profile?.driveOnly} note={`${profile?.displayName ?? ''}，第一次登录请先改掉默认口令`}>
+    <AuthFrame driveOnly={drive || !!profile?.driveOnly} title="修改口令" note={`${profile?.displayName ?? ''}，第一次登录请先改掉默认口令`}>
       <form onSubmit={(e) => void submit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <b style={{ fontSize: 17, fontWeight: 600 }}>改口令</b>
         <label><span style={lab}>原口令（默认口令）</span><input className="inp" type="password" style={box} value={old} onChange={(e) => setOld(e.target.value)} autoFocus autoComplete="current-password" /></label>
