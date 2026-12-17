@@ -12,7 +12,7 @@ import type { EqKind, PidLayout } from './pidLayout';
 import { KIND_NAMES, inline, isActuated, isUtility, layoutPid, makeEq, parseTag } from './pidLayout';
 import { Equipment, InstBubble, Relief, Sheet, ValveBody, exportPid } from './PidDrawing';
 import type { Pid } from './pidEdit';
-import { KIND_LABEL, eqKind, nextEqTag, nextInstTag, nextLineId, normalize, removeEq, removeLine, renameEq, renameInst, renameLine, say, splitLine } from './pidEdit';
+import { KIND_LABEL, eqKind, livePid, nextEqTag, nextInstTag, nextLineId, normalize, removeEq, removeLine, renameEq, renameInst, renameLine, say, splitLine } from './pidEdit';
 import type { CheckItem, Sel } from './pidCheck';
 import { checkPid } from './pidCheck';
 
@@ -36,11 +36,14 @@ const VALVE_NAME = new Map(PALETTE_VALVE.map((v) => [v.type, v.label]));
 
 export interface PidEditorProps {
   draft: string; title: string; data: D; rev: number; sessionId: string | null; busy: boolean;
+  /** 助手还在画：图跟着数据一点点长出来，画完之前不能动手改 */
+  live?: boolean;
   onChange: (data: D, rev: number) => void; onAsk: (text: string) => void; onClose: () => void;
 }
 
-export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, onChange, onAsk, onClose }: PidEditorProps) {
-  const [p, setP] = useState<Pid>(() => normalize(data));
+export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, live = false, onChange, onAsk, onClose }: PidEditorProps) {
+  const [p, setP] = useState<Pid>(() => normalize(live ? livePid(data) : data));
+  useEffect(() => { if (live) setP(normalize(livePid(data))); }, [live, data]);
   const [undo, setUndo] = useState<Pid[]>([]);
   const [redo, setRedo] = useState<Pid[]>([]);
   const [sel, setSel] = useState<Sel>(null);
@@ -71,6 +74,8 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, onCh
   }, [lay.width, lay.height]);
   const fitted = useRef(false);
   useEffect(() => { if (!fitted.current && canvas.current) { fitted.current = true; fit(); } }, [fit]);
+  // 助手还在画：图变大了就跟着整张放进来
+  useEffect(() => { if (live) fit(); }, [live, fit]);
 
   // ── 存 ──
   const saveTimer = useRef<number>(0);
@@ -250,7 +255,7 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, onCh
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select, [contenteditable]')) return;
+      if (t.closest('input, textarea, select, [contenteditable]') || live) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); step(!e.shiftKey); return; }
       if (e.key === 'Escape') { setSel(null); setLineFrom(null); setTool('select'); setTip(null); setMenu(null); }
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); delSel(); }
@@ -283,10 +288,10 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, onCh
 
   const items = [...check.hazard, ...check.basic];
   const warns = items.filter((x) => !x.ok).length;
-  const saveText = !sessionId ? '这条对话还没存，改动只在这页' : save === 'saved' ? '已保存' : save === 'saving' ? '保存中…' : save === 'failed' ? '没存上' : '有改动';
+  const saveText = live ? '助手正在画…' : !sessionId ? '这条对话还没存，改动只在这页' : save === 'saved' ? '已保存' : save === 'saving' ? '保存中…' : save === 'failed' ? '没存上' : '有改动';
 
   return (
-    <aside className="pide" aria-label="画图栏">
+    <aside className={'pide' + (live ? ' live' : '')} aria-label="画图栏" aria-busy={live}>
       <div className="pide-hd">
         <b className="pide-t" title={name}>{name}</b>
         <span className="pide-rev">第 {rev} 版 · <i className={save === 'failed' ? 'bad' : ''}>{saveText}</i></span>
@@ -336,15 +341,20 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, onCh
           <RailBtn on={palette !== null} icon="shapes" label="图形库" onClick={() => setPalette(palette ? null : 'eq')} />
         </div>
 
-        <div className={'pide-canvas tool-' + tool} ref={canvas} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
-          onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+        <div className={'pide-canvas tool-' + tool} ref={canvas} onPointerDown={live ? undefined : onDown} onPointerMove={live ? undefined : onMove} onPointerUp={live ? undefined : onUp} onWheel={onWheel}
+          onDragOver={(e) => e.preventDefault()} onDrop={live ? undefined : onDrop}>
           <div className="pide-paper" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, width: lay.width, height: lay.height }}>
             <Sheet lay={lay} title={name} project={s(p.project)} no={s(p.drawing_no)} notes={p.notes} sel={sel} edit />
             {ghost && <div className="pide-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h }} />}
           </div>
-          {tip && <div className="pide-hint pide-float">{tip}<button type="button" aria-label="知道了" onClick={() => setTip(null)}><Icon name="x" size={12} /></button></div>}
+          {live && (
+            <div className="pide-hint pide-float pide-live"><span className="pide-dot" />
+              助手正在画{p.equipment.length > 0 ? `：已画 ${p.equipment.length} 台设备、${p.lines.length} 条管线、${p.instruments.length} 个仪表` : '，设备马上出来'}。画完就能动手改
+            </div>
+          )}
+          {!live && tip && <div className="pide-hint pide-float">{tip}<button type="button" aria-label="知道了" onClick={() => setTip(null)}><Icon name="x" size={12} /></button></div>}
           {palette && <Palette tab={palette} setTab={setPalette} onClose={() => setPalette(null)} />}
-          {showCheck && <CheckPanel process={check.process} items={items} onPick={(x) => x.sel && setSel(x.sel)} onClose={() => setShowCheck(false)} />}
+          {showCheck && !live && <CheckPanel process={check.process} items={items} onPick={(x) => x.sel && setSel(x.sel)} onClose={() => setShowCheck(false)} />}
         </div>
 
         <Props p={p} lay={lay} sel={sel} setSel={setSel} apply={apply} onAsk={onAsk} busy={busy} onDelete={delSel} />

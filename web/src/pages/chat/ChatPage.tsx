@@ -171,6 +171,17 @@ export default function ChatPage() {
   // 右侧画图栏：开着哪张 PID（卡片编号）。开着时助手改图在这张上接着改
   const [pidEdit, setPidEdit] = useState<{ draft: string; title: string } | null>(null);
   const pidEditRef = useRef(pidEdit);
+  const pidClosed = useRef(new Set<string>());   // 用户自己关掉的那张，助手接着画也不再自动弹开
+  // 助手开始画 PID（或画好了）：右边打开画图栏跟着画；已经开着的换到这张。屏幕太窄时不自动开，点卡片上的「在右边改」
+  const autoPid = (p: Record<string, unknown>) => {
+    if (p.kind !== 'block' || p.block !== 'pid' || typeof p.draft !== 'string') return;
+    const cur = pidEditRef.current;
+    if (cur?.draft === p.draft || pidClosed.current.has(p.draft) || (!cur && window.innerWidth < 1100)) return;
+    setPanel(null); setRefs(null);
+    const next = { draft: p.draft, title: (p.title as string) || cur?.title || '管道及仪表流程图' };
+    pidEditRef.current = next;
+    setPidEdit(next);
+  };
   useEffect(() => { pidEditRef.current = pidEdit; }, [pidEdit]);
   const [webTabs, setWebTabs] = useState<WebTab[]>([]);
   const [webActive, setWebActive] = useState(0);
@@ -395,6 +406,7 @@ export default function ChatPage() {
             case 'artifact_draft':
               // 卡片还在写：按调用编号放进去，后来的草稿换掉前面的（表格一行一行长出来）
               setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
+              autoPid(p);
               break;
             case 'artifact_settle':
               // 这张卡写完了：正式卡片已经换上的留着，没换上的（类型不对、太长被拒、这一轮重来）草稿收掉
@@ -405,11 +417,7 @@ export default function ChatPage() {
               setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
               // 助手读了网页：右侧跟着打开（阅读模式）
               if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
-              // 助手画好一张 PID：右边直接打开画图栏（像设计工具那样，图出来就能动手改）；已经开着的换到新的这张。屏幕太窄时不自动开，点卡片上的「在右边改」
-              if (p.kind === 'block' && p.block === 'pid' && !p.partial && typeof p.draft === 'string' && (pidEditRef.current || window.innerWidth >= 1100)) {
-                setPanel(null); setRefs(null);
-                setPidEdit({ draft: p.draft, title: (p.title as string) || pidEditRef.current?.title || '管道及仪表流程图' });
-              }
+              autoPid(p);
               break;
             case 'websearch':
               // 助手联网搜索了：右侧打开排第一的结果
@@ -766,11 +774,13 @@ export default function ChatPage() {
   // 画图栏开着的那张卡：数据、版本号从对话里拿（改了存回同一张卡）
   const pidArt = useMemo(() => {
     if (!pidEdit) return null;
-    for (const m of msgs) for (const a of m.artifacts ?? []) if (a.kind === 'block' && a.draft === pidEdit.draft && !a.partial) return a;
-    return null;
+    // 画好的那张优先；还在画的草稿也拿来，右边跟着长出来
+    let live = null;
+    for (const m of msgs) for (const a of m.artifacts ?? []) if (a.kind === 'block' && a.draft === pidEdit.draft) { if (!a.partial) return a; live = a; }
+    return live;
   }, [msgs, pidEdit]);
   const pidCtx = useMemo(() => ({
-    open: (draft: string, title: string) => { setPanel(null); setRefs(null); setPidEdit({ draft, title }); },
+    open: (draft: string, title: string) => { pidClosed.current.delete(draft); setPanel(null); setRefs(null); setPidEdit({ draft, title }); },
     active: pidEdit?.draft ?? null,
   }), [pidEdit]);
   const updatePid = useCallback((draft: string, data: unknown, rev: number) => {
@@ -907,9 +917,9 @@ export default function ChatPage() {
         </div>
 
         {pidEdit && pidArt && (
-          <PidEditor key={pidEdit.draft} draft={pidEdit.draft} title={pidArt.title || pidEdit.title} data={(pidArt.data ?? {}) as Record<string, unknown>}
-            rev={pidArt.rev ?? 1} sessionId={qaSessionId} busy={busy} onChange={(d, r) => updatePid(pidEdit.draft, d, r)}
-            onAsk={(t) => void send(t)} onClose={() => setPidEdit(null)} />
+          <PidEditor key={pidEdit.draft + (pidArt.partial ? '~live' : '')} draft={pidEdit.draft} title={pidArt.title || pidEdit.title} data={(pidArt.data ?? {}) as Record<string, unknown>}
+            rev={pidArt.rev ?? 1} sessionId={qaSessionId} busy={busy} live={!!pidArt.partial} onChange={(d, r) => updatePid(pidEdit.draft, d, r)}
+            onAsk={(t) => void send(t)} onClose={() => { pidClosed.current.add(pidEdit.draft); setPidEdit(null); }} />
         )}
         {genSessionId && showPreview && !panel && !pidEdit && (
           <LivePreview sessionId={genSessionId} title={genTitle} revision={revision}

@@ -6,6 +6,7 @@ import { exportXlsx, followupsMail, list, s, strs } from './util';
 import { Callout, Chart, Checklist, Flow, Formula, Metrics, Options, Quote, Steps, Timeline } from './General';
 import { Bom, Clause, Datasheet, Deviation, FaultTree, Followups, Gantt, Match, OpWindow, Properties, RiskMatrix } from './Industry';
 import { Equipment, Interlock, Molecule, Pfd, Pid, Reaction, Thermal } from './Chem';
+import { livePid } from './pid/pidEdit';
 import { chemRows } from './chemData';
 import { downloadText, serializeSvg, svgToPng } from '../../../components/code/text';
 import { Btn, FootNote, ResultCard } from '../../../components/Kit';
@@ -110,7 +111,7 @@ export function BlockCard({ a, draft = false }: { a: { block: string; title: str
       case 'followups': return <Followups d={d} />;
       case 'gantt': return <Gantt d={d} />;
       case 'pfd': return <Pfd d={d} />;
-      case 'pid': return <Pid d={d} title={a.title} draft={draft || typeof a.draft !== 'string' ? undefined : a.draft} />;
+      case 'pid': return <Pid d={draft ? livePid(d) : d} title={a.title} draft={draft || typeof a.draft !== 'string' ? undefined : a.draft} />;
       case 'molecule': return <Molecule d={d} />;
       case 'reaction': return <Reaction d={d} />;
       case 'equipment': return <Equipment d={d} />;

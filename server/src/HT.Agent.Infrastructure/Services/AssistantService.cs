@@ -3441,8 +3441,9 @@ public sealed class AssistantService(
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    /// <summary>画一半没法看的组件（图、图表、诊断树、甘特图）：草稿只出一个「正在画」的框，写完整张再出来。</summary>
-    private static readonly HashSet<string> WholeKinds = ["chart", "flow", "fault_tree", "risk_matrix", "gantt", "pfd", "pid", "molecule", "reaction", "equipment", "thermal"];
+    /// <summary>画一半没法看的组件（图、图表、诊断树、甘特图）：草稿只出一个「正在画」的框，写完整张再出来。
+    /// 管道仪表图不在里面：设备、管线一台一条写完就发，右边画图栏跟着一点点长出来。</summary>
+    private static readonly HashSet<string> WholeKinds = ["chart", "flow", "fault_tree", "risk_matrix", "gantt", "pfd", "molecule", "reaction", "equipment", "thermal"];
 
     /// <summary>show_block / show_table 写到一半的参数 → 卡片草稿（只放已经写完的行）；还认不出是什么卡片时返回 null。
     /// 草稿不核对、不存，只给界面看；正式卡片执行时另发。</summary>

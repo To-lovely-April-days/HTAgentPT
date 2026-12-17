@@ -432,3 +432,11 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .pide-ask button { position: absolute; right: 7px; bottom: 7px; width: 28px; height: 28px; border: none; border-radius: 50%; background: #340FF7; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .pide-ask button:disabled { background: #C9C6F5; cursor: default; }
 .pide-export-src { position: fixed; left: -100000px; top: 0; pointer-events: none; }
+
+/* 助手还在画：工具栏、属性栏先灰着，画布上一条「正在画」 */
+.pide.live .pide-rail, .pide.live .pide-props { opacity: .45; pointer-events: none; }
+.pide.live .pide-hd .pide-ib:not([aria-label='关掉画图栏']), .pide.live .pide-hd .pide-btn { opacity: .45; pointer-events: none; }
+.pide-live { display: inline-flex; align-items: center; gap: 8px; }
+.pide-dot { width: 8px; height: 8px; border-radius: 50%; background: #340FF7; animation: pide-pulse 1.2s ease-in-out infinite; flex: none; }
+@keyframes pide-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .pide-dot { animation: none; } }

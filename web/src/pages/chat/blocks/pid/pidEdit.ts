@@ -128,6 +128,17 @@ export function splitLine(p: Pid, i: number, tag: string): Pid {
   return { ...p, lines: [...p.lines.slice(0, i), first, second, ...p.lines.slice(i + 1)] };
 }
 
+/** 助手还在画的半张图：只留两头设备都已经画出来的管线、装在已有东西上的仪表，免得先冒出一堆接续标记；联锁等画完再出。 */
+export function livePid(d: D): D {
+  const eqs = list(d.equipment);
+  const tags = new Set(eqs.map((e) => s(e.tag)));
+  const has = (t: unknown) => !s(t) || tags.has(s(t));
+  const lines = list(d.lines).filter((l) => has(l.from) && has(l.to));
+  const ids = new Set(lines.map((l) => s(l.id)));
+  const instruments = list(d.instruments).filter((i) => tags.has(s(i.on)) || ids.has(s(i.on)));
+  return { ...d, equipment: eqs, lines, instruments, interlocks: [] };
+}
+
 export const eqKind = (e: D) => kindOf(s(e.type) || s(e.label) || s(e.tag));
 /** 「改动记录」里一句话说改了什么。 */
 export const say = {
