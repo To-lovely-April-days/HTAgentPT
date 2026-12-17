@@ -4,6 +4,7 @@ using HT.Agent.Application.Abstractions;
 using HT.Agent.Domain;
 using HT.Agent.Infrastructure.Clients;
 using HT.Agent.Infrastructure.Persistence;
+using HT.Agent.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,12 +12,13 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace HT.Agent.Api.Controllers;
 
-/// <summary>首页「为你推荐」：本人选的兴趣方向（「你最近在做什么？」那个框）和按方向推的近期论文（OpenAlex）。</summary>
+/// <summary>首页「为你推荐」：按这个人自己的情况推近期论文（OpenAlex）——助手记下的他在做的事（长期记忆）排在前面，
+/// 再加上他选的兴趣方向（「你最近在做什么？」那个框）。卡片上的图是论文里的真图（PaperCoverService）。</summary>
 [ApiController]
 [Route("api/discover")]
 [Authorize]
 public partial class DiscoverController(AppDbContext db, ICurrentUser me, LiteratureClient lit, IRuntimeConfig config,
-    IMemoryCache cache, ILogger<DiscoverController> logger) : ControllerBase
+    IMemoryCache cache, IChatModelClient llm, PaperCoverService covers, ILogger<DiscoverController> logger) : ControllerBase
 {
     /// <summary>一个兴趣方向：属于哪一栏、哪一组，名字，去论文库查的英文关键词。</summary>
     public record Topic(string Tab, string Group, string Name, string Query);
@@ -102,17 +104,18 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
         return Ok(new { interests = names });
     }
 
-    /// <summary>按方向推论文，一页 12 篇。同样几个方向的人共用 6 小时缓存，论文库不会被同一个问题反复查。</summary>
+    /// <summary>推论文，一页 12 篇。方向：先是从这个人的记忆里读出来的（最多 3 个），再是他选的方向；都没有就用「查机理」那一栏。
+    /// 同样几个方向共用 6 小时缓存，论文库不会被同一个问题反复查。</summary>
     [HttpGet("recommend")]
     public async Task<IActionResult> Recommend([FromQuery] int page, CancellationToken ct)
     {
         page = Math.Clamp(page, 1, 20);
         var raw = await db.Users.AsNoTracking().Where(u => u.Id == me.UserId).Select(u => u.Interests).FirstOrDefaultAsync(ct);
         var names = Parse(raw);
-        var topics = Catalog.Where(t => names.Contains(t.Name)).ToList();
+        var topics = (await MemoryTopicsAsync(ct)).Concat(Catalog.Where(t => names.Contains(t.Name))).ToList();
         if (topics.Count == 0) topics = Catalog.Where(t => t.Tab == "查机理").ToList();
 
-        var key = "discover:" + string.Join("|", topics.Select(t => t.Name).Order()) + ":" + page;
+        var key = "discover:" + string.Join("|", topics.Select(t => t.Name + "=" + t.Query).Order()) + ":" + page;
         if (cache.TryGetValue(key, out List<Rec>? hit) && hit is not null)
             return Ok(new { items = hit, more = hit.Count >= PageSize });
 
@@ -126,8 +129,11 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
         {
             try
             {
-                var got = await lit.RecentPapersAsync(t.Query, page, per, mailto, ct);
-                return got.Select(p => new Rec(CleanTitle(p.Title), t.Name, p.Meta, p.Url)).ToList();
+                // 多取一倍，拿得到论文图的（Elsevier、Springer Nature、有开放 PDF 的）排前面
+                var got = await lit.RecentPapersAsync(t.Query, page, per * 2, mailto, ct);
+                return got.Select(p => new Rec(CleanTitle(p.Title), t.Name, p.Meta, p.Url,
+                        p.WorkId is { } w && PaperCoverService.IsWorkId(w) && PaperCoverService.Likely(p.Url, p.HasPdf) ? $"/api/discover/cover/{w}" : null))
+                    .OrderBy(r => r.Cover is null).Take(per).ToList();
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -147,8 +153,67 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
         return Ok(new { items, more = items.Count >= PageSize });
     }
 
-    /// <summary>一篇推荐：标题、按哪个方向推的、出处（期刊 · 年份 · 被引）、链接。</summary>
-    public record Rec(string Title, string Tag, string Meta, string Url);
+    /// <summary>一篇推荐：标题、按哪个方向推的、出处（期刊 · 年份 · 被引）、链接、封面图地址（没有开放 PDF 的是 null）。</summary>
+    public record Rec(string Title, string Tag, string Meta, string Url, string? Cover);
+
+    /// <summary>卡片上的论文图：论文里最大的一张插图，没有就是第一页上半截。第一次要下全文，慢一点；做好的存着。</summary>
+    [HttpGet("cover/{id}")]
+    public async Task<IActionResult> Cover(string id, CancellationToken ct)
+    {
+        if (!PaperCoverService.IsWorkId(id)) return NotFound();
+        var img = await covers.GetAsync(id, ct);
+        if (img is null) return NotFound();
+        Response.Headers.CacheControl = "private, max-age=604800";
+        return File(img, PaperCoverService.ContentType(img) ?? "image/jpeg");
+    }
+
+    /// <summary>从助手记下的这个人在做的事（长期记忆）里读出最多 3 个文献方向：中文短标签 + 英文检索词。
+    /// 记忆没变就用上次读的（缓存一天）；没有记忆、模型不通都当没有，照样按选的方向推。</summary>
+    private async Task<List<Topic>> MemoryTopicsAsync(CancellationToken ct)
+    {
+        var mems = await db.UserMemories.AsNoTracking().Where(m => m.UserId == me.UserId)
+            .OrderByDescending(m => m.UpdatedAt).Take(30).Select(m => m.Text).ToListAsync(ct);
+        if (mems.Count == 0) return [];
+        var text = string.Join("\n", mems.Select(m => "- " + (m.Length > 200 ? m[..200] : m)));
+        var key = "discover-mem:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..24];
+        if (cache.TryGetValue(key, out List<Topic>? hit) && hit is not null) return hit;
+        var list = new List<Topic>();
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(25));
+            var answer = await llm.CompleteAsync(
+            [
+                new ChatTurn("system", "你帮一位化工企业的员工挑他会想看的学术论文方向。下面是助手记下的关于他的事（在做的项目、设备、工艺、客户、偏好）。"
+                    + "从里面读出他眼下真正在做的技术方向，最多 3 个，越具体越好（比如具体的反应、设备、物料、工况），只取和化工技术有关的；"
+                    + "客户名、人名、价格这类不要。每个方向给一个中文短标签（2 到 8 个字）和一串去英文论文库检索用的英文关键词（3 到 6 个词）。"
+                    + "只回 JSON 数组，比如 [{\"tag\":\"加氢釜放大\",\"query\":\"hydrogenation reactor scale-up mass transfer\"}]；读不出就回 []。"),
+                new ChatTurn("user", text),
+            ], cts.Token);
+            var s = answer.IndexOf('[');
+            var e = answer.LastIndexOf(']');
+            if (s >= 0 && e > s)
+            {
+                using var doc = JsonDocument.Parse(answer[s..(e + 1)]);
+                foreach (var x in doc.RootElement.EnumerateArray())
+                {
+                    if (x.ValueKind != JsonValueKind.Object) continue;
+                    var tag = x.TryGetProperty("tag", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()!.Trim() : "";
+                    var q = x.TryGetProperty("query", out var qq) && qq.ValueKind == JsonValueKind.String ? qq.GetString()!.Trim() : "";
+                    if (tag.Length is 0 or > 12 || q.Length is < 3 or > 120) continue;
+                    list.Add(new Topic("记忆", "记忆", tag, q));
+                    if (list.Count == 3) break;
+                }
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogInformation("为你推荐：从记忆里读方向没读出来（{Why}）", e.Message);
+            return [];
+        }
+        cache.Set(key, list, TimeSpan.FromDays(1));
+        return list;
+    }
 
     private static List<string> Parse(string? raw)
     {

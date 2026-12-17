@@ -1,12 +1,13 @@
-// 首页「为你推荐」（设计稿「首页-为你推荐」）：四列卡片——浅紫底上一张论文页的图，下面论文标题和一个灰标签（按哪个方向推的）。
-// 点卡片在新窗口看原文（DOI）。底下「发现更多科研内容」再取一页。方向在「你最近在做什么？」里选，标题右边「换方向」能再打开。
-import { useState } from 'react';
+// 首页「为你推荐」（设计稿「首页-为你推荐」）：四列卡片——浅紫底上一张论文里的真图，下面论文标题和一个灰标签（按哪个方向推的）。
+// 推什么跟着人走：助手记下的他在做的事排前面，再是他在「你最近在做什么？」里选的方向（标题右边「换方向」能再打开）。
+// 点卡片在新窗口看原文（DOI）。底下「发现更多科研内容」再取一页。
+import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { get } from '../../../lib/api';
+import { fetchBlobUrl, get } from '../../../lib/api';
 import { Icon } from '../../../components/Icons';
 import { InterestPicker } from './InterestPicker';
 
-interface Rec { title: string; tag: string; meta: string; url: string }
+interface Rec { title: string; tag: string; meta: string; url: string; cover: string | null }
 interface RecPage { items: Rec[]; more: boolean; error?: string }
 export interface Interests { picked: boolean; interests: string[] }
 
@@ -34,7 +35,7 @@ export function Recommend() {
       <div className="hrc-grid">
         {items.map((x) => (
           <a key={x.url + x.title} className="hrc-card" href={x.url} target="_blank" rel="noreferrer" title={x.meta ? `${x.title}\n${x.meta}` : x.title}>
-            <span className="hrc-img"><img src="/front/paper.png" alt="" loading="lazy" /></span>
+            <span className="hrc-img"><Cover src={x.cover} /></span>
             <span className="hrc-n">{x.title}</span>
             <span className="hrc-tag">{x.tag}</span>
           </a>
@@ -52,4 +53,36 @@ export function Recommend() {
       {(ask || pickOpen) && mine.data && <InterestPicker initial={mine.data.interests} onClose={() => setPickOpen(false)} />}
     </section>
   );
+}
+
+// 论文图第一次要服务器去下全文、挑插图，慢；一次只取两张，别占满浏览器的连接把别的请求堵住。取到的记住，翻回来不再取。
+const got = new Map<string, string | null>();
+let running = 0;
+const waiting: (() => void)[] = [];
+async function load(src: string): Promise<string | null> {
+  if (got.has(src)) return got.get(src) ?? null;
+  if (running >= 2) await new Promise<void>((r) => waiting.push(r));
+  running++;
+  try {
+    const u = await fetchBlobUrl(src).catch(() => null);
+    got.set(src, u);
+    return u;
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
+}
+
+/** 论文里的真图；还没取到、这篇没有开放全文的，先放稿里那张论文页的示意图。 */
+function Cover({ src }: { src: string | null }) {
+  const [url, setUrl] = useState<string | null>(src ? got.get(src) ?? null : null);
+  useEffect(() => {
+    if (!src || got.has(src)) return;
+    let alive = true;
+    void load(src).then((u) => { if (alive) setUrl(u); });
+    return () => { alive = false; };
+  }, [src]);
+  return url
+    ? <img className="hrc-cv" src={url} alt="" />
+    : <img src="/front/paper.png" alt="" loading="lazy" />;
 }

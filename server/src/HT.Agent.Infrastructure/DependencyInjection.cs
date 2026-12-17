@@ -117,6 +117,7 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(WebFetcher.CreateHandler);
         services.AddSingleton<SandboxClient>();
         services.AddSingleton<OfficeCheckClient>();
+        services.AddSingleton<PaperCoverService>();
         services.AddSingleton<BrowserClient>();
         services.AddSingleton<DwsimClient>();
         services.AddScoped<ProcessSimRunner>();

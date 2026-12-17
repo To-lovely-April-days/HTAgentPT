@@ -9,8 +9,9 @@ namespace HT.Agent.Infrastructure.Clients;
 /// 专利：欧洲专利局 OPS（免费，需在 developers.epo.org 注册拿一对密钥；含中国专利）。没配密钥就只查论文。</summary>
 public class LiteratureClient(IHttpClientFactory http)
 {
-    /// <summary>FullText：开放获取的全文地址（PDF 或出版社全文页），没有就是 null。</summary>
-    public record Item(string Kind, string Title, string Meta, string Abstract, string Url, string? FullText = null);
+    /// <summary>FullText：开放获取的全文地址（PDF 或出版社全文页），没有就是 null。
+    /// WorkId：OpenAlex 的论文编号（W 开头）；HasPdf：有开放的 PDF（首页推荐拿它做封面图）。</summary>
+    public record Item(string Kind, string Title, string Meta, string Abstract, string Url, string? FullText = null, string? WorkId = null, bool HasPdf = false);
 
     // ── 论文 ──────────────────────────────────────────
     /// <summary>fullTextOnly：只要有开放全文的（要读具体实验条件时用）。</summary>
@@ -30,7 +31,7 @@ public class LiteratureClient(IHttpClientFactory http)
         var since = DateTime.UtcNow.AddYears(-3).ToString("yyyy-MM-dd");
         var url = $"https://api.openalex.org/works?search={Uri.EscapeDataString(query)}"
                   + $"&filter=from_publication_date:{since},type:article&per-page={take}&page={page}"
-                  + "&select=id,doi,display_name,publication_year,cited_by_count,primary_location,abstract_inverted_index,open_access,best_oa_location"
+                  + "&select=id,doi,display_name,publication_year,cited_by_count,primary_location,abstract_inverted_index,open_access,best_oa_location,locations"
                   + (string.IsNullOrWhiteSpace(mailto) ? "" : $"&mailto={Uri.EscapeDataString(mailto)}");
         using var doc = JsonDocument.Parse(await http.CreateClient("tools").GetStringAsync(url, ct));
         return Works(doc);
@@ -51,9 +52,21 @@ public class LiteratureClient(IHttpClientFactory http)
             var doi = Str(w, "doi");
             var link = doi ?? Str(w, "id") ?? "";
             var meta = string.Join(" · ", new[] { venue, year, cited > 0 ? $"被引 {cited}" : null }.Where(s => !string.IsNullOrEmpty(s)));
-            list.Add(new Item("论文", title, meta, Abstract(w), link, FullTextUrl(w)));
+            var id = Str(w, "id");
+            var workId = id is null ? null : id[(id.LastIndexOf('/') + 1)..];
+            list.Add(new Item("论文", title, meta, Abstract(w), link, FullTextUrl(w), workId, HasPdf(w)));
         }
         return list;
+    }
+
+    /// <summary>有没有哪一处给了开放的 PDF 地址。</summary>
+    private static bool HasPdf(JsonElement w)
+    {
+        if (w.TryGetProperty("best_oa_location", out var b) && b.ValueKind == JsonValueKind.Object && Str(b, "pdf_url") is { Length: > 0 }) return true;
+        if (w.TryGetProperty("locations", out var ls) && ls.ValueKind == JsonValueKind.Array)
+            foreach (var l in ls.EnumerateArray())
+                if (l.ValueKind == JsonValueKind.Object && Str(l, "pdf_url") is { Length: > 0 }) return true;
+        return false;
     }
 
     /// <summary>开放获取的全文：优先 PDF，其次出版社的全文页；不是开放获取就没有。</summary>

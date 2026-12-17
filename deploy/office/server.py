@@ -2,6 +2,7 @@
 POST /check（multipart 字段 file）→ 检查助手做的文件能不能用：能不能打开、Excel 公式重算后有没有错、Word 修订批注各几处、几页。
 POST /render?width=480&max=40（multipart 字段 file，PPT / Word / PDF）→ 每页转一张 JPEG：{"pages": [base64...], "total": 总页数}。
 PPT 模板库的缩略图、助手做的 PPT 在文件卡上的每页预览都用它。
+POST /cover?width=560（multipart 字段 file，论文 PDF）→ 一张 JPEG 封面：前 4 页里最大的那张插图；没有像样的插图就用第一页的上半截。首页「为你推荐」用。
 
 每次转换用独立的临时目录和 LibreOffice 用户配置，跑完删掉；同一时间只转一份（LibreOffice 不适合并发）。
 只在容器网络里可见，不对外开端口。
@@ -195,6 +196,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._check()
         if self.path.startswith("/render"):
             return self._render()
+        if self.path.startswith("/cover"):
+            return self._cover()
         if self.path != "/convert":
             return self._send(404, b'{"error":"not found"}')
         length = int(self.headers.get("Content-Length") or 0)
@@ -293,6 +296,75 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(body).encode(), "application/json; charset=utf-8")
         except subprocess.TimeoutExpired:
             self._send(504, b'{"error":"timeout"}')
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def _cover(self):
+        from urllib.parse import parse_qs, urlparse
+        from PIL import Image
+        q = parse_qs(urlparse(self.path).query)
+        width = max(200, min(int((q.get("width") or ["560"])[0]), 1200))
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > MAX_IN:
+            return self._send(413, b'{"error":"file too large"}')
+        form = cgi.FieldStorage(fp=self.rfile, headers=self.headers,
+                                environ={"REQUEST_METHOD": "POST", "CONTENT_TYPE": self.headers.get("Content-Type", "")})
+        if "file" not in form or not getattr(form["file"], "file", None):
+            return self._send(400, b'{"error":"missing file"}')
+        work = tempfile.mkdtemp(prefix="cov-")
+        try:
+            pdf = os.path.join(work, "paper.pdf")
+            with open(pdf, "wb") as f:
+                shutil.copyfileobj(form["file"].file, f)
+            img = None
+            # ① 插图：pdfimages 列出前 4 页的图，挑最大的一张横向的（期刊封面、出版社标志多是竖的或很小）
+            lst = subprocess.run(["pdfimages", "-list", "-f", "1", "-l", "4", pdf], capture_output=True, text=True, timeout=30)
+            best = None
+            for line in lst.stdout.splitlines()[2:]:
+                c = line.split()
+                if len(c) < 5 or c[2] != "image" or not c[1].isdigit() or not c[3].isdigit() or not c[4].isdigit():
+                    continue
+                w, h = int(c[3]), int(c[4])
+                if w < 400 or h < 250 or not (0.9 <= w / h <= 3.2):
+                    continue
+                if best is None or w * h > best[1]:
+                    best = (int(c[1]), w * h)
+            if best is not None:
+                subprocess.run(["pdfimages", "-png", "-f", "1", "-l", "4", pdf, os.path.join(work, "im")], capture_output=True, timeout=60)
+                for name in os.listdir(work):
+                    if name.startswith("im-") and int(re.sub(r"\D", "", name) or -1) == best[0]:
+                        try:
+                            img = Image.open(os.path.join(work, name))
+                            img.load()
+                        except Exception:
+                            img = None
+                        break
+            # ② 没有像样的插图：第一页的上半截（标题、作者、摘要）
+            if img is None:
+                subprocess.run(["pdftoppm", "-png", "-r", "110", "-f", "1", "-l", "1", "-singlefile", pdf, os.path.join(work, "p1")],
+                               capture_output=True, timeout=60)
+                p1 = os.path.join(work, "p1.png")
+                if not os.path.exists(p1):
+                    return self._send(422, b'{"error":"not a readable pdf"}')
+                page = Image.open(p1)
+                pw, ph = page.size
+                img = page.crop((0, 0, pw, min(ph, int(pw * 211 / 289))))
+            if img.mode not in ("RGB", "L"):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                rgba = img.convert("RGBA")
+                bg.paste(rgba, mask=rgba.split()[3])
+                img = bg
+            img = img.convert("RGB")
+            if img.width > width:
+                img = img.resize((width, max(1, round(img.height * width / img.width))), Image.LANCZOS)
+            out = os.path.join(work, "cover.jpg")
+            img.save(out, "JPEG", quality=82, optimize=True)
+            with open(out, "rb") as f:
+                self._send(200, f.read(), "image/jpeg")
+        except subprocess.TimeoutExpired:
+            self._send(504, b'{"error":"timeout"}')
+        except Exception:
+            self._send(500, b'{"error":"cover failed"}')
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
