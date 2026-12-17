@@ -627,6 +627,22 @@ export default function ChatPage() {
   }, [projectReq]); // eslint-disable-line react-hooks/exhaustive-deps
   const newProjectReq = (location.state as { newProject?: number } | null)?.newProject;
   useEffect(() => { if (newProjectReq) setProjectDlg('new'); }, [newProjectReq]);
+  // 技能库里点「使用」：开一条新对话，输入框上先挂好这个技能
+  // （技能清单过一会儿会重新拉，用 n 记住这一下点过了，免得再清一次对话）
+  const useSkillReq = (location.state as { useSkill?: string; n?: number } | null);
+  const skillDone = useRef(0);
+  useEffect(() => {
+    if (!useSkillReq?.useSkill || !useSkillReq.n || skillDone.current === useSkillReq.n || !skills.data) return;
+    skillDone.current = useSkillReq.n;
+    const code = useSkillReq.useSkill;
+    const list = skills.data;
+    setTimeout(() => {
+      window.history.replaceState({}, '');
+      newChat();
+      const row = list.find((s) => s.code === code);
+      if (row) setSkill(row);
+    }, 0);
+  }, [useSkillReq?.n, skills.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const reask = (location.state as { ask?: string } | null)?.ask;
   useEffect(() => {
     if (!reask) return;

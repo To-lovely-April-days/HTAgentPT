@@ -36,6 +36,7 @@ import MetaPage from './pages/admin/MetaPage'
 import QualityPage from './pages/admin/quality/QualityPage'
 import EvolvePage, { EvolveItemPage } from './pages/admin/evolve/EvolvePage'
 import SkillsPage from './pages/admin/skills/SkillsPage'
+import SkillStorePage from './pages/front/SkillStore'
 import HazardDataPage from './pages/admin/HazardDataPage'
 import PptTemplatesPage from './pages/admin/PptTemplatesPage'
 import TemplatesAdminPage from './pages/admin/TemplatesAdminPage'
@@ -121,7 +122,7 @@ function App() {
         <Route path="approvals" element={<ApprovalsPage />} />
         <Route path="prices" element={<PricesPage />} />
         <Route path="discover" element={<ComingPage page="discover" />} />
-        <Route path="skill-store" element={<ComingPage page="skills" />} />
+        <Route path="skill-store" element={<SkillStorePage />} />
         <Route path="agents" element={<ComingPage page="agents" />} />
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminHome />} />

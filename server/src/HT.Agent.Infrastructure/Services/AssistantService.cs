@@ -2310,7 +2310,10 @@ public sealed class AssistantService(
         var rows = await q.OrderBy(s => s.Category).ThenBy(s => s.Name)
             .Select(s => new { s.Id, s.Code, s.Name, s.Description, s.Version, s.Roles }).ToListAsync(ct);
         var internalUser = me.Permissions.Contains(PermissionKeys.QaInternal);
+        // 本人在「技能库」里卸载了的不翻看（后台「试一试」不管这个）
+        var off = test is not null ? new List<string>() : CodeList.Parse(await db.Users.AsNoTracking().Where(u => u.Id == me.UserId).Select(u => u.SkillsOff).FirstOrDefaultAsync(ct));
         return rows.Where(r => test is not null || (r.Roles.Count == 0 ? internalUser : r.Roles.Contains(me.RoleCode, StringComparer.OrdinalIgnoreCase)))
+            .Where(r => !off.Contains(r.Code))
             // 做文件的技能跟着后台开关走：这种文件没开（或这个人不能做），技能也不列
             .Where(r => test is not null || MadeFiles.SkillKind(r.Code) is not { } k || fileKinds.Contains(k))
             .Select(r => new SkillRef(r.Id, r.Code, r.Name, r.Description, r.Version)).ToList();

@@ -180,6 +180,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("interests");
 
+                    b.Property<string>("SkillsOff")
+                        .HasColumnType("text")
+                        .HasColumnName("skills_off");
+
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("boolean")
                         .HasColumnName("must_change_password");

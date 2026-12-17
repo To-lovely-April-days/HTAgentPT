@@ -1,6 +1,7 @@
 // 后台「技能管理」：给助手的专家答题指南。左边按类列出全部技能，右边编辑选中的那个。
 // 格式是开放标准 Agent Skills 的 SKILL.md（代号、什么时候用、正文），能导入社区的技能，也能导出带走。
 import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../../../lib/api';
 import { Icon } from '../../../components/Icons';
@@ -17,7 +18,9 @@ export default function SkillsPage() {
   const meta = useQuery({ queryKey: ['skills-meta'], queryFn: () => get<SkillMeta>('/api/skills/meta'), staleTime: Infinity });
   const [filter, setFilter] = useState<'all' | SkillStatus>('all');
   const [sel, setSel] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  // 前台「技能库」点「添加技能」过来：直接打开新建
+  const loc = useLocation();
+  const [creating, setCreating] = useState(!!(loc.state as { create?: boolean } | null)?.create);
   const [importing, setImporting] = useState(false);
   const items = list.data?.items ?? [];
   const shown = items.filter((s) => filter === 'all' || s.status === filter);

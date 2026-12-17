@@ -22,7 +22,11 @@ public class ChatController(IQaService qa, ICurrentUser me, IAuditWriter audit, 
                 .OrderBy(s => s.Category).ThenBy(s => s.Name)
                 .Select(s => new { s.Code, s.Name, s.Category, s.Description, s.Roles, Ppt = s.Body.Contains("make_ppt") }), ct);
         var internalUser = me.Permissions.Contains(PermissionKeys.QaInternal);
+        // 「技能库」里卸载了的不列
+        var off = CodeList.Parse(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+            db.Users.Where(u => u.Id == me.UserId).Select(u => u.SkillsOff), ct));
         return Ok(rows.Where(r => r.Roles.Count == 0 ? internalUser : r.Roles.Contains(me.RoleCode, StringComparer.OrdinalIgnoreCase))
+            .Where(r => !off.Contains(r.Code))
             .Select(r => new { r.Code, r.Name, r.Category, r.Description, r.Ppt }));
     }
 

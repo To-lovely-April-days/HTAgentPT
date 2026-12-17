@@ -43,6 +43,8 @@ public class AppUser
     public bool MemoryOff { get; set; }
     /// <summary>首页「为你推荐」按这些方向推文献（JSON 字符串数组，存方向的名字）。为空 = 还没选过；"[]" = 选过、点了跳过。</summary>
     public string? Interests { get; set; }
+    /// <summary>本人在「技能库」里卸载的技能（JSON 字符串数组，存技能代号）。卸载了的不在「＋ → 技能」里，助手答这个人的问题时也不翻看。</summary>
+    public string? SkillsOff { get; set; }
     public required string PasswordHash { get; set; }
     public UserKind Kind { get; set; } = UserKind.Employee;
     /// <summary>客户账号绑定的客户编号，仅可见本人名下项目（FR-7.4）。</summary>
