@@ -63,6 +63,8 @@ import type { PlusProps } from './PlusMenu';
 import { scopeLabel } from './composerUtil';
 import type { PluginRow, ProjectRow, Scope, ScopeOptions, SkillRow } from './composerUtil';
 import { ProjectDialog, ProjectHome } from './ProjectHome';
+import { AgentWelcome } from './AgentWelcome';
+import { AGENTS, type AgentDef } from '../front/agentList';
 import type { ProjectEdit } from './ProjectHome';
 import type { PreviewItem } from '../../components/code/preview';
 
@@ -215,6 +217,9 @@ export default function ChatPage() {
   const canScope = has(Perm.QaInternal);
   // 「＋」里点名的技能：只管下一问，发出去就清掉
   const [skill, setSkill] = useState<SkillRow | null>(null);
+  // 从智能体库进来的：第一屏换成这个智能体的欢迎页；技能换了、去掉了就不算了
+  const [agent, setAgent] = useState<AgentDef | null>(null);
+  useEffect(() => { if (agent && skill?.code !== agent.skill) setAgent(null); }, [skill, agent]);
   const skills = useQuery({ queryKey: ['chat-skills'], staleTime: 300_000, queryFn: () => get<SkillRow[]>('/api/chat/skills') });
   // 「＋ → 插件」的工具开关：关掉的记在这台电脑上，以后每一问都带上
   const plugins = useQuery({ queryKey: ['chat-plugins'], staleTime: 300_000, queryFn: () => get<PluginRow[]>('/api/chat/plugins') });
@@ -630,20 +635,21 @@ export default function ChatPage() {
   useEffect(() => { if (newProjectReq) setProjectDlg('new'); }, [newProjectReq]);
   // 技能库里点「使用」：开一条新对话，输入框上先挂好这个技能
   // （技能清单过一会儿会重新拉，用 n 记住这一下点过了，免得再清一次对话）
-  const useSkillReq = (location.state as { useSkill?: string; skillName?: string; n?: number } | null);
+  const useSkillReq = (location.state as { useSkill?: string; skillName?: string; useAgent?: string; n?: number } | null);
   const skillDone = useRef(0);
   useEffect(() => {
     if (!useSkillReq?.useSkill || !useSkillReq.n || skillDone.current === useSkillReq.n || !skills.data) return;
     skillDone.current = useSkillReq.n;
     const code = useSkillReq.useSkill;
     const name = useSkillReq.skillName;
+    const ag = AGENTS.find((x) => x.code === useSkillReq.useAgent && x.skill === code) ?? null;
     const list = skills.data;
     setTimeout(() => {
       window.history.replaceState({}, '');
       newChat();
       // 智能体库来的：背后的技能可能不在「＋ → 技能」菜单里（比如物性查询），照样挂上
       const row = list.find((s) => s.code === code) ?? (name ? { code, name, category: '', description: '' } : undefined);
-      if (row) setSkill(row);
+      if (row) { setSkill(row); setAgent(ag); }
     }, 0);
   }, [useSkillReq?.n, skills.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const reask = (location.state as { ask?: string } | null)?.ask;
@@ -717,8 +723,8 @@ export default function ChatPage() {
     <>
       {project && msgs.length === 0 && <span className="chipx"><i>项目</i><span className="chipx-n">{project.name}</span></span>}
       {skill && (
-        <span className="chipx dark"><i>技能</i><span className="chipx-n">{skill.name}</span>
-          <button type="button" aria-label={`不用技能「${skill.name}」`} onClick={() => setSkill(null)}><Icon name="x" size={12} stroke={2.2} /></button>
+        <span className="chipx dark"><i>{agent ? '智能体' : '技能'}</i><span className="chipx-n">{skill.name}</span>
+          <button type="button" aria-label={`不用${agent ? "智能体" : "技能"}「${skill.name}」`} onClick={() => setSkill(null)}><Icon name="x" size={12} stroke={2.2} /></button>
         </span>
       )}
       {ppt && (
@@ -825,6 +831,11 @@ export default function ChatPage() {
                     composer={(
                       <Composer big busy={busy} attach={attachProps} plus={plus} chips={chips}
                         placeholder={`在「${project?.name ?? '这个项目'}」里问点什么`}>{thinkPicker}</Composer>
+                    )} />
+                ) : agent ? (
+                  <AgentWelcome agent={agent} onAsk={putInComposer}
+                    composer={(
+                      <Composer big attach={attachProps} plus={plus} chips={chips} placeholder={agent.placeholder}>{thinkPicker}</Composer>
                     )} />
                 ) : (
                   <Welcome has={has} name={profile?.displayName ?? ''}

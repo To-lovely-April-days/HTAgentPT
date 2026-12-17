@@ -221,6 +221,34 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .agl-empty { margin: 60px 0 0; text-align: center; font-size: 14px; color: #949494; }
 @media (max-width: 1100px) { .agl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* ===== 智能体欢迎页（从智能体库进来的新对话；选定的方案 B：说明卡 + 示例问题，输入框在下面） ===== */
+.shell.front .chat-view:has(> .agw) { padding: 0; }
+.chat-view > .agw { max-width: none; }
+.agw { flex: 1 0 auto; width: 100%; display: flex; justify-content: center; box-sizing: border-box; padding: clamp(28px, 7vh, 64px) 0 32px; }
+.agw-box { width: min(1004px, calc(100% - 48px)); }
+.agw-head { display: flex; align-items: center; gap: 14px; }
+.agw-ic { flex: none; width: 64px; height: 64px; object-fit: contain; }
+.agw-hl { min-width: 0; }
+.agw-n { margin: 0; padding: 0; background: none; font-size: 24px; line-height: 34px; font-weight: 700; color: #2B2B2B; }
+.agw-d { margin: 2px 0 0; font-size: 14px; line-height: 22px; color: #8A8C99; }
+.agw-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
+.agw-card { padding: 18px 20px; border-radius: 6px; background: #F8F9FB; }
+.agw-ct, .agw-st { margin: 0 0 12px; padding: 0; background: none; font-size: 15px; line-height: 22px; font-weight: 700; color: #303030; }
+.agw-row { display: flex; gap: 10px; padding: 6px 0; font-size: 14px; line-height: 22px; color: #575757; }
+.agw-row svg { flex: none; margin-top: 3px; color: var(--fs-primary); }
+.agw-row b { margin-right: 6px; font-weight: 500; color: #303030; }
+.agw-lim { display: flex; gap: 8px; margin-top: 12px; font-size: 13px; line-height: 20px; color: #9A9CA8; }
+.agw-lim svg { flex: none; margin-top: 3px; }
+.agw-st { margin: 26px 0 10px; }
+.agw-ask { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 10px; padding: 13px 16px; box-sizing: border-box; border: 1px solid #EDEEF2; border-radius: 6px;
+  background: #fff; font: inherit; font-size: 14px; line-height: 21px; color: #474747; text-align: left; cursor: pointer; transition: border-color .12s, background .12s; }
+.agw-ask span { flex: 1; min-width: 0; }
+.agw-ask svg { flex: none; color: #A0A3B1; }
+.agw-ask:hover { border-color: #C9C2FF; background: #FAF9FF; }
+.agw-ask:hover svg { color: var(--fs-primary); }
+.agw-comp { position: relative; z-index: 5; margin-top: 22px; }
+@media (max-width: 900px) { .agw-cards { grid-template-columns: 1fr; } }
+
 /* ===== 技能库（设计稿「技能库」「技能库-状态」「技能库弹窗」「技能库确认卸载」） ===== */
 .ss-page { flex: 1; min-width: 0; overflow: auto; padding: 8px 7px 24px 15px; box-sizing: border-box; color: #303030; }
 .ss-head { display: flex; align-items: flex-start; height: 65px; margin: 0 -7px 0 -15px; padding: 0 9px 0 15px; border-bottom: 1px solid #EDEEF2; }
