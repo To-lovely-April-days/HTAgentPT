@@ -7,15 +7,16 @@ namespace HT.Agent.Infrastructure.Clients;
 /// 中文期刊在 OpenAlex 里收得少（化工进展、化工学报这些近两年几乎没有），「中国期刊」按「在中国出版的期刊」算。</summary>
 public partial class AcademicClient(IHttpClientFactory http)
 {
-    /// <summary>一篇论文，卡片上要的东西都在这里。Date 是「2026.12.15」这样。</summary>
+    /// <summary>一篇论文，卡片上要的东西都在这里。Date 是「2026.12.15」这样。
+    /// Url 是 DOI 链接（打开是出版社的论文页，全文多半要订阅）；FullText 是开放获取的免费全文（PDF 或全文页），没有就是 null。</summary>
     public record Paper(string WorkId, string Title, string? Source, string? SourceId, string Date, int Cited,
-        List<string> Authors, string Abstract, string Url, string? Lang);
+        List<string> Authors, string Abstract, string Url, string? Lang, string? FullText = null);
 
     public record Journal(string Id, string Name, string? Publisher, string? Country, int Works);
 
     public record Author(string Id, string Name, string? Inst, int Works);
 
-    private const string WorkFields = "id,doi,display_name,publication_date,cited_by_count,primary_location,authorships,abstract_inverted_index,language";
+    private const string WorkFields = "id,doi,display_name,publication_date,cited_by_count,primary_location,authorships,abstract_inverted_index,language,open_access,best_oa_location";
 
     /// <summary>拉论文。filter 是 OpenAlex 的筛选串（不含类型和日期上限，这里统一加）；search 为空就不按词搜。
     /// sort：publication_date:desc 最新 / cited_by_count:desc 最热 / 空 = 按相关度。</summary>
@@ -94,7 +95,8 @@ public partial class AcademicClient(IHttpClientFactory http)
                 }
         var date = (Str(w, "publication_date") ?? "").Replace('-', '.');
         var url = Str(w, "doi") ?? $"https://openalex.org/{id}";
-        return new Paper(id, title, source, sourceId, date, Int(w, "cited_by_count"), authors, Abstract(w), url, Str(w, "language"));
+        return new Paper(id, title, source, sourceId, date, Int(w, "cited_by_count"), authors, Abstract(w), url, Str(w, "language"),
+            LiteratureClient.FullTextUrl(w));
     }
 
     /// <summary>OpenAlex 的摘要是「词 → 位置」倒排表，拼回原文（最多 900 字）。</summary>

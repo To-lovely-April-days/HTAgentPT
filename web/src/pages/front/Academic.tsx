@@ -11,6 +11,8 @@ interface Card {
   workId: string; title: string; source: string | null; sourceId: string | null; date: string; cited: number;
   authors: string[]; abstract: string; url: string; lang: string | null;
   fav: boolean; liked: boolean; likes: number; zhTitle: string | null; gist: string | null;
+  /** 开放获取的免费全文（PDF 或全文页）；没有就只能去出版社页面看 */
+  fullText: string | null;
 }
 interface Journal { id: string; name: string; publisher: string | null; works: number; subscribed: boolean }
 interface FeedPage { items: Card[]; more: boolean; error?: string; journals?: Journal[] }
@@ -456,6 +458,10 @@ function PaperCard({ c, zh, onMark }: { c: Card; zh: { title: string; gist: stri
         <button type="button" className="aca-share" onClick={() => void share()} title={copied ? '已复制标题和链接' : '复制标题和链接，发给同事'} aria-label="分享">
           {copied ? <Icon name="check" size={17} stroke={2} /> : <Icon name="reply" size={18} stroke={1.8} />}
         </button>
+        <a className="aca-orig" href={c.fullText || c.url} target="_blank" rel="noreferrer"
+          title={c.fullText ? '开放获取，可以免费看全文' : '打开出版社的论文页；全文多半要订阅才能看'}>
+          <Icon name="external" size={16} stroke={1.9} />{c.fullText ? '免费全文' : '查看原文'}
+        </a>
       </div>
     </article>
   );

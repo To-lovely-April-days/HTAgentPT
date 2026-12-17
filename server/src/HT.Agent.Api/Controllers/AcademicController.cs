@@ -40,7 +40,7 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
 
     public record Card(string WorkId, string Title, string? Source, string? SourceId, string Date, int Cited,
         List<string> Authors, string Abstract, string Url, string? Lang,
-        bool Fav = false, bool Liked = false, int Likes = 0, string? ZhTitle = null, string? Gist = null);
+        bool Fav = false, bool Liked = false, int Likes = 0, string? ZhTitle = null, string? Gist = null, string? FullText = null);
 
     // ── 订阅 ──────────────────────────────────────────
 
@@ -232,6 +232,7 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
                 Fav = false, Liked = false, Likes = 0, Title = Cut(c.Title, 500), Abstract = Cut(c.Abstract ?? "", 900), Url = Cut(c.Url ?? "", 500),
                 Gist = c.Gist is null ? null : Cut(c.Gist, 300), ZhTitle = c.ZhTitle is null ? null : Cut(c.ZhTitle, 300),
                 Source = c.Source is null ? null : Cut(c.Source, 200), Date = Cut(c.Date ?? "", 20),
+                FullText = c.FullText is { } f && f.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? Cut(f, 500) : null,
                 Authors = (c.Authors ?? []).Take(3).Select(a => Cut(a ?? "", 100)).ToList(),
             }
             : null;
@@ -402,7 +403,7 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
         foreach (var p in papers)
         {
             cache.Set("acad-card:" + p.WorkId, p, TimeSpan.FromDays(1));
-            cards.Add(new Card(p.WorkId, p.Title, p.Source, p.SourceId, p.Date, p.Cited, p.Authors, p.Abstract, p.Url, p.Lang));
+            cards.Add(new Card(p.WorkId, p.Title, p.Source, p.SourceId, p.Date, p.Cited, p.Authors, p.Abstract, p.Url, p.Lang, FullText: p.FullText));
         }
         return await MarkAsync(cards, ct);
     }
