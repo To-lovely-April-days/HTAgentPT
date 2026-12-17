@@ -405,9 +405,11 @@ export default function ChatPage() {
               setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
               // 助手读了网页：右侧跟着打开（阅读模式）
               if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
-              // 画图栏开着、助手出了新的一版 PID：画图栏换到新的这张
-              if (p.kind === 'block' && p.block === 'pid' && !p.partial && typeof p.draft === 'string' && pidEditRef.current)
-                setPidEdit({ draft: p.draft, title: (p.title as string) || pidEditRef.current.title });
+              // 助手画好一张 PID：右边直接打开画图栏（像设计工具那样，图出来就能动手改）；已经开着的换到新的这张。屏幕太窄时不自动开，点卡片上的「在右边改」
+              if (p.kind === 'block' && p.block === 'pid' && !p.partial && typeof p.draft === 'string' && (pidEditRef.current || window.innerWidth >= 1100)) {
+                setPanel(null); setRefs(null);
+                setPidEdit({ draft: p.draft, title: (p.title as string) || pidEditRef.current?.title || '管道及仪表流程图' });
+              }
               break;
             case 'websearch':
               // 助手联网搜索了：右侧打开排第一的结果
