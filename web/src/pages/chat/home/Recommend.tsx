@@ -1,19 +1,22 @@
 // 首页「为你推荐」（设计稿「首页-为你推荐」）：四列卡片——浅紫底上一张论文里的真图，下面论文标题和一个灰标签（按哪个方向推的）。
 // 推什么跟着人走：助手记下的他在做的事排前面，再是他在「你最近在做什么？」里选的方向（标题右边「换方向」能再打开）。
-// 点卡片在新窗口看原文（DOI）。底下「发现更多科研内容」再取一页。
+// 第一页里穿插几份公司资料（同样按这些方向在公司资料库里找，权限和问答一样），左上角标「公司资料」，点开在平台里看。
+// 点论文卡片在新窗口看原文（DOI）。底下「发现更多科研内容」再取一页。
 import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { fetchBlobUrl, get } from '../../../lib/api';
 import { Icon } from '../../../components/Icons';
 import { InterestPicker } from './InterestPicker';
+import { DocPreviewModal } from '../ResultCards';
 
-interface Rec { title: string; tag: string; meta: string; url: string; cover: string | null }
+interface Rec { title: string; tag: string; meta: string; url: string; cover: string | null; kind?: 'paper' | 'doc'; docId?: string | null; fileName?: string | null }
 interface RecPage { items: Rec[]; more: boolean; error?: string }
 export interface Interests { picked: boolean; interests: string[] }
 
 export function Recommend() {
   const mine = useQuery({ queryKey: ['discover-interests'], staleTime: 300_000, queryFn: () => get<Interests>('/api/discover/interests') });
   const [pickOpen, setPickOpen] = useState(false);
+  const [doc, setDoc] = useState<Rec | null>(null);
   const key = (mine.data?.interests ?? []).join('|');
   const rec = useInfiniteQuery({
     queryKey: ['discover-rec', key], enabled: mine.isSuccess, staleTime: 30 * 60_000,
@@ -33,7 +36,13 @@ export function Recommend() {
         {mine.isSuccess && <button type="button" className="hrc-pick" onClick={() => setPickOpen(true)}>换方向</button>}
       </div>
       <div className="hrc-grid">
-        {items.map((x) => (
+        {items.map((x) => x.kind === 'doc' && x.docId ? (
+          <button key={'d' + x.docId} type="button" className="hrc-card" onClick={() => setDoc(x)} title={`${x.title}\n${x.meta}`}>
+            <span className="hrc-img"><Cover src={x.cover} doc /><span className="hrc-co">公司资料</span></span>
+            <span className="hrc-n">{x.title}</span>
+            <span className="hrc-tag">{x.tag}</span>
+          </button>
+        ) : (
           <a key={x.url + x.title} className="hrc-card" href={x.url} target="_blank" rel="noreferrer" title={x.meta ? `${x.title}\n${x.meta}` : x.title}>
             <span className="hrc-img"><Cover src={x.cover} /></span>
             <span className="hrc-n">{x.title}</span>
@@ -49,6 +58,9 @@ export function Recommend() {
         <button type="button" className="hrc-more" onClick={() => void rec.fetchNextPage()}>
           发现更多科研内容<Icon name="chevronsDown" size={18} stroke={1.6} />
         </button>
+      )}
+      {doc?.docId && (
+        <DocPreviewModal src={`/api/files/${doc.docId}`} fileName={doc.fileName ?? doc.title} note={doc.meta} onClose={() => setDoc(null)} />
       )}
       {(ask || pickOpen) && mine.data && <InterestPicker initial={mine.data.interests} onClose={() => setPickOpen(false)} />}
     </section>
@@ -74,7 +86,7 @@ async function load(src: string): Promise<string | null> {
 }
 
 /** 论文里的真图；还没取到、这篇没有开放全文的，先放稿里那张论文页的示意图。 */
-function Cover({ src }: { src: string | null }) {
+function Cover({ src, doc }: { src: string | null; doc?: boolean }) {
   const [url, setUrl] = useState<string | null>(src ? got.get(src) ?? null : null);
   useEffect(() => {
     if (!src || got.has(src)) return;
@@ -83,6 +95,6 @@ function Cover({ src }: { src: string | null }) {
     return () => { alive = false; };
   }, [src]);
   return url
-    ? <img className="hrc-cv" src={url} alt="" />
+    ? <img className={doc ? 'hrc-cv doc' : 'hrc-cv'} src={url} alt="" />
     : <img src="/front/paper.png" alt="" loading="lazy" />;
 }

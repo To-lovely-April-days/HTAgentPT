@@ -13,12 +13,14 @@ using Microsoft.Extensions.Caching.Memory;
 namespace HT.Agent.Api.Controllers;
 
 /// <summary>首页「为你推荐」：按这个人自己的情况推近期论文（OpenAlex）——助手记下的他在做的事（长期记忆）排在前面，
-/// 再加上他选的兴趣方向（「你最近在做什么？」那个框）。卡片上的图是论文里的真图（PaperCoverService）。</summary>
+/// 再加上他选的兴趣方向（「你最近在做什么？」那个框）。卡片上的图是论文里的真图（PaperCoverService）。
+/// 第一页里还穿插几份公司资料：按同样的方向在公司资料库里找（走问答的检索，权限一样），封面是资料第一页。</summary>
 [ApiController]
 [Route("api/discover")]
 [Authorize]
 public partial class DiscoverController(AppDbContext db, ICurrentUser me, LiteratureClient lit, IRuntimeConfig config,
-    IMemoryCache cache, IChatModelClient llm, PaperCoverService covers, ILogger<DiscoverController> logger) : ControllerBase
+    IMemoryCache cache, IChatModelClient llm, PaperCoverService covers, IRetrievalService retrieval, IDocumentService docs,
+    ILogger<DiscoverController> logger) : ControllerBase
 {
     /// <summary>一个兴趣方向：属于哪一栏、哪一组，名字，去论文库查的英文关键词。</summary>
     public record Topic(string Tab, string Group, string Name, string Query);
@@ -115,9 +117,11 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
         var topics = (await MemoryTopicsAsync(ct)).Concat(Catalog.Where(t => names.Contains(t.Name))).ToList();
         if (topics.Count == 0) topics = Catalog.Where(t => t.Tab == "查机理").ToList();
 
+        // 公司资料只放第一页，和论文同时去找（检索用数据库，论文只走网络，互不影响）
+        var docsTask = page == 1 ? CompanyDocsAsync(topics, ct) : Task.FromResult(new List<Rec>());
         var key = "discover:" + string.Join("|", topics.Select(t => t.Name + "=" + t.Query).Order()) + ":" + page;
         if (cache.TryGetValue(key, out List<Rec>? hit) && hit is not null)
-            return Ok(new { items = hit, more = hit.Count >= PageSize });
+            return Ok(new { items = Mix(hit, await docsTask), more = hit.Count >= PageSize });
 
         // 方向多时每页轮着取 6 个，每个取几篇，交错排开，标题一样的只留一篇
         var chosen = topics.Count <= 6 ? topics
@@ -148,13 +152,86 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
             foreach (var l in lists)
                 if (i < l.Count && items.Count < PageSize && l[i].Title.Length > 0 && seen.Add(l[i].Title)) items.Add(l[i]);
 
-        if (failed == chosen.Count) return Ok(new { items, more = false, error = "论文库暂时连不上，过一会儿再看" });
+        var companyDocs = await docsTask;
+        if (failed == chosen.Count) return Ok(new { items = Mix(items, companyDocs), more = false, error = "论文库暂时连不上，过一会儿再看" });
         cache.Set(key, items, TimeSpan.FromHours(6));
-        return Ok(new { items, more = items.Count >= PageSize });
+        return Ok(new { items = Mix(items, companyDocs), more = items.Count >= PageSize });
     }
 
-    /// <summary>一篇推荐：标题、按哪个方向推的、出处（期刊 · 年份 · 被引）、链接、封面图地址（没有开放 PDF 的是 null）。</summary>
-    public record Rec(string Title, string Tag, string Meta, string Url, string? Cover);
+    /// <summary>公司资料穿插在论文里：第 2、5、8、11 张。</summary>
+    private static List<Rec> Mix(List<Rec> papers, List<Rec> companyDocs)
+    {
+        if (companyDocs.Count == 0) return papers;
+        var list = new List<Rec>(papers);
+        for (var i = 0; i < companyDocs.Count; i++) list.Insert(Math.Min(1 + i * 3, list.Count), companyDocs[i]);
+        return list;
+    }
+
+    /// <summary>按这个人的方向在公司资料库里找资料（最多 4 份）：走问答用的检索，密级、可见范围和问答一样过滤；
+    /// 只要够相关的（过了问答的相关度门槛），不要自己传的、自动维护的条目（故障案例这些）。按人缓存一小时。</summary>
+    private async Task<List<Rec>> CompanyDocsAsync(List<Topic> topics, CancellationToken ct)
+    {
+        var key = $"discover-docs:{me.UserId}:" + string.Join("|", topics.Select(t => t.Name).Order());
+        if (cache.TryGetValue(key, out List<Rec>? hit) && hit is not null) return hit;
+        var found = new List<(Guid DocId, string Tag, double Score)>();
+        foreach (var t in topics.Take(5))
+        {
+            try
+            {
+                var r = await retrieval.RetrieveAsync(new RetrievalRequest(t.Tab == "记忆" ? t.Name : $"{t.Group} {t.Name}"), ct);
+                if (r.AboveThreshold) found.AddRange(r.Chunks.Select(c => (c.DocId, t.Name, c.RerankScore)));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogInformation("为你推荐：在公司资料里找「{Topic}」没找成（{Why}）", t.Name, e.Message);
+            }
+        }
+        var best = found.GroupBy(f => f.DocId).Select(g => g.MaxBy(x => x.Score)).OrderByDescending(x => x.Score).ToList();
+        var ids = best.Select(b => b.DocId).ToList();
+        var rows = await db.Documents.AsNoTracking()
+            .Where(d => ids.Contains(d.Id) && !d.FileKey.StartsWith("virtual:") && d.UploadedById != me.UserId
+                        && d.DeletedAt == null && d.SupersededAt == null && !d.IsWithdrawn)
+            .Select(d => new
+            {
+                d.Id, d.Title, d.FileName,
+                Cat = d.Metadata == null ? null : d.Metadata.DocCategory,
+                Customer = d.Metadata == null ? null : d.Metadata.CustomerName,
+                Year = d.Metadata == null ? (int?)null : d.Metadata.Year,
+            }).ToListAsync(ct);
+        var byId = rows.ToDictionary(r => r.Id);
+        var list = best.Where(b => byId.ContainsKey(b.DocId)).Take(4).Select(b =>
+        {
+            var d = byId[b.DocId];
+            var meta = string.Join(" · ", new[] { "公司资料", d.Cat, d.Customer, d.Year is > 0 ? d.Year.ToString() : null }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            var cover = PaperCoverService.CanRenderDoc(d.FileName) ? $"/api/discover/doc-cover/{d.Id}" : null;
+            return new Rec(d.Title, b.Tag, meta, "", cover, "doc", d.Id, d.FileName);
+        }).ToList();
+        cache.Set(key, list, TimeSpan.FromHours(1));
+        return list;
+    }
+
+    /// <summary>公司资料的封面：资料第一页。先过下载口的权限校验（和打开原件同一套），第一次转图，之后直接取。</summary>
+    [HttpGet("doc-cover/{docId:guid}")]
+    public async Task<IActionResult> DocCover(Guid docId, CancellationToken ct)
+    {
+        var (content, fileName, _) = await docs.DownloadAsync(docId, ct);
+        await using (content)
+        {
+            var img = await covers.DocCoverAsync(docId, fileName, async c =>
+            {
+                using var ms = new MemoryStream();
+                await content.CopyToAsync(ms, c);
+                return ms.ToArray();
+            }, ct);
+            if (img is null) return NotFound();
+            Response.Headers.CacheControl = "private, max-age=86400";
+            return File(img, "image/jpeg");
+        }
+    }
+
+    /// <summary>一张推荐卡：标题、按哪个方向推的、出处（期刊 · 年份 · 被引，或「公司资料 · 类别 · 客户 · 年份」）、链接、封面图地址（拿不到图的是 null）。
+    /// Kind：paper 论文（点开去原文）/ doc 公司资料（点开在平台里看，DocId、FileName 给预览用）。</summary>
+    public record Rec(string Title, string Tag, string Meta, string Url, string? Cover, string Kind = "paper", Guid? DocId = null, string? FileName = null);
 
     /// <summary>卡片上的论文图：论文里最大的一张插图，没有就是第一页上半截。第一次要下全文，慢一点；做好的存着。</summary>
     [HttpGet("cover/{id}")]

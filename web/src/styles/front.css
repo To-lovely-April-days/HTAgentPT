@@ -119,6 +119,10 @@
 .hrc-card:hover .hrc-img img { transform: translateY(-3px); }
 /* 论文里的真图：像一页纸摆在浅紫底上，图按原比例放进去 */
 .hrc-img img.hrc-cv { left: 7%; top: 9%; width: 86%; height: 82%; object-fit: contain; background: #fff; border-radius: 6px; box-shadow: 0 4px 14px rgba(52, 15, 247, .08); }
+/* 公司资料：第一页从上往下露出来，像一张纸 */
+.hrc-img img.hrc-cv.doc { left: 14%; top: 12%; width: 72%; height: 88%; object-fit: cover; object-position: top; border-radius: 4px 4px 0 0; }
+.hrc-co { position: absolute; left: 10px; top: 10px; padding: 0 8px; height: 22px; border-radius: 4px; background: #340FF7; color: #fff; font-size: 12px; line-height: 22px; font-weight: 700; }
+button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
 .hrc-n { width: 100%; margin: 16px 0 0 1px; font-size: 21px; line-height: 30px; color: #434343; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrc-card:hover .hrc-n { color: var(--fs-primary); }
 .hrc-tag { max-width: 100%; min-width: 90px; height: 20px; margin: 9px 0 0 2px; padding: 0 6px; box-sizing: border-box; border-radius: 3px; background: #D8D8D8;

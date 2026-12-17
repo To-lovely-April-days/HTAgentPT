@@ -12,8 +12,51 @@ namespace HT.Agent.Infrastructure.Services;
 /// Elsevier 取图文摘要（没有就取图 1），Springer Nature 取图 1——这两家的图放在公开的图片服务器上，不用订阅；
 /// 别的有开放全文 PDF 的（MDPI、各大学的文库……），下 PDF 交给 office 容器挑前几页里最大的插图（没有就截第一页上半截）。
 /// 做过的存着直接取；都拿不到的记一笔，七天内不再试。</summary>
-public sealed partial class PaperCoverService(IHttpClientFactory http, IFileStorage storage, IRuntimeConfig config, ILogger<PaperCoverService> logger)
+public sealed partial class PaperCoverService(IHttpClientFactory http, IFileStorage storage, IRuntimeConfig config,
+    Clients.OfficeCheckClient office, ILogger<PaperCoverService> logger)
 {
+    /// <summary>公司资料转首页图一次只转一份（LibreOffice 本来也是一份一份转）。</summary>
+    private static readonly SemaphoreSlim DocGate = new(1, 1);
+
+    /// <summary>能转出第一页图的资料：PDF、Word、PPT。</summary>
+    public static bool CanRenderDoc(string fileName)
+        => Path.GetExtension(fileName).ToLowerInvariant() is ".pdf" or ".docx" or ".doc" or ".pptx" or ".ppt";
+
+    /// <summary>公司资料的封面：第一页转一张图，存起来（资料换新版本是另一份资料，编号不同，不会拿到旧图）。
+    /// 转不出来的记一笔，七天内不再转。权限由调用方先校验（read 只在要转的时候才读原件）。</summary>
+    public async Task<byte[]?> DocCoverAsync(Guid docId, string fileName, Func<CancellationToken, Task<byte[]>> read, CancellationToken ct)
+    {
+        if (!CanRenderDoc(fileName)) return null;
+        var key = $"doc-covers/{docId:N}.jpg";
+        var none = $"doc-covers/{docId:N}.none";
+        if (await storage.ExistsAsync(key, ct)) return await ReadAsync(key, ct);
+        if (await storage.ExistsAsync(none, ct)
+            && DateTimeOffset.TryParse(System.Text.Encoding.UTF8.GetString(await ReadAsync(none, ct)), out var when)
+            && DateTimeOffset.UtcNow - when < TimeSpan.FromDays(7)) return null;
+        await DocGate.WaitAsync(ct);
+        try
+        {
+            if (await storage.ExistsAsync(key, ct)) return await ReadAsync(key, ct);
+            var data = await read(ct);
+            // office 只收 50MB 以内的；太大的直接当转不出来
+            var r = data.Length > 45 * 1024 * 1024 ? (Pages: new List<byte[]>(), Total: 0)
+                : await office.RenderAsync(Path.GetFileName(fileName), data, 560, 1, ct);
+            if (r is { Pages.Count: > 0 } ok)
+            {
+                using var ms = new MemoryStream(ok.Pages[0]);
+                await storage.SaveAtAsync(key, ms, ct);
+                return ok.Pages[0];
+            }
+            if (r is not null)   // office 在、就是转不出来：记一笔（office 连不上不记，下次再试）
+            {
+                using var mark = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(DateTimeOffset.UtcNow.ToString("O")));
+                await storage.SaveAtAsync(none, mark, ct);
+            }
+            return null;
+        }
+        finally { DocGate.Release(); }
+    }
+
     private const long MaxPdfBytes = 25L * 1024 * 1024;
     /// <summary>同时最多下 3 篇、转 3 篇，别把出版社和 office 容器压垮。</summary>
     private static readonly SemaphoreSlim Gate = new(3, 3);
