@@ -466,3 +466,21 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .aca-av.img, .aca-dot.img { object-fit: cover; object-position: center top; background: #fff; box-shadow: 0 0 0 1px #E4E7EF; }
 .aca-jcv { flex: none; width: 42px; height: 56px; border-radius: 3px; background: #B9C7FF; font-size: 12px; }
 .aca-jcv.img { object-fit: cover; background: #fff; box-shadow: 0 1px 3px rgba(20, 30, 60, .18); }
+
+/* ===== 对话：每条回答下面的一排小按钮（鼠标移到回答上才出来，最后一条一直在） ===== */
+.ma { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; opacity: 0; transition: opacity .15s; }
+.chat-assistant:hover .ma, .ma:focus-within, .ma.keep { opacity: 1; }
+.ma-row { display: flex; align-items: center; gap: 2px; min-height: 28px; flex-wrap: wrap; }
+.ma-b { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: #8A8C99; cursor: pointer; transition: background .12s, color .12s; }
+.ma-b:hover { background: #F0F1F4; color: #2B2B2B; }
+.ma-b.on { color: #340FF7; }
+.ma-b:disabled { cursor: default; opacity: .5; }
+.ma-menu { position: relative; display: inline-flex; }
+.ma-pop { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; min-width: 150px; padding: 4px; border-radius: 8px; background: #fff;
+  box-shadow: 0 6px 20px rgba(20, 22, 40, .14), 0 0 0 1px rgba(20, 22, 40, .06); display: flex; flex-direction: column; }
+.ma-pop button { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: #2B2B2B; text-align: left; cursor: pointer; white-space: nowrap; }
+.ma-pop button:hover { background: #F3F4F7; }
+.ma-time { margin-left: 8px; font-size: 13px; color: #9A9CA8; white-space: nowrap; }
+.ma-msg { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 12.5px; color: #6B6E80; }
+@media (hover: none) { .ma { opacity: 1; } }

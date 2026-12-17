@@ -2,7 +2,7 @@
 import { Component, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, download, postDownload } from '../../lib/api';
-import type { AskQuestion, AskSpec, EvidenceCard, HazardChemCard, HazardProcessCard, ToolArtifact } from '../../lib/types';
+import type { AskQuestion, AskSpec, HazardChemCard, HazardProcessCard, ToolArtifact } from '../../lib/types';
 import { EstimateCard, TableCard } from './DataCards';
 import { FileGlyph, FileTile } from '../../components/FileTypeIcon';
 import { BlockCard, blockMeta } from './blocks/BlockCard';
@@ -451,7 +451,7 @@ export function ArtifactCards({ items, onSend, messageId }: { items: ToolArtifac
 
 // ── 导出 ─────────────────────────────────────────────
 /** 回答里的 Markdown 表格 → 二维数组。 */
-function tablesOf(md: string): string[][][] {
+export function tablesOf(md: string): string[][][] {
   const lines = md.split('\n');
   const out: string[][][] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -464,46 +464,6 @@ function tablesOf(md: string): string[][][] {
     out.push(rows);
   }
   return out;
-}
-
-export function ExportBar({ text, title, sources }: { text: string; title: string; sources: EvidenceCard[] }) {
-  const [msg, setMsg] = useState<string | null>(null);
-  const tables = tablesOf(text);
-  const srcLines = sources.map((c) => `[${c.n}] ${c.title}${c.pageNo != null ? ` 第 ${c.pageNo} 页` : ''}${c.url ? ` ${c.url}` : ''}`);
-  const word = async () => {
-    setMsg(null);
-    try { await postDownload('/api/export/docx', { title, markdown: text, sources: srcLines }, `${title}.docx`); }
-    catch (err) { setMsg(err instanceof ApiError ? err.message : '导出失败'); }
-  };
-  const excel = async () => {
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    tables.forEach((t, i) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(t), `表${i + 1}`));
-    if (srcLines.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['参考资料'], ...srcLines.map((s) => [s])]), '参考资料');
-    XLSX.writeFile(wb, `${title}.xlsx`);
-  };
-  const copy = async () => { try { await navigator.clipboard.writeText(text); setMsg('已复制'); } catch { setMsg('复制失败，请手动选中复制'); } };
-  const pdf = async () => {
-    setMsg('正在生成 PDF…');
-    try { await postDownload('/api/export/pdf', { title, markdown: text, sources: srcLines }, `${title}.pdf`); setMsg(null); }
-    catch (err) { setMsg(err instanceof ApiError ? err.message : '导出失败'); }
-  };
-  const ppt = async () => {
-    const { buildPpt } = await import('./pptExport');
-    await buildPpt(title, text, srcLines);
-  };
-  // 都是小号次按钮；正在生成用彗星尾 + 一句话（设计稿「对话组件库 ③」ExportBar）
-  const working = !!msg && msg.endsWith('…');
-  return (
-    <div className="export-bar">
-      <Btn icon={<FileGlyph name="x.docx" />} onClick={() => void word()}>导出 Word</Btn>
-      <Btn icon={<FileGlyph name="x.pdf" />} onClick={() => void pdf()}>PDF</Btn>
-      <Btn icon={<FileGlyph name="x.pptx" />} onClick={() => void ppt()}>PPT</Btn>
-      {tables.length > 0 && <Btn icon={<FileGlyph name="x.xlsx" />} onClick={() => void excel()}>导出 Excel（{tables.length} 个表）</Btn>}
-      <Btn icon="copy" onClick={() => void copy()}>复制</Btn>
-      {msg && <span className="export-msg">{working && <span className="comet" style={{ width: 10, height: 10 }} aria-hidden="true" />}{msg}</span>}
-    </div>
-  );
 }
 
 /** 还在写的卡片草稿（边写边显示）：表格、清单这类一行一行长出来；图这类画一半没法看，只出「正在画」。

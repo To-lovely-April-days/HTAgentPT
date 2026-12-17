@@ -31,7 +31,7 @@ import { UsedPanel } from './UsedPanel';
 import { CompareView } from './CompareView';
 import { LitSessionCtx } from './LitCards';
 import type { UsedCond } from './UsedPanel';
-import { ArtifactCards, AskCard, ExportBar } from './ToolCards';
+import { ArtifactCards, AskCard } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
 import { TaskList } from '../../components/TaskList';
 import { Icon } from '../../components/Icons';
@@ -49,7 +49,7 @@ import type { AgentStep } from './ResultCards';
 import { LivePreview } from './LivePreview';
 import { Home } from './home/Home';
 import { ThinkingStage } from '../../components/pet/ThinkingStage';
-import { FeedbackBar } from './Feedback';
+import { MsgActions } from './MsgActions';
 import { ThinkPicker } from './ThinkPicker';
 import type { Level, LevelsInfo } from './ThinkPicker';
 import { PreviewPanel } from './preview/PreviewPanel';
@@ -95,6 +95,7 @@ interface Msg {
   ask?: AskSpec;                 // 助手停下来请你确认
   artifacts?: ToolArtifact[];    // 计算结果、化学品数据等卡片
   messageId?: string;            // 存下来的那条回答（反馈用）
+  at?: string;                   // 什么时候答的（历史对话里带回来的）
   helpful?: boolean | null;
   feedbackReason?: string | null;
   level?: string;                // 这一轮用的思考档位（fast / standard / deep）
@@ -562,7 +563,7 @@ export default function ChatPage() {
         let sources: Source[] | undefined;
         try { sources = t.sources ? (JSON.parse(t.sources) as Source[]) : undefined; } catch { /* 老数据容错 */ }
         return { id: t.id, role: 'assistant', text: t.text, intent: t.intent ?? undefined, sources, ...restore(t.payload),
-          messageId: t.messageId ?? undefined, helpful: t.helpful ?? null, feedbackReason: t.feedbackReason ?? null };
+          messageId: t.messageId ?? undefined, helpful: t.helpful ?? null, feedbackReason: t.feedbackReason ?? null, at: t.at };
       });
       // 断了自动接着做的那一轮（前面那句「接着做」不显示）并回前一段回答，和当时看到的一样是一段
       const rebuilt: Msg[] = [];
@@ -1088,9 +1089,6 @@ function AssistantMessage() {
         )}
         {m.ask && <AskCard ask={m.ask} active={active && !m.ask.answered} onAnswer={sendText} />}
         {m.verify && !m.streaming && <VerifyBar report={m.verify} onCite={(n) => showRefs(id, n)} />}
-        {m.evidence && !m.streaming && m.text && (
-          <ExportBar text={m.text} sources={m.evidence.used} title={(lastQuestion(byId, id) || '助手回答').slice(0, 30)} />
-        )}
         {m.evidence && m.evidence.used.length > 0 && !m.streaming && refs?.msgId !== id && (
           <Btn kind="text" className="as-link" icon="book" iconRight="right" onClick={() => showRefs(id)}>
             参考资料 <span className="m">{new Set(m.evidence.used.map((c) => c.docId ?? c.kind + (c.fileName ?? ''))).size}</span> 份 · <span className="m">{m.evidence.used.length}</span> 段原文
@@ -1114,12 +1112,11 @@ function AssistantMessage() {
             action={deepOk && m.level !== 'deep' ? '用深度再答一遍' : null} actionIcon="refresh" disabled={busy}
             onAction={() => deepAgain(lastQuestion(byId, id))} />
         )}
-        {m.messageId && !m.streaming && (m.text || m.noResult) && (
-          <FeedbackBar key={m.messageId} messageId={m.messageId} helpful={m.helpful} reason={m.feedbackReason}
-            extra={deepOk && m.steps && m.level !== 'deep' && !m.truncated && lastQuestion(byId, id) ? (
-              <button type="button" className="fb-btn" disabled={busy} title="同一个问题，多想、多查几轮再答一遍"
-                onClick={() => deepAgain(lastQuestion(byId, id))}><Icon name="layers" size={14} />深度再答</button>
-            ) : null} />
+        {!m.streaming && (m.text || (m.messageId && m.noResult)) && (
+          <MsgActions key={m.messageId ?? id} id={id} text={m.text} title={(lastQuestion(byId, id) || '助手回答').slice(0, 30)}
+            sources={m.evidence?.used ?? []} messageId={m.messageId} helpful={m.helpful} reason={m.feedbackReason} at={m.at} keep={isLast}
+            onRetry={active && lastQuestion(byId, id) ? () => sendText(lastQuestion(byId, id)) : undefined}
+            onDeep={!busy && deepOk && m.steps && m.level !== 'deep' && !m.truncated && lastQuestion(byId, id) ? () => deepAgain(lastQuestion(byId, id)) : undefined} />
         )}
         {m.error && <ErrorBox message={m.error} />}
 
