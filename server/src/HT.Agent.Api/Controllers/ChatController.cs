@@ -126,7 +126,7 @@ public class ChatController(IQaService qa, ICurrentUser me, IAuditWriter audit, 
         Response.Headers.CacheControl = "no-cache";
         Response.Headers["X-Accel-Buffering"] = "no";
 
-        var retrieval = (body.Filters ?? new RetrievalRequest(body.Question)) with { Query = body.Question };
+        var retrieval = (body.Filters ?? new RetrievalRequest(body.Question)) with { Query = body.Question, AllowBelowThreshold = false };
         try
         {
             await foreach (var ev in qa.AskStreamAsync(new QaRequest(body.SessionId, body.Question, retrieval, body.ForcedIntent, body.AttachmentIds, body.SkillTest, body.Level, BrowserTab: body.BrowserTab, ProjectId: body.ProjectId, Skill: body.Skill, PptTemplate: body.PptTemplate, Off: body.Off), ct))

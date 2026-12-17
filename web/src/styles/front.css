@@ -99,7 +99,8 @@
 .chat-view > .hm3 { max-width: none; }   /* 对话区的子元素默认限宽 800，首页按稿子放开 */
 .hm3-t { margin: 0; font-size: 30px; line-height: 50px; font-weight: 700; color: #434343; letter-spacing: 0; }
 .hm3-s { margin: 6px 0 0; font-size: 16px; line-height: 24px; color: #727493; }
-.hm3-box { width: min(1004px, calc(100% - 48px)); margin-top: 49px; }
+/* 输入框里的下拉（化工大模型档位、＋菜单）往下开，要压在下面的推荐问题和「为你推荐」上面 */
+.hm3-box { position: relative; z-index: 5; width: min(1004px, calc(100% - 48px)); margin-top: 49px; }
 .hm3-chips { width: min(1004px, calc(100% - 48px)); display: flex; flex-wrap: wrap; gap: 20px; margin-top: 15px; padding-left: 17px; box-sizing: border-box; }
 .hm3-chip { height: 44px; padding: 0 16px; border: 0; border-radius: 4px; background: #F4F8FF; font: inherit; font-size: 14px; line-height: 20px; color: #575757; cursor: pointer; }
 .hm3-chip:hover { background: #EAF1FF; }

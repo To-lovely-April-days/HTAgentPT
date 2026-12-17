@@ -14,7 +14,7 @@ namespace HT.Agent.Api.Controllers;
 
 /// <summary>首页「为你推荐」：按这个人自己的情况推近期论文（OpenAlex）——助手记下的他在做的事（长期记忆）排在前面，
 /// 再加上他选的兴趣方向（「你最近在做什么？」那个框）。卡片上的图是论文里的真图（PaperCoverService）。
-/// 第一页里还穿插几份公司资料：按同样的方向在公司资料库里找（走问答的检索，权限一样），封面是资料第一页。</summary>
+/// 每页还穿插 4 份公司资料：按同样的方向在公司资料库里找（走问答的检索，权限一样），封面是资料第一页。</summary>
 [ApiController]
 [Route("api/discover")]
 [Authorize]
@@ -117,8 +117,17 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
         var topics = (await MemoryTopicsAsync(ct)).Concat(Catalog.Where(t => names.Contains(t.Name))).ToList();
         if (topics.Count == 0) topics = Catalog.Where(t => t.Tab == "查机理").ToList();
 
-        // 公司资料只放第一页，和论文同时去找（检索用数据库，论文只走网络，互不影响）
-        var docsTask = page == 1 ? CompanyDocsAsync(topics, ct) : Task.FromResult(new List<Rec>());
+        // 公司资料每页穿插 4 份，和论文同时去找（检索用数据库，论文只走网络，互不影响）
+        async Task<List<Rec>> PageDocsAsync()
+        {
+            try { return (await CompanyDocsAsync(topics, ct)).Skip((page - 1) * DocsPerPage).Take(DocsPerPage).ToList(); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "为你推荐：公司资料没取到");
+                return [];
+            }
+        }
+        var docsTask = PageDocsAsync();
         var key = "discover:" + string.Join("|", topics.Select(t => t.Name + "=" + t.Query).Order()) + ":" + page;
         if (cache.TryGetValue(key, out List<Rec>? hit) && hit is not null)
             return Ok(new { items = Mix(hit, await docsTask), more = hit.Count >= PageSize });
@@ -167,19 +176,22 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
         return list;
     }
 
-    /// <summary>按这个人的方向在公司资料库里找资料（最多 4 份）：走问答用的检索，密级、可见范围和问答一样过滤；
-    /// 只要够相关的（过了问答的相关度门槛），不要自己传的、自动维护的条目（故障案例这些）。按人缓存一小时。</summary>
+    private const int DocsPerPage = 4;
+
+    /// <summary>按这个人的方向在公司资料库里找资料（最多 16 份，每页放 4 份）：走问答用的检索，密级、可见范围和问答一样过滤；
+    /// 每个方向取最接近的几份（不卡问答的相关度门槛，推荐不是答题，要保证有公司资料露出来），越相关越靠前。
+    /// 不要自己传的、自动维护的条目（故障案例这些）。按人缓存一小时。</summary>
     private async Task<List<Rec>> CompanyDocsAsync(List<Topic> topics, CancellationToken ct)
     {
         var key = $"discover-docs:{me.UserId}:" + string.Join("|", topics.Select(t => t.Name).Order());
         if (cache.TryGetValue(key, out List<Rec>? hit) && hit is not null) return hit;
         var found = new List<(Guid DocId, string Tag, double Score)>();
-        foreach (var t in topics.Take(5))
+        foreach (var t in topics.Take(6))
         {
             try
             {
-                var r = await retrieval.RetrieveAsync(new RetrievalRequest(t.Tab == "记忆" ? t.Name : $"{t.Group} {t.Name}"), ct);
-                if (r.AboveThreshold) found.AddRange(r.Chunks.Select(c => (c.DocId, t.Name, c.RerankScore)));
+                var r = await retrieval.RetrieveAsync(new RetrievalRequest(t.Tab == "记忆" ? t.Name : $"{t.Group} {t.Name}", AllowBelowThreshold: true), ct);
+                found.AddRange(r.Chunks.Select(c => (c.DocId, t.Name, c.RerankScore)));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -199,7 +211,7 @@ public partial class DiscoverController(AppDbContext db, ICurrentUser me, Litera
                 Year = d.Metadata == null ? (int?)null : d.Metadata.Year,
             }).ToListAsync(ct);
         var byId = rows.ToDictionary(r => r.Id);
-        var list = best.Where(b => byId.ContainsKey(b.DocId)).Take(4).Select(b =>
+        var list = best.Where(b => byId.ContainsKey(b.DocId)).Take(4 * DocsPerPage).Select(b =>
         {
             var d = byId[b.DocId];
             var meta = string.Join(" · ", new[] { "公司资料", d.Cat, d.Customer, d.Year is > 0 ? d.Year.ToString() : null }.Where(s => !string.IsNullOrWhiteSpace(s)));

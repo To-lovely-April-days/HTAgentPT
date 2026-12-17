@@ -102,7 +102,7 @@ public class RetrievalService(
         var topScore = top.Count > 0 ? top[0].Score : 0;
 
         // 阈值拦截（FR-4.7）：最高分低于阈值不进入生成，列出可能相关的文档名供用户判断
-        if (topScore < threshold)
+        if (topScore < threshold && !req.AllowBelowThreshold)
         {
             var hints = reranked.Take(10)
                 .Select(x => byId[x.Fused.ChunkId].DocTitle)

@@ -16,7 +16,9 @@ public record RetrievalRequest(
     string? CustomerName = null,
     int? Year = null,
     string? DeviceType = null,
-    string? DocCategory = null);
+    string? DocCategory = null,
+    /// <summary>首页「为你推荐」找公司资料用：没过相关度门槛也照样给最接近的几段（权限过滤不变）。问答不开。</summary>
+    bool AllowBelowThreshold = false);
 
 public record RetrievalResult(
     bool AboveThreshold,
