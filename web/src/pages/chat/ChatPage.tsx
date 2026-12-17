@@ -622,6 +622,11 @@ export default function ChatPage() {
     const t = setTimeout(() => { window.history.replaceState({}, ''); void openSession(openReq); }, 0);
     return () => clearTimeout(t);
   }, [openReq]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 侧栏顶上的放大镜：展开找对话的输入框；「创建新项目」：打开新建项目的框
+  const searchReq = (location.state as { search?: number } | null)?.search;
+  useEffect(() => { if (searchReq) setSideOpen('search'); }, [searchReq]);
+  const newProjectReq = (location.state as { newProject?: number } | null)?.newProject;
+  useEffect(() => { if (newProjectReq) setProjectDlg('new'); }, [newProjectReq]);
   const reask = (location.state as { ask?: string } | null)?.ask;
   useEffect(() => {
     if (!reask) return;
@@ -756,10 +761,7 @@ export default function ChatPage() {
         {/* 最近的对话放进外框侧栏（导航下面），状态仍在这一页 */}
         {sideSlot && createPortal(
           <>
-            {/* 搜索对话 / 技能 / 项目：各一行，点开在下面展开 */}
-            <button type="button" className={'side-row' + (sideOpen === 'search' ? ' on' : '')} onClick={() => setSideOpen(sideOpen === 'search' ? null : 'search')}>
-              <Icon name="search" size={16} /><span>搜索对话</span>
-            </button>
+            {/* 找对话（侧栏顶上的放大镜点开）/ 技能 / 项目：各一行，点开在下面展开 */}
             {sideOpen === 'search' && (
               <input className="side-search" autoFocus value={sideQuery} onChange={(e) => setSideQuery(e.target.value)} placeholder="按标题找对话" />
             )}
@@ -793,7 +795,8 @@ export default function ChatPage() {
                 <button type="button" className="side-more" onClick={() => setProjectDlg('new')}><Icon name="plus" size={12} />新建项目</button>
               </div>
             )}
-            {sessions.data?.length === 0 && <div className="hint" style={{ padding: '10px 14px 0' }}>还没有对话记录。</div>}
+            <div className="fs-th">任务 {sessions.data?.length || ''}</div>
+            {sessions.data?.length === 0 && <div className="fs-empty">暂无任务记录</div>}
             {groupSessions((sessions.data ?? []).filter((x) => !sideQuery.trim() || x.title.toLowerCase().includes(sideQuery.trim().toLowerCase()))).map((g) => (
               <Fragment key={g.label}>
                 <button type="button" className="side-fold" aria-expanded={!folded.includes(g.label) || !!sideQuery.trim()} onClick={() => toggleFold(g.label)}>
@@ -852,8 +855,8 @@ export default function ChatPage() {
                 ) : (
                   <Welcome has={has} name={profile?.displayName ?? ''}
                     composer={(
-                      <Composer attach={attachProps} plus={plus} chips={chips}
-                        placeholder={attachProps ? '问点什么，或把文件拖进来' : '问点什么'}>{thinkPicker}</Composer>
+                      <Composer big attach={attachProps} plus={plus} chips={chips}
+                        placeholder={attachProps ? '请输入新消息，也可以把文件拖进来' : '请输入新消息'}>{thinkPicker}</Composer>
                     )}
                     skills={skills.data ?? []} onSkill={(s) => plus.skills?.onChange(s)}
                     onPick={(q) => void send(q)} onOpenDoc={(id) => nav(`/generate?session=${id}`)} />
@@ -1055,7 +1058,7 @@ function Welcome({ has, name, composer, onPick, onOpenDoc, skills, onSkill }: {
     queryFn: () => get<SessionRowT[]>('/api/generate/sessions'),
   });
   const drafts = (docs.data ?? []).filter((d) => d.status !== 'Completed');
-  return <Home fallbackName={name} onPick={onPick} composer={composer} skills={skills} onSkill={onSkill} drafts={drafts} onOpenDoc={onOpenDoc} />;
+  return <Home fallbackName={name} onPick={onPick} composer={composer} skills={skills} onSkill={onSkill} drafts={drafts} onOpenDoc={onOpenDoc} onFill={putInComposer} />;
 }
 
 /** 把一句话放回输入框（改一改再发）：走输入框自己的输入事件，和用户亲手打字一样。 */

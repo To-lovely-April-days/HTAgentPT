@@ -137,14 +137,92 @@ export default function Shell() {
 
   // 菜单指引：顶栏从左到右每一项一步，再加管理后台和 ? 教程；第一次进首页（审批那项定下来之后）自动开
   const tourSteps: TourStep[] = inAdmin ? [] : [
-    ...topNav.map((i) => ({ sel: `.app-nv[href="${i.to}"]`, title: i.label, text: TOUR_TEXT[i.to] ?? '' })),
-    ...(canAdmin ? [{ sel: '.app-top-a[href="/admin"]', title: '管理后台', text: TOUR_TEXT['/admin'] }] : []),
+    ...topNav.map((i) => ({ sel: `.fs-nav a[href="${i.to}"]`, title: i.label, text: TOUR_TEXT[i.to] ?? '' })),
+    ...(canAdmin ? [{ sel: '.fs-admin', title: '管理后台', text: TOUR_TEXT['/admin'] }] : []),
     ...(guideGroups.length > 0 ? [TOUR_HELP] : []),
   ];
   const tourReady = !inAdmin && location.pathname === (topNav[0]?.to ?? '/chat') && !(isEmployee && approvals.isLoading);
 
   // 只开资料夹：员工打开主界面也转到资料夹的独立入口（/drive）；后台照常进
   if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
+
+  // 前台（设计稿「首页」）：没有顶栏，左边一条 220 宽的浅蓝侧栏——标志、找对话、收起；新建任务；各功能；任务记录；最下面是自己
+  if (!inAdmin) {
+    const sideNav = items.filter((i) => i.to !== '/admin' && i.to !== '/chat').sort((a, b) => order(a.to) - order(b.to));
+    return (
+      <div className={'shell front' + (min ? ' fs-min' : '')}>
+        <Splash sub="企业智能协作平台" />
+        <GuideHost groups={guideGroups} here={guideHere} paths={GUIDE_PATHS} tour={tourSteps.length > 0} />
+        <MenuTourHost uid={profile.id} steps={tourSteps} ready={tourReady} />
+        <aside className="fs" aria-label="导航">
+          <div className="fs-top">
+            {!min && <NavLink to="/chat" className="fs-brand" aria-label="首页"><BrandLockup size={20} /></NavLink>}
+            {!min && canChat && (
+              <button type="button" className="fs-ic" title="找对话" aria-label="找对话"
+                onClick={() => nav('/chat', { state: { search: Date.now() } })}><Icon name="search" size={17} /></button>
+            )}
+            <button type="button" className="fs-ic" aria-label={min ? '展开左栏' : '收起左栏'} title={(min ? '展开左栏' : '收起左栏') + (isMac ? ' ⌘B' : ' Ctrl+B')}
+              onClick={() => setMin((v) => !v)}><Icon name="panel" size={17} /></button>
+          </div>
+          {canChat && (
+            <button type="button" className="fs-new" title={'新建任务 ' + (isMac ? '⌘K' : 'Ctrl+K')}
+              onClick={() => nav('/chat', { state: { fresh: Date.now() } })}>
+              <Icon name="edit" size={18} />{!min && <span>新建任务</span>}
+            </button>
+          )}
+          <nav className="fs-nav" aria-label="功能">
+            {sideNav.map((i) => (
+              <NavLink key={i.to} to={i.to} title={i.label} className={({ isActive }) => 'fs-item' + (isActive ? ' on' : '')}>
+                <Icon name={i.icon} size={18} />{!min && <span>{i.label}</span>}
+                {!min && !!i.badge && <em className="fs-n">{i.badge}</em>}
+              </NavLink>
+            ))}
+            {canAdmin && (
+              <NavLink to="/admin" title="管理后台" className="fs-item fs-admin">
+                <Icon name="settings" size={18} />{!min && <span>管理后台</span>}
+              </NavLink>
+            )}
+            {canChat && (
+              <button type="button" className="fs-item" title="创建新项目" onClick={() => nav('/chat', { state: { newProject: Date.now() } })}>
+                <Icon name="circlePlus" size={18} />{!min && <span>创建新项目</span>}
+              </button>
+            )}
+          </nav>
+          {!min && <div className="fs-line" />}
+          {/* 任务记录：对话页把自己的列表放进来（经 portal）；别的页面这里列最近的对话，点了回对话页打开 */}
+          <div className="fs-tasks">
+            {onChat && canChat ? <div className="side-slot" ref={setSlot} /> : canChat && !min ? <RecentTasks /> : null}
+          </div>
+          <div className="fs-foot">
+            {!min && canChat && <LitNotice />}
+            {guideGroups.length > 0 && <HelpButton noFirst={tourSteps.length > 0} />}
+            <span className="app-me fs-me">
+              <button type="button" className="fs-me-btn" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+                <span className="fs-ava" aria-hidden="true">{profile.displayName.slice(0, 1)}</span>
+                {!min && <span className="fs-me-n">{profile.displayName}</span>}
+                {!min && <Icon name="right" size={14} />}
+              </button>
+              {menuOpen && (
+                <div className="side-menu fs-menu" role="menu" onMouseLeave={() => setMenuOpen(false)}>
+                  <div className="side-cls">
+                    {profile.roleName}{profile.companyName ? ` · ${profile.companyName}` : ''}<br />
+                    可访问密级 {profile.classifications.map((c) => <ClsBadge key={c} cls={c} />)}
+                  </div>
+                  <button className="item" role="menuitem" onClick={() => { setMenuOpen(false); nav('/profile'); }}>个人中心</button>
+                  <button className="item" role="menuitem" onClick={() => { void logout().then(() => nav('/login')); }}>退出登录</button>
+                </div>
+              )}
+            </span>
+          </div>
+        </aside>
+        <main className="shell-main">
+          <SideSlotCtx.Provider value={slot}>
+            <Outlet />
+          </SideSlotCtx.Provider>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className={'shell' + (inAdmin ? ' admin' : '') + (hasSide ? '' : ' noside')}>
@@ -279,4 +357,20 @@ function LitNotice() {
   return done.length > 0
     ? <button type="button" className="app-lit done" title={done[0].title} onClick={() => open(done[0])}><i />文献任务做完了{done.length > 1 ? ` · ${done.length} 个` : ''}</button>
     : <button type="button" className="app-lit" title={running[0].title} onClick={() => open(running[0])}><span className="comet sm" aria-hidden="true" />文献任务在跑{running.length > 1 ? ` · ${running.length} 个` : ''}</button>;
+}
+
+/** 不在对话页时侧栏里的任务记录：最近的对话（和对话页同一个缓存），点了回对话页打开。 */
+function RecentTasks() {
+  const nav = useNavigate();
+  const q = useQuery({ queryKey: ['qa-sessions'], queryFn: () => get<{ id: string; title: string; updatedAt: string }[]>('/api/qa-sessions') });
+  const rows = q.data ?? [];
+  return (
+    <>
+      <div className="fs-th">任务 {rows.length > 0 ? rows.length : ''}</div>
+      {q.isSuccess && rows.length === 0 && <div className="fs-empty">暂无任务记录</div>}
+      {rows.slice(0, 40).map((x) => (
+        <button key={x.id} type="button" className="fs-task" title={x.title} onClick={() => nav('/chat', { state: { open: x.id } })}>{x.title}</button>
+      ))}
+    </>
+  );
 }

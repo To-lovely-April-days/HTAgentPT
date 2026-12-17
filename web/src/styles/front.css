@@ -1,0 +1,96 @@
+/* 前台按客户设计稿（月维「首页-为你推荐」「技能库-项目一」）：主色 #340FF7，字体思源黑体。
+   后台管理端（.shell.admin）不动。这份放在最后加载，压过前面几层旧样式。 */
+:root { --fs-primary: #340FF7; }
+
+/* ── 外框：左边 220 宽浅蓝侧栏，右边白底 ── */
+.shell.front { display: flex; background: #fff; font-family: "Noto Sans SC", var(--font); }
+.shell.front > .shell-main { flex: 1 1 auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: #fff; }
+.fs { flex: 0 0 220px; width: 220px; box-sizing: border-box; min-height: 0; display: flex; flex-direction: column;
+  padding: 32px 14px 21px 12px; background: #F5F8FF; }
+.fs-min .fs { flex-basis: 64px; width: 64px; padding-left: 10px; padding-right: 10px; align-items: center; }
+.fs-top { display: flex; align-items: center; gap: 12px; height: 22px; padding-left: 2px; }
+.fs-brand { display: flex; align-items: center; margin-right: auto; }
+.fs-ic { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px;
+  background: none; color: #1B1B1B; cursor: pointer; padding: 0; }
+.fs-ic:hover { background: #E8ECF5; }
+.fs-new { margin-top: 19px; width: 182px; height: 34px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 0 0 23px;
+  border: 0; border-radius: 6px; background: var(--fs-primary); color: #fff; font: inherit; font-size: 18px; line-height: 26px; cursor: pointer; box-sizing: border-box; }
+.fs-new:hover { background: #2A0BD6; }
+.fs-min .fs-new { width: 40px; padding: 0; justify-content: center; }
+.fs-nav { display: flex; flex-direction: column; gap: 15px; margin-top: 15px; }
+.fs-item { position: relative; width: 182px; height: 34px; display: flex; align-items: center; gap: 15px; padding: 0 0 0 16px; box-sizing: border-box;
+  border: 0; border-radius: 6px; background: none; font: inherit; font-size: 18px; line-height: 26px; color: #2B2B2B; text-decoration: none; cursor: pointer; text-align: left; }
+.fs-item svg { color: #515151; flex-shrink: 0; }
+.fs-item:hover, .fs-item.on { background: #ECEEF2; }
+.fs-item.on { color: #1B1B1B; }
+.fs-min .fs-item { width: 40px; padding: 0; justify-content: center; }
+.fs-n { margin-left: auto; margin-right: 10px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--fs-primary);
+  color: #fff; font-size: 11px; font-style: normal; line-height: 18px; text-align: center; }
+.fs-line { height: 1px; margin: 24px -14px 0 -12px; background: #E6E9F2; flex-shrink: 0; }
+.fs-tasks { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; }
+.fs-min .fs-tasks { visibility: hidden; }
+.fs-tasks .side-slot { margin: 0; overflow: visible; }
+.fs-th { padding: 17px 0 8px 9px; font-size: 16px; line-height: 24px; color: #B6B6B6; }
+.fs-empty { padding: 26px 0 0; text-align: center; font-size: 16px; line-height: 24px; color: #A5A5A5; }
+.fs-task, .shell.front .side-hist { display: block; width: 182px; height: 34px; margin: 0 0 4px; padding: 0 11px; box-sizing: border-box; border: 0; border-radius: 6px;
+  background: none; font: inherit; font-size: 16px; line-height: 34px; color: #2B2B2B; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; box-shadow: none; font-weight: 400; }
+.fs-task:hover, .shell.front .side-hist:hover, .shell.front .side-hist.on { background: #ECEEF2; color: #1B1B1B; }
+.shell.front .side-hist.on { font-weight: 400; }
+/* 对话页放进来的「技能」「项目」两行和分组：和上面的菜单一个样子 */
+.shell.front .side-row { width: 182px; height: 34px; gap: 15px; padding: 0 0 0 16px; border-radius: 6px; font-size: 18px; color: #2B2B2B; margin-top: 10px; }
+.shell.front .side-row svg { color: #515151; }
+.shell.front .side-row:hover, .shell.front .side-row.on { background: #ECEEF2; }
+.shell.front .side-search { width: 182px; margin: 12px 0 4px; height: 34px; border-radius: 6px; border-color: #E1E5EE; font-size: 14px; }
+.shell.front .side-fold { padding: 10px 0 4px 9px; font-size: 14px; color: #B6B6B6; }
+.shell.front .side-fold span { margin-right: 14px; }
+.shell.front .side-fold-list { margin: 0; padding: 0; border-left: 0; }
+.shell.front .side-fold-list .side-hist { width: 182px; }
+.shell.front .side-pj { width: 182px; margin: 0 0 2px; padding: 6px 11px; border-radius: 6px; font-size: 15px; }
+.shell.front .side-pj:hover, .shell.front .side-pj.on { background: #ECEEF2; box-shadow: none; }
+.shell.front .side-more { width: 182px; margin: 0; padding: 6px 11px; font-size: 13px; }
+
+/* 最下面：文献任务提醒、教程、自己 */
+.fs-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; padding-top: 12px; position: relative; }
+.fs-min .fs-foot { align-items: center; }
+.fs-foot .app-lit { align-self: flex-start; margin-left: 9px; }
+.fs-foot .gd-help { align-self: flex-start; margin-left: 9px; }
+.fs-me { position: relative; }
+.fs-me-btn { display: flex; align-items: center; gap: 7px; width: 182px; height: 40px; padding: 0 0 0 15px; box-sizing: border-box; border: 0; border-radius: 6px;
+  background: none; font: inherit; cursor: pointer; color: #757575; }
+.fs-me-btn:hover { background: #ECEEF2; }
+.fs-min .fs-me-btn { width: 40px; padding: 0; justify-content: center; }
+.fs-ava { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; background: #E4E0FE; color: var(--fs-primary); display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 700; }
+.fs-me-n { flex: 1; min-width: 0; text-align: left; font-size: 18px; line-height: 26px; color: #474747; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-menu { left: 0; bottom: 48px; width: 200px; }
+
+/* ── 首页：问候语、说明、大输入框、常用问题 ── */
+.hm3 { flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; align-items: center; box-sizing: border-box;
+  padding: max(24px, calc(50vh - 255px)) 32px 40px; }
+.chat-view > .hm3 { max-width: none; }   /* 对话区的子元素默认限宽 800，首页的大框要 1004 */
+.hm3-t { margin: 0; font-size: 30px; line-height: 50px; font-weight: 700; color: #434343; letter-spacing: 0; }
+.hm3-s { margin: 6px 0 0; font-size: 16px; line-height: 24px; color: #727493; }
+.hm3-box { width: min(1004px, 100%); margin-top: 49px; }
+.hm3-chips { width: min(1004px, 100%); display: flex; flex-wrap: wrap; gap: 19px; margin-top: 15px; padding-left: 17px; box-sizing: border-box; }
+.hm3-chip { height: 44px; padding: 0 44px; border: 0; border-radius: 4px; background: #F4F8FF; font: inherit; font-size: 14px; line-height: 20px; color: #575757; cursor: pointer; }
+.hm3-chip:hover { background: #EAF1FF; }
+.hm3-chip.on { color: var(--fs-primary); background: #EEEAFF; }
+.hm3 .hm2-note { margin-top: 22px; margin-bottom: 0; }
+
+/* ── 输入框（首页大框和对话页底部共用）：2px 主色边、圆角 23、淡蓝投影；发送是渐变的圆角方块 ── */
+.shell.front .composer { border: 2px solid var(--fs-primary); border-radius: 23px; background: #fff; box-shadow: 0 4px 14px rgba(70, 162, 255, .17);
+  padding: 14px 20px 12px 13px; }
+.shell.front .composer:focus-within { border-color: var(--fs-primary); box-shadow: 0 4px 14px rgba(70, 162, 255, .17); }
+.shell.front .composer.big { min-height: 163px; }
+.shell.front .composer-input { font-size: 16px; line-height: 1.6; color: #2B2B2B; }
+.shell.front .composer.big .composer-input { font-size: 21px; line-height: 27px; flex: 1 1 auto; }
+.shell.front .composer-input::placeholder { color: #C8C8C8; }
+.shell.front .composer-send { width: 38px; height: 38px; border-radius: 7px; background: linear-gradient(135deg, #340FF7 0%, #6119F2 100%);
+  box-shadow: 0 4px 7px rgba(78, 137, 255, .25); color: #fff; }
+.shell.front .composer-send:hover:not(:disabled) { background: linear-gradient(135deg, #2A0BD6 0%, #5414D8 100%); }
+.shell.front .composer-send:disabled { background: #C3C2C9; box-shadow: none; }
+/* 思考档位：浅灰的小方块，和设计稿里「化工大模型3.0pro」那个下拉一样 */
+.shell.front .think-btn { height: 32px; padding: 0 12px 0 14px; border-radius: 4px; background: #F0F0F0; font-size: 14px; color: #575757; margin-right: 11px; }
+.shell.front .think-btn:hover, .shell.front .think-btn.on { background: #E8E8E8; }
+.shell.front .think-btn svg { color: #B4B4B4; }
