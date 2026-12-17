@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, del, get, post, put, upload } from '../../lib/api';
+import { ApiError, del, get, put, upload } from '../../lib/api';
 import { DELIVERY_LABEL } from '../../lib/types';
 import type { ChatAttachment } from '../../lib/types';
 import { Icon } from '../../components/Icons';
@@ -13,8 +13,8 @@ import { ATTACH_ACCEPT, formatSize } from './useAttachments';
 import { projectColor } from './composerUtil';
 
 export interface ProjectEdit { id: string; name: string; description: string | null; ledgerNo: string | null }
-interface ProjectFile { id: string; fileName: string; size: number; status: ChatAttachment['status']; error: string | null; createdAt: string }
-interface ProjectDetail {
+export interface ProjectFile { id: string; fileName: string; size: number; status: ChatAttachment['status']; error: string | null; createdAt: string }
+export interface ProjectDetail {
   project: ProjectEdit & { createdAt: string; updatedAt: string };
   sessions: { id: string; title: string; updatedAt: string; messages: number }[];
   files: ProjectFile[];
@@ -179,45 +179,5 @@ export function ProjectHome({ id, composer, busy, onOpenSession, onEdit, onGone,
   );
 }
 
-/** 新建项目 / 改项目：名字、关联台账项目号（可不填）、项目说明。 */
-export function ProjectDialog({ edit, onClose, onDone }: {
-  edit: ProjectEdit | null; onClose: () => void; onDone: (id: string) => void;
-}) {
-  const [name, setName] = useState(edit?.name ?? '');
-  const [ledgerNo, setLedgerNo] = useState(edit?.ledgerNo ?? '');
-  const [desc, setDesc] = useState(edit?.description ?? '');
-  const [err, setErr] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const submit = async () => {
-    if (!name.trim()) { setErr('给项目起个名字'); return; }
-    setSaving(true); setErr(null);
-    const body = { name: name.trim(), ledgerNo: ledgerNo.trim() || null, description: desc.trim() || null };
-    try {
-      if (edit) { await put(`/api/chat-projects/${edit.id}`, body); onDone(edit.id); }
-      else { const r = await post<{ id: string }>('/api/chat-projects', body); onDone(r.id); }
-    } catch (e) { setErr(e instanceof ApiError ? e.message : '没存上'); }
-    finally { setSaving(false); }
-  };
-  return (
-    <div className="modal-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form className="modal-box pjd" role="dialog" aria-modal="true" aria-labelledby="pjd-t"
-        onSubmit={(e) => { e.preventDefault(); void submit(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
-        <b id="pjd-t">{edit ? '改项目' : '新建项目'}</b>
-        <label>名字<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="某研究院 30L 加氢釜" /></label>
-        <label>关联台账项目号（可不填）
-          <input value={ledgerNo} maxLength={64} onChange={(e) => setLedgerNo(e.target.value)} placeholder="比如 HT-2026-017" />
-          <span className="pjh-hint">关联了，助手直接知道客户、设备、交付情况；只读，不改台账</span>
-        </label>
-        <label>项目说明（给助手看的背景）
-          <textarea rows={4} value={desc} maxLength={2000} onChange={(e) => setDesc(e.target.value)} placeholder="客户最在意交期（60 天内）和防爆；联系人王工，倾向磁力搅拌。" />
-        </label>
-        {err && <div className="pjh-note" role="alert"><Icon name="warn" size={14} />{err}</div>}
-        <div className="pjh-row">
-          {!edit && <span className="pjh-hint" style={{ marginRight: 'auto' }}>资料可以建好以后再传；只有你自己能看</span>}
-          <button type="button" className="gbtn" onClick={onClose}>取消</button>
-          <button type="submit" className="pbtn" disabled={saving}>{saving ? '存…' : edit ? '存好' : '建好'}</button>
-        </div>
-      </form>
-    </div>
-  );
-}
+/** 新建项目 / 改项目的弹窗在 ProjectDialog.tsx（照设计稿「创建新项目」）。 */
+export { ProjectDialog } from './ProjectDialog';

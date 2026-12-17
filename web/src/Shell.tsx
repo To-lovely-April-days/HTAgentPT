@@ -157,7 +157,7 @@ export default function Shell() {
   if (profile.driveOnly && !inAdmin) return <Navigate to="/drive" replace />;
 
   // 前台（客户设计稿「首页-为你推荐」）：没有顶栏，左边 220 宽的浅蓝侧栏，从上到下——
-  // RTQEN 标志、找任务、收起；新建任务；学术发现 / 技能库 / 智能体 / 资料夹 / 创建新项目；一条细线；任务；语言；自己。
+  // RTQEN 标志、找任务、收起；新建任务；学术发现 / 技能库 / 智能体 / 项目库 / 资料夹 / 创建新项目；一条细线；任务；语言；自己。
   // 稿里没有的老入口（历史项目、我的文档、故障案例、报修工单、价格库、审批、管理后台）收在左下角自己名字的菜单里。
   if (!inAdmin) {
     const inMenu = items.filter((i) => i.to !== '/chat' && i.to !== '/files').sort((a, b) => order(a.to) - order(b.to));
@@ -191,6 +191,11 @@ export default function Shell() {
                 <Icon name={i.icon} size={20} stroke={1.5} />{!min && <span>{i.label}</span>}
               </NavLink>
             ))}
+            {canChat && (
+              <NavLink to="/project-lib" title="项目库" className={({ isActive }) => 'fs-item' + (isActive ? ' on' : '')}>
+                <Icon name="folderClosed" size={20} stroke={1.5} />{!min && <span>项目库</span>}
+              </NavLink>
+            )}
             {canFiles && (
               <NavLink to="/files" title="资料夹" className={({ isActive }) => 'fs-item' + (isActive ? ' on' : '')}>
                 <Icon name="folderClosed" size={20} stroke={1.5} />{!min && <span>资料夹</span>}

@@ -137,6 +137,46 @@ public class ChatProjectsController(AppDbContext db, ICurrentUser me, IChatAttac
         return NoContent();
     }
 
+    public record RenameBody(string Name);
+
+    /// <summary>项目资料改名（项目库「修改名称」）：只改显示的名字，扩展名不让丢。</summary>
+    [HttpPatch("{id:guid}/files/{fileId:guid}")]
+    public async Task<IActionResult> RenameFile(Guid id, Guid fileId, [FromBody] RenameBody b, CancellationToken ct)
+    {
+        var p = await MineAsync(id, ct);
+        if (p is null) return NotFound(new { code = "NOT_FOUND", message = "找不到这个项目" });
+        var row = await db.ChatAttachments.FirstOrDefaultAsync(a => a.Id == fileId && a.ProjectId == id, ct);
+        if (row is null) return NotFound(new { code = "NOT_FOUND", message = "找不到这个文件" });
+        var name = (b.Name ?? "").Trim();
+        foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        if (name.Length == 0) return UnprocessableEntity(new { code = "NAME", message = "文件名不能空" });
+        var ext = Path.GetExtension(row.FileName);
+        if (ext.Length > 0 && !name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) name += ext;
+        row.FileName = name.Length > 200 ? name[..200] : name;
+        p.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    /// <summary>资料夹里的文件复制一份进项目（建项目时选的「云端资源」）。按下载原件同一套权限查：看不到的拿不到。</summary>
+    [HttpPost("{id:guid}/files/from-drive/{docId:guid}")]
+    public async Task<IActionResult> FromDrive(Guid id, Guid docId, [FromServices] IDocumentService docs, CancellationToken ct)
+    {
+        var p = await MineAsync(id, ct);
+        if (p is null) return NotFound(new { code = "NOT_FOUND", message = "找不到这个项目" });
+        var (content, fileName, contentType) = await docs.DownloadAsync(docId, ct);
+        using var ms = new MemoryStream();
+        await using (content) await content.CopyToAsync(ms, ct);
+        if (ms.Length > 25 * 1024 * 1024) return UnprocessableEntity(new { code = "TOO_BIG", message = $"「{fileName}」超过 25 MB，放不进项目" });
+        ms.Position = 0;
+        var view = await attachments.UploadAsync(ms, fileName, contentType, ms.Length, ct);
+        var row = await db.ChatAttachments.FirstAsync(a => a.Id == view.Id, ct);
+        row.ProjectId = id;
+        p.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Ok(view);
+    }
+
     /// <summary>助手做的文件放进项目资料（报价单、修订版……）。</summary>
     [HttpPost("{id:guid}/files/from-made/{madeId:guid}")]
     public async Task<IActionResult> FromMade(Guid id, Guid madeId, [FromServices] IFileStorage storage, CancellationToken ct)

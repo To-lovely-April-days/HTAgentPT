@@ -33,6 +33,9 @@
 .fs-item svg { color: #515151; flex-shrink: 0; width: 21px; height: 21px; }
 .fs-item:hover, .fs-item.on { background: #ECEEF2; }
 .fs-nav > a[href="/files"] { margin-top: 13px; }
+/* 稿「技能库-项目一」：智能体 → 项目库 52、项目库 → 资料夹 56、资料夹 → 创建新项目 56 */
+.fs-nav > a[href="/project-lib"] { margin-top: 2px; }
+.fs-nav > a[href="/project-lib"] + a[href="/files"] { margin-top: 6px; }
 .fs-nav > button.fs-item { margin-top: 5px; }
 .fs-min .fs-item { width: 40px; padding: 0; justify-content: center; }
 
@@ -512,3 +515,127 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .ma-time { margin-left: 8px; font-size: 13px; color: #9A9CA8; white-space: nowrap; }
 .ma-msg { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 12.5px; color: #6B6E80; }
 @media (hover: none) { .ma { opacity: 1; } }
+
+/* ===== 项目库（稿「技能库-项目库」：中间 270 宽的项目列表，右边选中项目的资料表） ===== */
+.pjl { flex: 1; min-width: 0; min-height: 0; display: flex; color: #303030; }
+.pjl-side { flex: 0 0 270px; width: 270px; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; padding: 0 16px 16px 15px; border-right: 1px solid #D5D5D5; }
+.pjl-t { margin: 27px 0 0 14px; padding: 0; background: none; font-size: 18px; line-height: 28px; font-weight: 400; color: #2B2B2B; }
+.pjl-new { display: flex; align-items: center; gap: 9px; width: 100%; height: 34px; margin-top: 11px; padding: 0 0 0 22px; box-sizing: border-box; border: 0; border-radius: 4px;
+  background: #BFDCFF; font: inherit; font-size: 16px; color: #5B47F5; cursor: pointer; }
+.pjl-new svg { color: #2A13D8; }
+.pjl-new:hover { background: #B2D4FF; }
+.pjl-sub { margin: 26px 0 0 14px; font-size: 15px; line-height: 22px; color: #B4B4B4; }
+.pjl-list { flex: 1; min-height: 0; overflow: auto; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.pjl-it { flex: none; width: 100%; height: 34px; padding: 0 13px; box-sizing: border-box; border: 0; border-radius: 6px; background: none; text-align: left;
+  font: inherit; font-size: 17px; color: #2B2B2B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.pjl-it:hover { background: #F3F4F7; }
+.pjl-it.on { background: #ECEEF2; }
+.pjl-muted { padding: 12px 14px; font-size: 14px; color: #9A9CA8; }
+.pjl-muted.pad { padding: 40px; }
+.pjl-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pjl-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 10px 16px 5px; }
+.pjl-body.drag { outline: 2px dashed #9C8CFF; outline-offset: -6px; background: #FAF9FF; }
+.pjl-hd { flex: none; display: flex; align-items: center; gap: 14px; height: 90px; padding: 0 0 0 35px; border-bottom: 1px solid #DCDCDC; }
+.pjl-ic { flex: none; width: 48px; height: 48px; margin-top: -4px; }
+.pjl-hl { flex: 1; min-width: 0; }
+.pjl-n { display: block; font-size: 18px; line-height: 26px; font-weight: 700; color: #2B2B2B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pjl-meta { display: flex; align-items: center; gap: 15px; margin-top: 2px; min-width: 0; }
+.pjl-cnt { flex: none; height: 19px; padding: 0 4px; border-radius: 3px; background: #E8E8E8; font-size: 14px; line-height: 19px; color: #303030; }
+.pjl-desc { min-width: 0; font-size: 14px; line-height: 20px; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pjl-desc.none { color: #BDBDBD; }
+.pjl-tools { flex: none; align-self: flex-start; display: flex; gap: 2px; margin-top: 12px; padding: 4px; border-radius: 6px; background: #FBFBFC; }
+.pjl-tools button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 6px; background: none; color: #707070; cursor: pointer; }
+.pjl-tools button:hover { background: #EEF0F4; color: #2B2B2B; }
+.pjl-bar { flex: none; display: flex; align-items: center; gap: 12px; margin-top: 15px; padding-left: 7px; }
+.pjl-search { display: flex; align-items: center; gap: 9px; width: 236px; height: 34px; padding: 0 12px 0 15px; box-sizing: border-box; border: 1px solid #DBDBDB; border-radius: 4px; color: #8A8A8A; }
+.pjl-search:focus-within { border-color: #9C8CFF; }
+.pjl-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: #303030; }
+.pjl-search input::placeholder { color: #A6A6A6; }
+.pjl-acts { margin-left: auto; display: flex; gap: 8px; }
+.pjl-btn { height: 34px; min-width: 111px; padding: 0 18px; box-sizing: border-box; border: 1px solid #DCDCDC; border-radius: 4px; background: #fff;
+  font: inherit; font-size: 16px; color: #888; cursor: pointer; white-space: nowrap; }
+.pjl-btn:not(:disabled):hover { border-color: #B9B9B9; color: #303030; }
+.pjl-btn:disabled { cursor: default; opacity: .6; }
+.pjl-btn.pri { border-color: var(--fs-primary); background: var(--fs-primary); color: #fff; }
+.pjl-btn.pri:not(:disabled):hover { background: #2A08D8; color: #fff; }
+.pjl-btn.pri:disabled { opacity: .75; }
+.pjl-note { display: flex; align-items: center; gap: 8px; margin: 10px 0 0 10px; padding: 8px 12px; border-radius: 6px; background: #FFF6E8; font-size: 13px; line-height: 20px; color: #8A5A00; }
+.pjl-note button { margin-left: auto; display: grid; place-items: center; border: 0; background: none; color: inherit; cursor: pointer; }
+.pjl-table { flex: 1; min-height: 0; overflow: auto; margin-top: 13px; padding-left: 10px; }
+.pjl-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 180px 120px 260px; align-items: center; min-height: 36px; margin: 0 8px; border-bottom: 1px solid #EFEFEF;
+  font-size: 16px; line-height: 22px; color: #303030; }
+.pjl-row.hd { position: sticky; top: 0; z-index: 1; min-height: 28px; margin: 0; padding: 0 8px; border: 0; background: #F5F5F5; }
+.pjl-row > span:first-child { display: grid; place-items: center; }
+.pjl-row input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--fs-primary); cursor: pointer; }
+.pjl-row > span:nth-child(3), .pjl-row > span:nth-child(4), .pjl-row > span:nth-child(5) { text-align: center; }
+.pjl-row.hd > span:nth-child(2) { padding-left: 2px; }
+.pjl-fn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pjl-rn { min-width: 0; height: 28px; margin-right: 10px; padding: 0 8px; border: 1px solid #9C8CFF; border-radius: 4px; outline: 0; font: inherit; font-size: 15px; }
+.pjl-d { font-variant-numeric: tabular-nums; }
+.pjl-st { display: inline-block; height: 20px; padding: 0 6px; border-radius: 2px; background: #E3E3E3; font-style: normal; font-size: 14px; line-height: 20px; color: #444; }
+.pjl-st.ok { background: #E7F6EC; color: #1F7A3E; }
+.pjl-st.bad { background: #FDECEC; color: #C23B3B; cursor: help; }
+.pjl-ops { display: flex; justify-content: center; gap: 14px; }
+.pjl-ops button { border: 0; padding: 0; background: none; font: inherit; font-size: 14.5px; color: #6F5BFF; cursor: pointer; white-space: nowrap; }
+.pjl-ops button:hover { color: var(--fs-primary); text-decoration: underline; }
+.pjl-none { padding: 36px 8px; text-align: center; font-size: 14px; color: #9A9CA8; }
+.pjl-empty { margin: auto; max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; font-size: 14px; line-height: 22px; color: #8A8C99; }
+.pjl-empty b { font-size: 16px; color: #2B2B2B; }
+.pjl-empty .pjl-btn { margin-top: 6px; }
+
+/* ===== 创建项目弹窗（稿「技能库-创建新项目」：592 宽，方角白卡，输入框 44 高圆角 10，蓝色「创建」） ===== */
+.npd-mask { background: rgba(0, 0, 0, .15); align-items: center; justify-content: center; }
+.npd { width: min(592px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; display: flex; flex-direction: column;
+  padding: 18px 20px 14px; border-radius: 2px; background: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .08); color: #2B2B2B; font-family: "Noto Sans SC", var(--font); }
+.npd-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.npd-h b { font-size: 16px; line-height: 24px; font-weight: 500; }
+.npd-x { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -4px; border: 0; border-radius: 6px; background: none; color: #2B2B2B; cursor: pointer; }
+.npd-x:hover { background: #F2F3F5; }
+.npd-l { margin: 0 0 13px; font-size: 16px; line-height: 22px; color: #7A7A7A; }
+.npd-f { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin-bottom: 17px; padding: 0 14px; box-sizing: border-box;
+  border: 1px solid #E0E0E0; border-radius: 10px; background: #fff; color: #7A7A7A; font: inherit; text-align: left; }
+.npd-f:focus-within { border-color: #8FB8FF; }
+.npd-f input { flex: 1; min-width: 0; height: 42px; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: #2B2B2B; }
+.npd-f input::placeholder, .npd-ph { color: #A6A6A6; font-size: 16px; }
+.npd-f.btn { cursor: pointer; }
+.npd-f.btn:hover { border-color: #C9C9C9; }
+.npd-f.has { padding-top: 6px; padding-bottom: 6px; }
+.npd-v { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 15px; line-height: 21px; color: #2B2B2B; }
+.npd-v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.npd-v em { font-style: normal; font-size: 12.5px; line-height: 18px; color: #8A8C99; }
+.npd-clr { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: #8A8C99; }
+.npd-clr:hover { background: #F2F3F5; color: #2B2B2B; }
+.npd-more { align-self: flex-start; display: flex; align-items: center; gap: 6px; margin: 4px 0 8px 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 16px; color: #2B2B2B; cursor: pointer; }
+.npd-more svg { color: #9A9A9A; transition: transform .15s; }
+.npd-more.on svg { transform: rotate(90deg); }
+.npd-more-b { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
+.npd-more-b textarea, .npd-more-b input { width: 100%; box-sizing: border-box; padding: 10px 14px; border: 1px solid #E0E0E0; border-radius: 10px; outline: 0;
+  font: inherit; font-size: 14px; line-height: 22px; color: #2B2B2B; resize: vertical; }
+.npd-more-b input { height: 44px; }
+.npd-more-b textarea:focus, .npd-more-b input:focus { border-color: #8FB8FF; }
+.npd-err { display: flex; gap: 8px; margin-top: 8px; padding: 8px 12px; border-radius: 6px; background: #FFF4F0; font-size: 13px; line-height: 20px; color: #B8431B; }
+.npd-err svg { flex: none; margin-top: 3px; }
+.npd-a { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 30px; }
+.npd-b { min-width: 80px; height: 36px; padding: 0 16px; box-sizing: border-box; border: 1px solid #E0E0E0; border-radius: 8px; background: #fff;
+  font: inherit; font-size: 15px; color: #2B2B2B; cursor: pointer; }
+.npd-b:not(:disabled):hover { border-color: #C9C9C9; }
+.npd-b.pri { border-color: #0167FF; background: #0167FF; color: #fff; }
+.npd-b.pri:not(:disabled):hover { background: #0058DB; }
+.npd-b:disabled { opacity: .7; cursor: default; }
+.npd.pick { width: min(560px, calc(100vw - 32px)); }
+.npd.pick .npd-f { margin-bottom: 10px; }
+.npd-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 13px; color: #8A8C99; }
+.npd-crumb span { display: inline-flex; align-items: center; gap: 4px; }
+.npd-crumb button { border: 0; padding: 2px 4px; border-radius: 4px; background: none; font: inherit; color: #5B47F5; cursor: pointer; }
+.npd-crumb button:hover { background: #F3F1FF; }
+.npd-list { height: 320px; overflow: auto; border: 1px solid #EDEEF2; border-radius: 8px; }
+.npd-it { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 12px; box-sizing: border-box; border: 0; border-bottom: 1px solid #F3F4F6;
+  background: none; font: inherit; font-size: 14px; color: #303030; text-align: left; cursor: pointer; }
+.npd-it:hover { background: #FAFAFB; }
+.npd-it input { margin: 0; accent-color: #0167FF; }
+.npd-n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.npd-it em { flex: none; max-width: 40%; font-style: normal; font-size: 12px; color: #9A9CA8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.npd-it > svg:last-child { color: #B4B4B4; }
+.npd-fold { color: #E0A526; display: grid; }
+.npd-empty { padding: 40px 0; text-align: center; font-size: 13px; color: #9A9CA8; }
+.npd-cnt { margin-right: auto; font-size: 13px; color: #8A8C99; }
