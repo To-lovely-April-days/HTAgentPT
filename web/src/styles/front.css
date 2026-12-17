@@ -639,3 +639,86 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .npd-fold { color: #E0A526; display: grid; }
 .npd-empty { padding: 40px 0; text-align: center; font-size: 13px; color: #9A9CA8; }
 .npd-cnt { margin-right: auto; font-size: 13px; color: #8A8C99; }
+
+/* ===== 资料夹（稿「技能库-资料夹」）：功能不变，只照稿换样子——左边 270 宽的「个人资料库」，右边图标 + 名字 + 几个文件 + 说明，
+   一行搜索和按钮，灰底表头的文件表（勾选、文件名称、上传日期、状态、谁能查到、操作）。都挂在 .dvx 下，压过 drive.css ===== */
+.dvx { background: #fff; gap: 0; color: #303030; font-family: "Noto Sans SC", var(--font); }
+.dvx .dv-body { gap: 0; }
+.dvx .dv-tree { flex: 0 0 270px; width: 270px; padding: 0 16px 16px 15px; border: 0; border-right: 1px solid #D5D5D5; border-radius: 0; background: #fff; overflow-y: auto; }
+.dvx-t { margin: 27px 0 0 14px; font-size: 18px; line-height: 28px; color: #2B2B2B; }
+.dvx-new { flex: none; display: flex; align-items: center; gap: 9px; width: 100%; height: 34px; margin-top: 11px; padding: 0 0 0 22px; box-sizing: border-box; border: 0; border-radius: 4px;
+  background: #BFDCFF; font: inherit; font-size: 16px; color: #5B47F5; cursor: pointer; }
+.dvx-new svg { color: #2A13D8; }
+.dvx-new:hover { background: #B2D4FF; }
+.dvx .dv-tl { padding: 20px 14px 6px; font-size: 15px; line-height: 22px; letter-spacing: 0; color: #B4B4B4; }
+.dvx .dv-tl:first-of-type { padding-top: 26px; }
+.dvx .dv-tr { height: 34px; margin-top: 4px; border-radius: 6px; padding-left: 4px; }
+.dvx .dv-tr:hover { background: #F3F4F7; }
+.dvx .dv-tr.on { background: #ECEEF2; }
+.dvx .dv-tr.on .dv-tr-b, .dvx .dv-tr.on .dv-tr-b > svg { color: #2B2B2B; }
+.dvx .dv-tr.on .dv-tr-b { font-weight: 400; }
+.dvx .dv-tr-b { font-size: 16px; color: #2B2B2B; gap: 8px; }
+.dvx .dv-tr-b > svg { color: #7A7A7A; }
+.dvx .dv-tr-b small { font-size: 12px; color: #A0A0A0; }
+.dvx .dv-tr-b em { font-size: 12.5px; color: #A0A0A0; }
+.dvx .dv-sep { background: #EDEEF2; margin: 14px 8px; }
+.dvx .dv-hint { margin: auto 4px 0; border-radius: 6px; background: #F8F9FB; font-size: 12.5px; color: #707070; }
+.dv-rt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 10px 0 5px; }
+.dv-rt-b { flex: 1; min-height: 0; display: flex; }
+.dvx .dv-head { flex: none; flex-wrap: nowrap; gap: 14px; height: 90px; padding: 0 0 0 35px; box-sizing: border-box; border: 0; border-bottom: 1px solid #DCDCDC; border-radius: 0; background: #fff; }
+.dvx-ic { flex: none; width: 48px; height: 48px; margin-top: -4px; }
+.dvx .dv-head-t { flex: 1; min-width: 0; gap: 2px; }
+.dvx .dv-head-t h1 { margin: 0; padding: 0; background: none; font-size: 18px; line-height: 26px; font-weight: 700; color: #2B2B2B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvx .dv-head-t h1 .dv-crumbs { flex-wrap: nowrap; gap: 4px; }
+.dvx .dv-head-t h1 span { font-size: inherit; color: inherit; }
+.dvx .dv-head-t h1 .dv-crumbs button { font-size: 18px; font-weight: 400; color: #8A8C99; }
+.dvx-meta { display: flex; align-items: center; gap: 15px; min-width: 0; }
+.dvx .dv-head-t .dvx-cnt { flex: none; height: 19px; padding: 0 4px; border-radius: 3px; background: #E8E8E8; font-size: 14px; line-height: 19px; color: #303030; }
+.dvx .dv-head-t .dvx-desc { min-width: 0; font-size: 14px; line-height: 20px; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvx-tools { flex: none; align-self: flex-start; display: flex; gap: 2px; margin-top: 12px; padding: 4px; border-radius: 6px; background: #FBFBFC; }
+.dvx-tools button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 6px; background: none; color: #707070; cursor: pointer; }
+.dvx-tools button:hover { background: #EEF0F4; color: #2B2B2B; }
+.dvx-bar { flex: none; display: flex; align-items: center; gap: 12px; margin-top: 15px; padding-left: 7px; flex-wrap: wrap; }
+.dvx .dv-search { width: 236px; height: 34px; gap: 9px; padding: 0 12px 0 15px; border: 1px solid #DBDBDB; border-radius: 4px; background: #fff; color: #8A8A8A; box-shadow: none; }
+.dvx .dv-search:focus-within { border-color: #9C8CFF; box-shadow: none; }
+.dvx .dv-search input { font-size: 16px; color: #303030; }
+.dvx .dv-search input::placeholder { color: #A6A6A6; }
+.dvx-bar .dv-chips { margin-left: 0; gap: 6px; }
+.dvx-bar .dv-chips button { height: 30px; padding: 0 11px; border-radius: 4px; font-size: 14px; }
+.dvx-bar .dv-chips button.on { background: #F1EEFF; border-color: #C9C2FF; color: var(--fs-primary); }
+.dvx-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.dvx .dv-toggle { height: 34px; border-color: #DCDCDC; border-radius: 4px; }
+.dvx .dv-toggle button.on { background: #F1EEFF; color: var(--fs-primary); }
+.dvx-btn { height: 34px; min-width: 111px; padding: 0 18px; box-sizing: border-box; border: 1px solid #DCDCDC; border-radius: 4px; background: #fff;
+  font: inherit; font-size: 16px; color: #888; cursor: pointer; white-space: nowrap; }
+.dvx-btn:not(:disabled):hover { border-color: #B9B9B9; color: #303030; }
+.dvx-btn:disabled { cursor: default; opacity: .6; }
+.dvx-btn.pri { border-color: var(--fs-primary); background: var(--fs-primary); color: #fff; }
+.dvx-btn.pri:hover { background: #2A08D8; color: #fff; }
+.dvx .dv-mid { border: 0; border-radius: 0; background: #fff; overflow: hidden; }
+.dvx .dv-mid.drag::after { border-color: #9C8CFF; border-radius: 6px; }
+.dvx .dv-list { margin-top: 13px; padding-left: 10px; }
+.dvx .dv-row { min-height: 44px; margin: 0 8px; padding: 4px 8px; border-bottom: 1px solid #EFEFEF; font-size: 15px; }
+.dvx .dv-row:hover { background: #FAFAFB; }
+.dvx .dv-row.on, .dvx .dv-row.on:hover { background: #F4F2FF; }
+.dvx .dv-row.dv-hd { min-height: 28px; margin: 0; padding: 0 16px; border: 0; background: #F5F5F5; font-size: 15px; font-weight: 400; letter-spacing: 0; color: #303030; }
+.dvx .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 160px 92px 120px 196px; gap: 8px; }
+.dvx .dv-rt-b.side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 92px 120px; }
+.dvx .dv-rt-b.side .dvx-r > :nth-child(3), .dvx .dv-rt-b.side .dvx-r > :nth-child(6) { display: none; }
+.dvx-ck { display: grid; place-items: center; }
+.dvx-ck input { width: 15px; height: 15px; margin: 0; accent-color: var(--fs-primary); cursor: pointer; }
+.dvx .dv-c-n { font-size: 15px; font-weight: 400; color: #303030; }
+.dvx .dv-sub { font-size: 12px; color: #A0A0A0; }
+.dvx-date { font-size: 14.5px; color: #303030; font-variant-numeric: tabular-nums; text-align: center; }
+.dvx .dv-row.dv-hd.dvx-r > span:nth-child(3), .dvx .dv-row.dv-hd.dvx-r > span:nth-child(4), .dvx .dv-row.dv-hd.dvx-r > span:nth-child(6) { text-align: center; }
+.dvx .dvx-r > span:nth-child(4) { display: flex; justify-content: center; }
+.dvx .dv-pill { height: 20px; padding: 0 6px; gap: 5px; border-radius: 2px; background: #EDEDED; font-size: 13.5px; line-height: 20px; color: #444; }
+.dvx .dv-pill i { width: 6px; height: 6px; }
+.dvx-ops { display: flex; justify-content: center; gap: 12px; }
+.dvx-ops button { border: 0; padding: 0; background: none; font: inherit; font-size: 14.5px; color: #6F5BFF; cursor: pointer; white-space: nowrap; }
+.dvx-ops button:hover { color: var(--fs-primary); text-decoration: underline; }
+.dvx .dv-fold { background: #FFF6E0; color: #E0A526; border-radius: 6px; }
+.dvx .dv-side { border: 0; border-left: 1px solid #EDEEF2; border-radius: 0; background: #fff; }
+.dvx .dv-grid { padding-top: 14px; }
+.dvx .dv-drop { border-radius: 6px; }
+.dvx .dv-banner { margin: 12px 8px 0 10px; border-radius: 6px; }

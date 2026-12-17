@@ -38,6 +38,13 @@ const VIS: Record<DocVisibility, [string, string]> = {
   Company: ['全公司', '所有员工按密级都能查（客户门户看不到）'],
 };
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+function stamp(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+
 function when(iso: string) {
   const t = new Date(iso);
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -697,7 +704,11 @@ export default function FilesPage() {
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [myOpen, setMyOpen] = useState(true);
-  const [dlg, setDlg] = useState<null | { kind: 'newFolder' } | { kind: 'renameFolder' | 'moveFolder' | 'deleteFolder'; f: DriveFolderRow }>(null);
+  const [dlg, setDlg] = useState<null | { kind: 'newFolder' } | { kind: 'deleteMany' } | { kind: 'renameFolder' | 'moveFolder' | 'deleteFolder'; f: DriveFolderRow }
+    | { kind: 'renameFile' | 'deleteFile'; f: DriveFileRow }>(null);
+  // 列表里勾上的文件（批量删除、批量下载）
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const toggleCheck = (id: string) => setChecked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [conflict, setConflict] = useState<null | { name: string; existing: DriveFileRow; resolve: (c: 'version' | 'copy' | 'skip') => void }>(null);
   const [ups, setUps] = useState<UpItem[] | null>(null);
   // 选了 / 拖进来的文件：先弹窗选资料类型和谁能查到，确定了才传
@@ -778,7 +789,7 @@ export default function FilesPage() {
     });
   }, [folderId, folders]);
 
-  const go = (v: View) => { setView(v); setSel(null); setChip('all'); setSearch(''); setDq(''); };
+  const go = (v: View) => { setView(v); setSel(null); setChip('all'); setSearch(''); setDq(''); setChecked(new Set()); };
   const openShared = (sub: SharedKind) => {
     // 记下这次之前看过的时间（列表里比它新的标红点），再把「看过」更新到现在
     setSeenBase(seenAt);
@@ -860,7 +871,11 @@ export default function FilesPage() {
   for (const r of queueRows) byPerson.set(r.uploaderName ?? '', (byPerson.get(r.uploaderName ?? '') ?? 0) + 1);
   const tree = (
     <nav className="dv-tree sc" aria-label="文件夹">
-      <div className="dv-tl">我的资料夹</div>
+      <div className="dvx-t">个人资料库</div>
+      <button type="button" className="dvx-new" onClick={() => { if (!viewingMine) go({ kind: 'drive', owner: null, folder: null }); setDlg({ kind: 'newFolder' }); }}>
+        <Icon name="circlePlus" size={20} stroke={1.6} />新建资料夹
+      </button>
+      <div className="dv-tl">我的创建</div>
       <div className={'dv-tr' + (viewingMine && !folderId ? ' on' : '')}>
         <button type="button" className="dv-caret" onClick={() => setMyOpen(!myOpen)} aria-label={myOpen ? '收起' : '展开'}><Icon name={myOpen ? 'down' : 'right'} size={13} /></button>
         <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'drive', owner: null, folder: null })}>
@@ -950,33 +965,83 @@ export default function FilesPage() {
   );
 
   // ── 渲染：中间 ──
+  // ── 渲染：右边上面（稿「技能库-资料夹」）：图标、名字、几个文件、一句说明，右上角改名 / 移动 / 删除文件夹；
+  // 下面一行：搜索、按状态筛、列表 / 大图标、批量删除、批量下载、上传文件 ──
+  const curFolder = folderId ? folders.find((f) => f.id === folderId) ?? null : null;
+  const sharedTitle = view.kind === 'shared' ? (view.sub === 'company' ? '全公司共享' : view.sub === 'dept' ? `分享给${p?.myDept ?? '我们部门'}` : '分享给我的') : '';
+  const crumbsNode = (
+    <span className="dv-crumbs">
+      {crumbs.map((c, i) => (
+        <React.Fragment key={c.id ?? 'root'}>
+          {i > 0 && <Icon name="right" size={14} style={{ color: '#B4B4B4' }} />}
+          {i === crumbs.length - 1 ? <span>{c.name}</span>
+            : <button type="button" onClick={() => go({ kind: 'drive', owner: view.kind === 'drive' ? view.owner : null, folder: c.id })}>{c.name}</button>}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+  const info: { title: React.ReactNode; count: string; desc: string } =
+    view.kind === 'trash' ? { title: '最近删除', count: `${trash.data?.length ?? 0}个文件`, desc: '删除 30 天后自动彻底删掉；找回的文件要重新交主管审核' }
+      : view.kind === 'signups' ? { title: '注册申请', count: `${signupRows.length}个申请`, desc: '选了本部门（含下级部门）非管理岗职位的人；通过后就能登录' }
+        : view.kind === 'queue' ? { title: '待我审核', count: `${queueRows.length}个文件`, desc: '本部门（含下级部门）同事交上来的资料；选中一份，右边审' }
+          : view.kind === 'shared' ? { title: dq ? `找「${dq}」` : sharedTitle, count: `${shared.data?.length ?? 0}个文件`, desc: '同事分享给全公司、给你们部门的资料；只能看和下载' }
+            : { title: dq ? `找「${dq}」` : crumbsNode, count: `${files.length}个文件`,
+              desc: viewingMine ? '自己的资料放这里：拖进来就上传，部门主管审核通过后入库' : `${listing?.ownerName ?? ''} 的资料夹 · 只能看，不能改` };
   const head = (
     <div className="dv-head">
+      <img className="dvx-ic" src="/front/kb-doc.png" alt="" width={48} height={48} />
       <div className="dv-head-t">
-        <h1>资料夹</h1>
-        <span>{view.kind === 'shared' ? '同事分享给全公司、给你们部门的资料；只能看和下载'
-          : viewingMine || view.kind !== 'drive' ? '自己的资料放这里：拖进来就上传，部门主管审核通过后入库' : `${listing?.ownerName ?? ''} 的资料夹 · 只能看，不能改`}</span>
+        <h1>{info.title}</h1>
+        <div className="dvx-meta"><span className="dvx-cnt">{info.count}</span><span className="dvx-desc" title={info.desc}>{info.desc}</span></div>
       </div>
-      <div className="dv-head-a">
-        {(view.kind === 'drive' || view.kind === 'shared') && (
-          <label className="dv-search"><Icon name="search" size={15} />
-            <input placeholder={view.kind === 'shared' ? '找文件名、分享人' : viewingMine ? '在资料夹里找文件' : '在他的资料夹里找'} value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
-        )}
-        {view.kind === 'drive' && (
-          <span className="dv-toggle">
-            <button type="button" className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} aria-label="列表"><Icon name="list" size={15} /></button>
-            <button type="button" className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} aria-label="大图标"><Icon name="grid" size={15} /></button>
-          </span>
-        )}
-        {viewingMine && <button type="button" className="gbtn dv-b" onClick={() => setDlg({ kind: 'newFolder' })}><Icon name="folderPlus" size={15} />新建文件夹</button>}
-        <button type="button" className="pbtn dv-b" data-guide="upload" onClick={() => { if (!viewingMine) go({ kind: 'drive', owner: null, folder: null }); fileRef.current?.click(); }}>
-          <Icon name="upload" size={15} />{viewingMine ? '上传' : '上传到我的'}
-        </button>
-      </div>
+      {viewingMine && curFolder && !dq && (
+        <div className="dvx-tools">
+          <button type="button" title="文件夹改名" aria-label="文件夹改名" onClick={() => setDlg({ kind: 'renameFolder', f: curFolder })}><Icon name="edit" size={19} stroke={1.5} /></button>
+          <button type="button" title="移动文件夹" aria-label="移动文件夹" onClick={() => setDlg({ kind: 'moveFolder', f: curFolder })}><Icon name="folderInput" size={19} stroke={1.5} /></button>
+          <button type="button" title="删除文件夹" aria-label="删除文件夹" onClick={() => setDlg({ kind: 'deleteFolder', f: curFolder })}><Icon name="trash" size={19} stroke={1.5} /></button>
+        </div>
+      )}
     </div>
   );
-
+  const checkedFiles = view.kind === 'drive' ? files.filter((f) => checked.has(f.id)) : [];
+  const downloadMany = async (list: DriveFileRow[]) => {
+    for (const f of list) { try { await download(`/api/files/${f.id}`, f.fileName); } catch (e) { setError(errText(e, `「${f.fileName}」下载失败`)); } }
+  };
+  const bar = (
+    <div className="dvx-bar">
+      {(view.kind === 'drive' || view.kind === 'shared') && (
+        <label className="dv-search"><Icon name="search" size={18} stroke={1.6} />
+          <input placeholder={view.kind === 'shared' ? '找文件名、分享人' : '请输入搜索内容'} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+      )}
+      {view.kind === 'drive' && !dq && files.length > 0 && (
+        <span className="dv-chips">
+          {CHIPS.map((c) => (counts[c.key] ?? 0) > 0 || c.key === 'all' ? (
+            <button key={c.key} type="button" className={chip === c.key ? 'on' : ''} onClick={() => setChip(c.key)}>{c.label}<b>{counts[c.key] ?? 0}</b></button>
+          ) : null)}
+        </span>
+      )}
+      <span className="dvx-acts">
+        {view.kind === 'drive' && (
+          <span className="dv-toggle">
+            <button type="button" className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} aria-label="列表" title="列表"><Icon name="list" size={16} /></button>
+            <button type="button" className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} aria-label="大图标" title="大图标"><Icon name="grid" size={16} /></button>
+          </span>
+        )}
+        {view.kind === 'drive' && viewingMine && (
+          <button type="button" className="dvx-btn" disabled={checkedFiles.length === 0} title={checkedFiles.length ? `删除勾上的 ${checkedFiles.length} 个文件` : '先在列表里勾上文件'}
+            onClick={() => setDlg({ kind: 'deleteMany' })}>批量删除</button>
+        )}
+        {view.kind === 'drive' && (
+          <button type="button" className="dvx-btn" disabled={checkedFiles.length === 0} title={checkedFiles.length ? `下载勾上的 ${checkedFiles.length} 个文件` : '先在列表里勾上文件'}
+            onClick={() => void downloadMany(checkedFiles)}>批量下载</button>
+        )}
+        <button type="button" className="dvx-btn pri" data-guide="upload" onClick={() => { if (!viewingMine) go({ kind: 'drive', owner: null, folder: null }); fileRef.current?.click(); }}>
+          {viewingMine ? '上传文件' : '上传到我的'}
+        </button>
+      </span>
+    </div>
+  );
   const banner = canReview && queueCount > 0 && view.kind !== 'queue' && (
     <div className="dv-banner">
       <span className="dv-banner-i"><Icon name="shield" size={16} /></span>
@@ -994,9 +1059,10 @@ export default function FilesPage() {
     const sub = note ?? (st === 'rejected' ? <span className="dv-bad">驳回：{f.reviewNote}</span>
       : st === 'pending' ? (viewingMine ? `等${p?.approverName ?? '管理员'}审核` : `${listing?.ownerName ?? ''} 交的`)
         : st === 'failed' ? <span className="dv-bad">解析没成功，管理员会处理</span>
-          : st === 'parsing' ? '审核通过，正在解析' : f.folderPath ?? '');
+          : st === 'parsing' ? '审核通过，正在解析' : [f.docCategory, f.folderPath].filter(Boolean).join(' · '));
     return (
-      <div key={f.id} className={'dv-row' + (sel === f.id ? ' on' : '')} onClick={() => setSel(f.id)} onDoubleClick={() => setPreview({ id: f.id, name: f.fileName })}>
+      <div key={f.id} className={'dv-row dvx-r' + (sel === f.id ? ' on' : '')} onClick={() => setSel(f.id)} onDoubleClick={() => setPreview({ id: f.id, name: f.fileName })}>
+        <span className="dvx-ck" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`勾上${f.fileName}`} checked={checked.has(f.id)} onChange={() => toggleCheck(f.id)} /></span>
         <div className="dv-c-name">
           <ExtBadge name={f.fileName} />
           <div className="dv-c-t">
@@ -1007,25 +1073,30 @@ export default function FilesPage() {
             {sub && <span className="dv-sub dv-ell">{sub}</span>}
           </div>
         </div>
+        <span className="dv-m dvx-date">{stamp(f.uploadedAt)}</span>
         <span><StatusPill r={f} /></span>
-        <span><ScopeTag v={f.visibility} names={(f.shareDepts ?? []).map((d) => d.name)} /></span>
-        <span className="dv-m">{f.docCategory ?? '—'}</span>
-        <span className="dv-m">{when(f.uploadedAt)}</span>
+        <span className="dvx-scope"><ScopeTag v={f.visibility} names={(f.shareDepts ?? []).map((d) => d.name)} /></span>
+        <span className="dvx-ops" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          {viewingMine && <button type="button" onClick={() => setDlg({ kind: 'renameFile', f })}>修改名称</button>}
+          <button type="button" onClick={() => void download(`/api/files/${f.id}`, f.fileName).catch((e) => setError(errText(e, '下载失败')))}>下载文件</button>
+          {viewingMine && <button type="button" onClick={() => setDlg({ kind: 'deleteFile', f })}>删除文件</button>}
+        </span>
       </div>
     );
   };
   const folderRow = (f: DriveFolderRow) => (
-    <div key={f.id} className="dv-row" onClick={() => go({ kind: 'drive', owner: view.kind === 'drive' ? view.owner : null, folder: f.id })}>
+    <div key={f.id} className="dv-row dvx-r" onClick={() => go({ kind: 'drive', owner: view.kind === 'drive' ? view.owner : null, folder: f.id })}>
+      <span className="dvx-ck" />
       <div className="dv-c-name">
         <span className="dv-fold"><Icon name="folder" size={16} /></span>
         <div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{f.name}</span></span><span className="dv-sub">{f.files} 个文件{f.pending > 0 ? ` · ${f.pending} 份待审核` : ''}</span></div>
       </div>
-      <span /><span /><span />
-      <span className="dv-fold-a" onClick={(e) => e.stopPropagation()}>
+      <span /><span /><span className="dvx-scope" />
+      <span className="dvx-ops" onClick={(e) => e.stopPropagation()}>
         {viewingMine && <>
-          <button type="button" title="重命名" onClick={() => setDlg({ kind: 'renameFolder', f })}><Icon name="edit" size={14} /></button>
-          <button type="button" title="移动" onClick={() => setDlg({ kind: 'moveFolder', f })}><Icon name="folderInput" size={14} /></button>
-          <button type="button" title="删除" onClick={() => setDlg({ kind: 'deleteFolder', f })}><Icon name="trash" size={14} /></button>
+          <button type="button" onClick={() => setDlg({ kind: 'renameFolder', f })}>修改名称</button>
+          <button type="button" onClick={() => setDlg({ kind: 'moveFolder', f })}>移动</button>
+          <button type="button" onClick={() => setDlg({ kind: 'deleteFolder', f })}>删除</button>
         </>}
       </span>
     </div>
@@ -1036,7 +1107,6 @@ export default function FilesPage() {
     const rows = trash.data ?? [];
     middle = (
       <div className="dv-mid">
-        <div className="dv-bar"><b className="dv-crumb-last">最近删除</b><span className="dv-muted">删除 30 天后自动彻底删掉；找回的文件要重新交主管审核</span></div>
         {trash.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : rows.length === 0 ? <div className="dv-empty">没有删掉的文件。</div> : (
           <div className="dv-list sc">
             {rows.map((f) => (
@@ -1060,7 +1130,6 @@ export default function FilesPage() {
   } else if (view.kind === 'signups') {
     middle = (
       <div className="dv-mid">
-        <div className="dv-bar"><b className="dv-crumb-last">注册申请</b><span className="dv-muted">选了本部门（含下级部门）非管理岗职位的人；通过后就能登录</span></div>
         {signups.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : signupRows.length === 0 ? <div className="dv-empty">没有等审批的注册。</div> : (
           <div className="dv-list sc">
             <div className="dv-row dv-hd"><span>申请人</span><span>职位</span><span>部门</span><span>提交</span><span /></div>
@@ -1080,10 +1149,8 @@ export default function FilesPage() {
     );
   } else if (view.kind === 'shared') {
     const rowsS = shared.data ?? [];
-    const title = view.sub === 'company' ? '全公司共享' : view.sub === 'dept' ? `分享给${p?.myDept ?? '我们部门'}` : '分享给我的';
     middle = (
       <div className="dv-mid">
-        <div className="dv-bar"><b className="dv-crumb-last">{dq ? `找「${dq}」` : title}</b><span className="dv-muted">同事分享给全公司、给你们部门的资料；只能看和下载</span></div>
         {shared.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : rowsS.length === 0 ? <div className="dv-empty">{dq ? '没找到。' : '还没有人分享资料给你。'}</div> : (
           <div className="dv-list sc">
             <div className="dv-row dv-hd shared"><span>名称</span><span>分享人</span><span>分享给</span><span>资料类型</span><span>分享时间</span></div>
@@ -1108,7 +1175,6 @@ export default function FilesPage() {
   } else if (view.kind === 'queue') {
     middle = (
       <div className="dv-mid">
-        <div className="dv-bar"><b className="dv-crumb-last">待我审核</b><span className="dv-muted">本部门（含下级部门）同事交上来的资料；选中一份，右边审</span></div>
         {queue.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : queueRows.length === 0 ? <div className="dv-empty">都审完了。</div> : queueIdx >= 0 ? (
           // 选中一份：左边一份份、中间直接看原文（设计稿 DriveReview2），右边审
           <div className="rv-split">
@@ -1154,30 +1220,16 @@ export default function FilesPage() {
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false); }}
         onDrop={(e) => void onDrop(e)}>
         {banner}
-        <div className="dv-bar">
-          {dq ? <b className="dv-crumb-last">找「{dq}」</b> : (
-            <span className="dv-crumbs">
-              {crumbs.map((c, i) => (
-                <React.Fragment key={c.id ?? 'root'}>
-                  {i > 0 && <Icon name="right" size={13} style={{ color: 'var(--ink-3)' }} />}
-                  {i === crumbs.length - 1 ? <b className="dv-crumb-last">{c.name}</b>
-                    : <button type="button" onClick={() => go({ kind: 'drive', owner: view.owner, folder: c.id })}>{c.name}</button>}
-                </React.Fragment>
-              ))}
-            </span>
-          )}
-          <span className="dv-chips">
-            {CHIPS.map((c) => (counts[c.key] ?? 0) > 0 || c.key === 'all' ? (
-              <button key={c.key} type="button" className={chip === c.key ? 'on' : ''} onClick={() => setChip(c.key)}>{c.label}<b>{counts[c.key] ?? 0}</b></button>
-            ) : null)}
-          </span>
-        </div>
         {items.isLoading ? <div className="dv-pad"><Spinner text="载入…" /></div> : items.isError ? <div className="dv-pad"><ErrorBox message={(items.error as Error).message} /></div>
           : empty ? (
             <div className="dv-empty">{dq ? '没找到。' : viewingMine ? '这里还是空的。手册、方案、图纸、技术协议都可以拖进来。' : '这里还是空的。'}</div>
           ) : layout === 'list' ? (
             <div className="dv-list sc">
-              <div className="dv-row dv-hd"><span>名称</span><span>状态</span><span>谁能查到</span><span>资料类型</span><span>更新</span></div>
+              <div className="dv-row dv-hd dvx-r">
+                <span className="dvx-ck"><input type="checkbox" aria-label="全选" checked={shownFiles.length > 0 && shownFiles.every((f) => checked.has(f.id))}
+                  onChange={(e) => setChecked(e.target.checked ? new Set(shownFiles.map((f) => f.id)) : new Set())} /></span>
+                <span>文件名称</span><span>上传日期</span><span>状态</span><span className="dvx-scope">谁能查到</span><span>操作</span>
+              </div>
               {chip === 'all' && folderRows.map(folderRow)}
               {shownFiles.map((f) => row(f))}
             </div>
@@ -1239,13 +1291,18 @@ export default function FilesPage() {
   }
 
   return (
-    <div className="dv">
-      {head}
-      {error && <div style={{ padding: '10px 24px 0' }}><ErrorBox message={error} /></div>}
+    <div className="dv dvx">
       <div className="dv-body">
         {tree}
-        {middle}
-        {side}
+        <div className="dv-rt">
+          {head}
+          {bar}
+          {error && <div style={{ padding: '10px 0 0 10px' }}><ErrorBox message={error} /></div>}
+          <div className={'dv-rt-b' + (side ? ' side' : '')}>
+            {middle}
+            {side}
+          </div>
+        </div>
       </div>
       <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
         const list = Array.from(e.target.files ?? []); e.target.value = '';
@@ -1275,6 +1332,28 @@ export default function FilesPage() {
           </ul>
         </Dialog>
       )}
+      {dlg?.kind === 'renameFile' && <NameDialog title="修改名称" initial={dlg.f.fileName} ok="改名" onClose={() => setDlg(null)}
+        onOk={async (name) => { await patch(`/api/drive/files/${dlg.f.id}`, { name }); refresh(); }} />}
+      {(dlg?.kind === 'deleteFile' || dlg?.kind === 'deleteMany') && (() => {
+        const list = dlg.kind === 'deleteFile' ? [dlg.f] : checkedFiles;
+        return (
+          <Dialog title={list.length === 1 ? `删除「${list[0].fileName}」？` : `删除勾上的 ${list.length} 个文件？`} onClose={() => setDlg(null)} actions={<>
+            <button type="button" className="gbtn dv-b" onClick={() => setDlg(null)}>取消</button>
+            <button type="button" className="pbtn dv-b dv-red" onClick={() => {
+              void (async () => {
+                const bad: string[] = [];
+                for (const f of list) { try { await del(`/api/drive/files/${f.id}`); } catch { bad.push(f.fileName); } }
+                setDlg(null); setChecked(new Set());
+                if (list.some((f) => f.id === sel)) setSel(null);
+                if (bad.length) setError(`没删掉：${bad.join('、')}`);
+                refresh();
+              })();
+            }}><Icon name="trash" size={15} />删除</button>
+          </>}>
+            删除后<b>库里也会下架</b>，你和主管在助手里都查不到了。<br />30 天内能在「最近删除」找回，找回后重新交主管审核。
+          </Dialog>
+        );
+      })()}
       {dlg?.kind === 'newFolder' && <NameDialog title="新建文件夹" initial="" ok="建好" onClose={() => setDlg(null)}
         onOk={async (name) => { await post('/api/drive/folders', { name, parentId: viewingMine ? folderId : null }); refresh(); }} />}
       {dlg?.kind === 'renameFolder' && <NameDialog title="文件夹改名" initial={dlg.f.name} ok="改名" onClose={() => setDlg(null)}
