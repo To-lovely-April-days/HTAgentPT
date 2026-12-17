@@ -427,7 +427,7 @@ function PaperGrid({ feed, empty }: { feed: Feed; empty: ReactNode }) {
     <>
       <div className="aca-grid">
         {items.map((c) => <PaperCard key={c.workId} c={{ ...c, ...marks[c.workId] }} zh={zh[c.workId]} onMark={(k) => void toggle(c, k)} />)}
-        {(feed.isLoading || feed.isFetchingNextPage) && Array.from({ length: 2 }, (_, i) => <div key={'s' + i} className="aca-card aca-skel" aria-hidden="true" />)}
+        {(feed.isLoading || feed.isFetchingNextPage) && Array.from({ length: feed.isLoading ? 4 : 2 }, (_, i) => <SkelCard key={'s' + i} />)}
       </div>
       {!feed.isLoading && items.length === 0 && !err && empty}
       {err && <div className="aca-err">{err}</div>}
@@ -461,6 +461,21 @@ function useZh(items: Card[]) {
   const out: Record<string, { title: string; gist: string } | null | undefined> = {};
   for (const c of items) out[c.workId] = c.zhTitle || c.gist ? { title: c.zhTitle ?? '', gist: c.gist ?? '' } : map[c.workId];
   return out;
+}
+
+/** 加载中的卡片：和真卡片一样的骨架（期刊、日期、标题、中文、作者、摘要、按钮），一道浅光从左往右扫。 */
+function SkelCard() {
+  return (
+    <div className="aca-card aca-skel" aria-hidden="true">
+      <div className="aca-src"><span className="aca-av sk" /><i className="sk" style={{ width: 168 }} /></div>
+      <div className="aca-meta"><i className="sk" style={{ width: 104 }} /><i className="sk" style={{ width: 46, marginLeft: 34 }} /></div>
+      <div className="aca-sk-ti"><i className="sk" /><i className="sk" /><i className="sk" style={{ width: '58%' }} /></div>
+      <div className="aca-sk-zh"><i className="sk" /><i className="sk" style={{ width: '72%' }} /></div>
+      <div className="aca-meta"><i className="sk" style={{ width: 120 }} /><i className="sk" style={{ width: 120, marginLeft: 12 }} /></div>
+      <div className="aca-abs aca-sk-abs"><i className="sk" /><i className="sk" /><i className="sk" style={{ width: '64%' }} /></div>
+      <div className="aca-act"><i className="sk btn" /><i className="sk btn" /><i className="sk btn s" /></div>
+    </div>
+  );
 }
 
 const kfmt = (n: number) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n));

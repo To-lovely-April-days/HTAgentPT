@@ -393,7 +393,22 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .aca-act button.on { background: #E4E9FF; color: #340FF7; }
 .aca-act button.on svg { color: #340FF7; }
 .aca-act .aca-share { width: 35px; justify-content: center; padding: 0; margin-left: -1px; }
-.aca-skel { min-height: 420px; background: linear-gradient(90deg, #fff 0%, #F7F8FA 50%, #fff 100%); background-size: 200% 100%; animation: ss-skel 1.2s linear infinite; }
+/* 加载中的骨架卡片：浅灰条摆出真卡片的样子，一道浅光扫过 */
+.aca-skel { position: relative; overflow: hidden; }
+.aca-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .75) 50%, transparent 70%);
+  transform: translateX(-100%); animation: aca-sweep 1.5s ease-in-out infinite; }
+@keyframes aca-sweep { to { transform: translateX(100%); } }
+.aca-skel .sk { display: block; flex: none; height: 14px; border-radius: 4px; background: #EEF1F5; }
+.aca-skel .aca-av.sk { width: 29px; height: 29px; border-radius: 50%; }
+.aca-skel .aca-src { gap: 8px; }
+.aca-skel .aca-meta .sk { height: 13px; }
+.aca-sk-ti { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.aca-sk-ti .sk { height: 17px; background: #E6E9EF; }
+.aca-sk-zh { display: flex; flex-direction: column; gap: 9px; margin-top: 14px; }
+.aca-skel .aca-sk-abs { display: flex; flex-direction: column; gap: 10px; padding: 12px 10px; }
+.aca-skel .aca-sk-abs .sk { background: #E9ECF1; }
+.aca-skel .aca-act .sk.btn { width: 73px; height: 28px; background: #F3F5F8; }
+.aca-skel .aca-act .sk.btn.s { width: 35px; }
 .aca-empty { margin: 40px auto 0; max-width: 520px; font-size: 15px; line-height: 24px; color: #8A8A8A; text-align: center; }
 .aca-empty-go { display: block; margin: 14px auto 0; height: 34px; padding: 0 18px; border: 0; border-radius: 4px; background: #340FF7; color: #fff; font: inherit; font-size: 15px; cursor: pointer; }
 .aca-err { margin: 18px 0 0; font-size: 14px; color: #C2410C; text-align: center; }
@@ -420,7 +435,7 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .aca-j-sub { flex: none; height: 28px; min-width: 60px; padding: 0 10px; border: 0; border-radius: 4px; background: #340FF7; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
 .aca-j-sub.on { background: #E4E9FF; color: #340FF7; cursor: default; }
 @media (max-width: 1100px) { .aca-col { width: calc(100% - 40px); } .aca-jl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .aca-brief-art { display: none; } .aca-brief-txt { max-width: none; } }
-@media (prefers-reduced-motion: reduce) { .aca-zh-ld i, .aca-skel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .aca-zh-ld i, .aca-skel::after { animation: none; } }
 .aca-orig { display: flex; align-items: center; gap: 6px; height: 28px; margin-left: auto; padding: 0 10px; border-radius: 4px; background: #E4E9FF;
   font-size: 15px; color: #340FF7; text-decoration: none; white-space: nowrap; }
 .aca-orig:hover { background: #340FF7; color: #fff; }
