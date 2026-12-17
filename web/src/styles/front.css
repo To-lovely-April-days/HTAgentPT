@@ -44,44 +44,45 @@
 .fs-min .fs-line { margin: 24px 0 0; width: 100%; }
 
 /* 任务：标题行「任务1」 + 「批量删除」，一行一个；空的写「暂无任务记录」和插图 */
-.fs-tasks { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -14px 0 -12px; padding: 0 14px 0 12px; scrollbar-width: thin; }
+.fs-tasks { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -14px 0 -12px; padding: 0 14px 12px 12px; scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 .fs-min .fs-tasks { visibility: hidden; }
 .fs-tasks .side-slot { margin: 0; overflow: visible; }
-.shell.front .side-search { display: block; width: 182px; height: 34px; margin: 14px 0 0; padding: 0 11px; box-sizing: border-box; border: 1px solid #E1E5EE;
-  border-radius: 6px; background: #fff; font: inherit; font-size: 15px; outline: none; }
+.shell.front .side-search { display: block; width: 182px; height: 32px; margin: 14px 0 0; padding: 0 11px; box-sizing: border-box; border: 1px solid #E1E5EE;
+  border-radius: 6px; background: #fff; font: inherit; font-size: 14px; outline: none; }
 .shell.front .side-search:focus { border-color: var(--fs-primary); }
-.tk-h { display: flex; align-items: center; height: 20px; margin: 15px -10px 10px 0; padding-left: 13px; font-size: 16px; line-height: 20px; }
+.tk-h { display: flex; align-items: center; height: 20px; margin: 16px -10px 6px 0; padding-left: 11px; font-size: 13.5px; line-height: 20px; }
 .tk-n { color: #B6B6B6; margin-right: auto; }
-.tk-del { display: inline-flex; align-items: center; gap: 1px; border: 0; background: none; padding: 0 0 0 8px; font-size: 16px; color: #A5A5A5; cursor: pointer; }
+.tk-del { display: inline-flex; align-items: center; gap: 1px; border: 0; background: none; padding: 0 0 0 8px; font-size: 13.5px; color: #A5A5A5; cursor: pointer; }
 .tk-del:hover:not(:disabled) { color: #575757; }
 .tk-del:disabled { cursor: default; opacity: .55; }
 .tk-del.danger { color: #E5484D; }
-.tk-row { display: block; width: 182px; height: 34px; margin: 0 0 4px; padding: 0 11px; box-sizing: border-box; border: 0; border-radius: 6px;
-  background: none; font-size: 18px; line-height: 34px; color: #2B2B2B; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tk-row { display: block; width: 182px; height: 32px; margin: 0 0 2px; padding: 0 11px; box-sizing: border-box; border: 0; border-radius: 6px;
+  background: none; font-size: 14.5px; line-height: 32px; color: #3A3A3A; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .tk-row:hover, .tk-row.on { background: #ECEEF2; }
 .tk-row:disabled { cursor: default; }
 .tk-pick { display: flex; align-items: center; gap: 8px; }
 .tk-pick input { width: 15px; height: 15px; margin: 0; accent-color: var(--fs-primary); flex-shrink: 0; }
 .tk-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tk-empty { margin-top: 28px; text-align: center; font-size: 16px; line-height: 17px; color: #A5A5A5; }
+.tk-empty { margin-top: 28px; text-align: center; font-size: 14px; line-height: 17px; color: #A5A5A5; }
 .tk-art { display: block; width: 215px; height: 162px; margin: 25px 0 0 -12px; user-select: none; pointer-events: none; }
 
 /* 最下面：文献任务提醒、简体中文CN（61,763）、自己（头像 27,842） */
-.fs-foot { flex-shrink: 0; display: flex; flex-direction: column; padding-top: 12px; position: relative; }
-.fs-min .fs-foot { align-items: center; }
+.fs-foot { flex-shrink: 0; display: flex; flex-direction: column; margin: 0 -14px 0 -12px; padding: 18px 14px 0 12px; border-top: 1px solid #E5E6EA; position: relative; }
+.fs-min .fs-foot { align-items: center; margin: 0 -10px; padding: 18px 10px 0; }
 .fs-foot .app-lit { align-self: flex-start; margin: 0 0 12px 14px; }
 .fs-lang-w { position: relative; }
-.fs-lang { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 0 0 14px; border: 0; background: none; font-size: 18px; line-height: 26px;
+.fs-lang { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 0 0 14px; border: 0; background: none; font-size: 15px; line-height: 26px;
   color: #0E0E0E; cursor: pointer; }
-.fs-lang svg { color: #757575; width: 25px; height: 25px; }
+.fs-lang svg { color: #757575; width: 21px; height: 21px; }
 .fs-min .fs-lang { padding: 0; }
-.fs-me { position: relative; margin-top: 53px; }
+.fs-me { position: relative; margin-top: 18px; }
 .fs-me-btn { display: flex; align-items: center; gap: 7px; width: calc(100% + 8px); height: 37px; padding: 0 0 0 15px; box-sizing: border-box; border: 0;
   border-radius: 6px; background: none; cursor: pointer; color: #757575; }
 .fs-me-btn:hover { background: #ECEEF2; }
 .fs-min .fs-me-btn { width: 40px; padding: 0; justify-content: center; }
 .fs-ava { width: 34px; height: 37px; flex-shrink: 0; display: block; }
-.fs-me-n { flex: 1; min-width: 0; text-align: left; font-size: 18px; line-height: 18px; color: #474747; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-me-n { flex: 1; min-width: 0; text-align: left; font-size: 15px; line-height: 18px; color: #474747; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-dot { width: 7px; height: 7px; border-radius: 50%; background: #E5484D; flex-shrink: 0; }
 .fs-me-go { margin-right: 6px; flex-shrink: 0; }
 .fs-menu { left: 0; bottom: 46px; width: 208px; padding: 6px; }
