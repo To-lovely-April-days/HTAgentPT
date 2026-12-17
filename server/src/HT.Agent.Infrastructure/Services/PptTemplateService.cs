@@ -21,6 +21,30 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
 
     public record BuiltIn(string Id, string Name, string[] Tags, string File, string Source, string License, string Credit);
 
+    /// <summary>自带主题（deploy/sandbox/htdeck.py）：不套别人的模板，每页按内容用代码排版，中文技术内容排得最好。
+    /// 模板库里和别的模板一样列着（缩略图是 htdeck 做的样页），做 PPT 时走 htdeck.build。改了 htdeck 的样子就把 ThemeVersion 加一，缩略图会重做。</summary>
+    public record Theme(string Code, string Name, string Tags);
+    public static readonly Theme[] Themes =
+    [
+        new("indigo", "RTQEN 靛蓝", "推荐,商务,科技"),
+        new("navy", "深海蓝", "推荐,工业,科技,深色"),
+        new("graphite", "石墨橙", "推荐,简约"),
+    ];
+    public const int ThemeVersion = 1;
+    public const string ThemePrefix = "ht-";
+    /// <summary>库里这套主题的样页是不是当前版本做的（Analysis 是 jsonb，库里会重新排版，不能直接比字符串）。</summary>
+    private static bool StampOk(string? analysis, string code)
+    {
+        try
+        {
+            var a = analysis is null ? null : JsonNode.Parse(analysis);
+            return a?["theme"]?.ToString() == code && a?["version"]?.GetValue<int>() == ThemeVersion;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return false; }
+    }
+
+    public static string? ThemeOf(PptTemplate t) => t.BuiltIn && t.Slug.StartsWith(ThemePrefix) ? t.Slug[ThemePrefix.Length..] : null;
+
     public async Task<string> DirAsync(CancellationToken ct) => (await config.GetStringAsync(ConfigKeys.PptTemplateDir, "/app/ppt-templates", ct)).Trim();
 
     /// <summary>系统自带的模板清单（templates.json）；目录没挂载返回空。</summary>
@@ -45,6 +69,18 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
             var list = await BuiltInsAsync(ct);
             var have = await db.PptTemplates.Where(t => t.BuiltIn).ToDictionaryAsync(t => t.Slug, ct);
             int added = 0, failed = 0;
+            foreach (var th in Themes)
+            {
+                var slug = ThemePrefix + th.Code;
+                var stamp = $"{{\"theme\":\"{th.Code}\",\"version\":{ThemeVersion}}}";
+                if (have.TryGetValue(slug, out var row) && row.Status == "ready" && StampOk(row.Analysis, th.Code) && await HasPreviewsAsync(row, ct)) continue;
+                row ??= new PptTemplate { Id = Guid.NewGuid(), Slug = slug, Name = th.Name, BuiltIn = true, CreatedAt = DateTimeOffset.UtcNow };
+                row.Name = th.Name; row.Tags = th.Tags; row.Source = ""; row.License = "公司自有"; row.Credit = null;
+                if (!have.ContainsKey(slug)) { db.PptTemplates.Add(row); have[slug] = row; }
+                await PrepareThemeAsync(row, th.Code, stamp, ct);
+                await db.SaveChangesAsync(ct);
+                if (row.Status == "ready") added++; else failed++;
+            }
             foreach (var b in list)
             {
                 if (have.TryGetValue(b.Id, out var row) && row.Status == "ready" && await HasPreviewsAsync(row, ct)) continue;
@@ -107,6 +143,37 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
         row.Problem = null;
     }
 
+    /// <summary>自带主题：沙箱里用 htdeck 做一份样页当「模板文件」，转缩略图。</summary>
+    private async Task PrepareThemeAsync(PptTemplate row, string theme, string stamp, CancellationToken ct)
+    {
+        var url = await config.GetStringAsync(ConfigKeys.SandboxUrl, "http://sandbox:8000", ct);
+        Clients.SandboxClient.RunResult r;
+        try { r = await sandbox.RunAsync(url, $"import htdeck\nhtdeck.sample('{theme}', 'out/sample.pptx')", 60, ct, []); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            row.Status = "failed"; row.Problem = "沙箱（代码解释器）连不上"; return;
+        }
+        var file = r.Files?.FirstOrDefault(f => f.Name.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase));
+        if (r.Error is not null || file is null)
+        {
+            row.Status = "failed";
+            row.Problem = "做样页出错：" + (r.Error is { Length: > 300 } e ? e[^300..] : r.Error ?? "没做出文件（沙箱里的 htdeck 是不是旧的？重新构建 sandbox）");
+            return;
+        }
+        row.FileKey = await storage.SaveAsync(new MemoryStream(file.Data), $"ppt-templates/{row.Id:N}.pptx", ct);
+        row.Size = file.Data.Length;
+        row.Slides = 8;
+        row.PageTypes = string.Join(",", PptPages.Types);
+        var pv = await office.RenderAsync("t.pptx", file.Data, PreviewWidth, 40, ct);
+        if (pv is null) { row.Status = "failed"; row.Problem = "转缩略图的服务（office 容器）连不上"; return; }
+        for (var i = 0; i < pv.Value.Pages.Count; i++)
+            await storage.SaveAtAsync(PreviewKey(row.Id, i + 1), new MemoryStream(pv.Value.Pages[i]), ct);
+        row.Previews = pv.Value.Pages.Count;
+        row.Analysis = stamp;
+        row.Status = "ready";
+        row.Problem = null;
+    }
+
     private async Task<string?> AnalyzeAsync(PptTemplate row, byte[] data, CancellationToken ct)
     {
         var url = await config.GetStringAsync(ConfigKeys.SandboxUrl, "http://sandbox:8000", ct);
@@ -147,14 +214,17 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
     /// <summary>在沙箱里按模板做 PPT。images：页面里引用的附件（放进 in/）。</summary>
     public async Task<BuildResult> BuildAsync(PptTemplate t, JsonArray pages, string fileName, IReadOnlyList<Clients.SandboxClient.InFile> images, CancellationToken ct)
     {
-        var data = await LoadAsync(t, ct);
-        var payload = new JsonObject { ["pages"] = pages.DeepClone(), ["out"] = "out/" + fileName, ["credit"] = t.Credit };
+        var theme = ThemeOf(t);
+        var payload = new JsonObject { ["pages"] = pages.DeepClone(), ["out"] = "out/" + fileName, ["credit"] = t.Credit, ["theme"] = theme };
         var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(payload.ToJsonString()));
-        var code = "import htppt, json, base64\n"
+        var code = (theme is not null ? "import htdeck, json, base64\n" : "import htppt, json, base64\n")
                    + $"a = json.loads(base64.b64decode('{b64}').decode('utf-8'))\n"
-                   + "r = htppt.build('in/__template.pptx', a['pages'], a['out'], credit=a['credit'])\n"
+                   + (theme is not null
+                       ? "r = htdeck.build(a['theme'], a['pages'], a['out'])\n"
+                       : "r = htppt.build('in/__template.pptx', a['pages'], a['out'], credit=a['credit'])\n")
                    + "print(json.dumps(r, ensure_ascii=False))";
-        var inputs = new List<Clients.SandboxClient.InFile> { new("__template.pptx", data) };
+        var inputs = new List<Clients.SandboxClient.InFile>();
+        if (theme is null) inputs.Add(new("__template.pptx", await LoadAsync(t, ct)));
         inputs.AddRange(images.Take(2));
         var url = await config.GetStringAsync(ConfigKeys.SandboxUrl, "http://sandbox:8000", ct);
         var timeout = Math.Clamp(await config.GetIntAsync(ConfigKeys.SandboxTimeout, 30, ct), 60, 120);
@@ -166,7 +236,7 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
         }
         if (r.Error is not null)
         {
-            logger.LogWarning("套模板出错 {Template}: {Error}", t.Name, r.Error);
+            logger.LogWarning("做 PPT 出错 {Template}: {Error}", t.Name, r.Error);
             return new BuildResult(null, "套模板出错：" + (r.Error.Length > 600 ? r.Error[^600..] : r.Error), null);
         }
         var file = r.Files?.FirstOrDefault(f => f.Name.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase));

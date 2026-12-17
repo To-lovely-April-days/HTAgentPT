@@ -232,7 +232,8 @@ public sealed class AssistantService(
         var pptList = new List<(Guid Id, string Name, string Tags)>();
         if (fileKinds.Contains("pptx"))
         {
-            pptList = (await db.PptTemplates.AsNoTracking().Where(t => t.Enabled && t.Status == "ready").OrderBy(t => t.Name)
+            pptList = (await db.PptTemplates.AsNoTracking().Where(t => t.Enabled && t.Status == "ready")
+                .OrderBy(t => t.Slug.StartsWith(PptTemplateService.ThemePrefix) ? 0 : t.BuiltIn ? 2 : 1).ThenBy(t => t.Name)
                 .Select(t => new { t.Id, t.Name, t.Tags }).ToListAsync(ct)).Select(t => (t.Id, t.Name, t.Tags)).ToList();
             if (pptList.Count > 0) ((HashSet<string>)enabled).Add("make_ppt");
         }
@@ -2834,7 +2835,7 @@ public sealed class AssistantService(
                     },
                 },
                 ["rows"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = Str("单元格") } },
-                ["image"] = Str("图文页放的图：对话附件的文件名（可省略，用模板自带的图）"),
+                ["image"] = Str("图文页放的图：对话附件里图片的文件名（没有图就别用 img，改用 list）"),
             },
             ["required"] = new[] { "type" },
         };
@@ -2990,7 +2991,8 @@ public sealed class AssistantService(
         if (chosen is { } c && list.FirstOrDefault(t => t.Id == c) is { Name: not null } pick)
             sb.AppendLine($"用户在输入框选了模板「{pick.Name}」：这次做 PPT 就用它。");
         else
-            sb.AppendLine("用户没指定模板就按场景挑：给客户的方案、报价用商务或工业类，内部汇报用简约类，技术交流用科技类。");
+            sb.AppendLine("用户没指定模板就用标了「推荐」的自带主题（每页按内容自动排版，中文技术内容排得最好）：给客户的方案、报价用「RTQEN 靛蓝」，"
+                + "工业、技术交流用「深海蓝」，内部汇报用「石墨橙」。其他是网上的英文模板（配的是人像照片），用户点名才用。");
         sb.AppendLine("用户说「换个风格」「换成某某模板」重做时：make_ppt 的 redo 写上一份的文件名、template 写新模板，内容不变、不要重写。");
         return sb.ToString();
     }

@@ -29,7 +29,7 @@ public class PptTemplatesController(AppDbContext db, ICurrentUser me, IAuditWrit
         // 这个人不能让助手做 PPT（后台没开、角色不能用、外部客户）：不给选
         if (!(await AssistantService.FileKindsAsync(config, me, ct)).Contains("pptx")) return Ok(Array.Empty<object>());
         var rows = await db.PptTemplates.AsNoTracking().Where(t => t.Enabled && t.Status == "ready")
-            .OrderBy(t => t.BuiltIn ? 1 : 0).ThenBy(t => t.Name).ToListAsync(ct);
+            .OrderBy(t => t.Slug.StartsWith(PptTemplateService.ThemePrefix) ? 0 : t.BuiltIn ? 2 : 1).ThenBy(t => t.Name).ToListAsync(ct);
         return Ok(rows.Select(t => new { t.Id, t.Name, tags = Tags(t.Tags), t.Slides, types = Types(t.PageTypes), t.Previews, t.License }));
     }
 
@@ -51,7 +51,7 @@ public class PptTemplatesController(AppDbContext db, ICurrentUser me, IAuditWrit
     [RequirePermission(PermissionKeys.TemplateManage)]
     public async Task<IActionResult> Admin(CancellationToken ct)
     {
-        var rows = await db.PptTemplates.AsNoTracking().OrderBy(t => t.BuiltIn ? 1 : 0).ThenBy(t => t.Name).ToListAsync(ct);
+        var rows = await db.PptTemplates.AsNoTracking().OrderBy(t => t.Slug.StartsWith(PptTemplateService.ThemePrefix) ? 0 : t.BuiltIn ? 2 : 1).ThenBy(t => t.Name).ToListAsync(ct);
         var builtIns = await svc.BuiltInsAsync(ct);
         var have = rows.Where(r => r.BuiltIn && r.Status == "ready").Select(r => r.Slug).ToHashSet();
         return Ok(new

@@ -97,7 +97,7 @@ public static class PptPages
         return errors.Count > 0 ? (null, errors) : (outp, errors);
     }
 
-    /// <summary>挑模板：模型点名的（编号或名字）→ 用户在输入框选的 → 没有就用第一套带「商务」标签的。</summary>
+    /// <summary>挑模板：模型点名的（编号或名字）→ 用户在输入框选的 → 没有就用第一套带「推荐」（自带主题）、再「商务」标签的。</summary>
     public static T? Pick<T>(IReadOnlyList<T> all, Func<T, (Guid Id, string Name, string Tags)> key, string? wanted, Guid? chosen)
     {
         if (all.Count == 0) return default;
@@ -117,6 +117,7 @@ public static class PptPages
             if (hit < 0) hit = Find(t => t.Tags.Split(',').Contains(w));
         }
         if (hit < 0 && chosen is { } c) hit = Find(t => t.Id == c);
+        if (hit < 0) hit = Find(t => t.Tags.Split(',').Contains("推荐"));
         if (hit < 0) hit = Find(t => t.Tags.Split(',').Contains("商务"));
         return all[hit < 0 ? 0 : hit];
     }
