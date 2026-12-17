@@ -361,8 +361,9 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
   background: #E4E9FF; font-size: 11px; line-height: 16px; text-align: center; vertical-align: 2px; color: #340FF7; text-decoration: none; }
 .aca-refs a:hover { background: #340FF7; color: #fff; }
 
-.aca-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.aca-card { display: flex; flex-direction: column; min-height: 489px; padding: 10px 25px 13px 16px; box-sizing: border-box; border-radius: 8px; background: #fff; }
+/* 卡片按内容定高（不拉齐）；一行放几张看宽度：1440 宽时两张，屏幕宽就多放几张 */
+.aca-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); align-items: start; gap: 14px; }
+.aca-card { display: flex; flex-direction: column; padding: 10px 25px 13px 16px; box-sizing: border-box; border-radius: 8px; background: #fff; }
 .aca-src { display: flex; align-items: center; gap: 3px; height: 29px; margin-left: -6px; font-size: 16px; line-height: 24px; }
 .aca-av { flex: none; width: 29px; height: 29px; border-radius: 50%; background: #B9C7FF; }
 .aca-src-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -384,7 +385,7 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
   font-size: 12px; line-height: 1; color: #fff; }
 .aca-abs { margin: 8.5px 0 0 1px; padding: 5px 6px 7px; border-radius: 4px; background: #F8F9FA; font-size: 16px; line-height: 24px; color: #979797;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.aca-act { display: flex; gap: 17px; margin: auto 0 0 2px; padding-top: 8px; }
+.aca-act { display: flex; gap: 17px; margin: 14px 0 0 2px; }
 .aca-act button { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 7px 0 9px; border: 0; border-radius: 4px; background: #F8F9FA;
   font: inherit; font-size: 16px; color: #979797; cursor: pointer; white-space: nowrap; }
 .aca-act button svg { flex: none; width: 18px; height: 18px; color: #7E7E7E; }
@@ -392,7 +393,7 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .aca-act button.on { background: #E4E9FF; color: #340FF7; }
 .aca-act button.on svg { color: #340FF7; }
 .aca-act .aca-share { width: 35px; justify-content: center; padding: 0; margin-left: -1px; }
-.aca-skel { background: linear-gradient(90deg, #fff 0%, #F7F8FA 50%, #fff 100%); background-size: 200% 100%; animation: ss-skel 1.2s linear infinite; }
+.aca-skel { min-height: 420px; background: linear-gradient(90deg, #fff 0%, #F7F8FA 50%, #fff 100%); background-size: 200% 100%; animation: ss-skel 1.2s linear infinite; }
 .aca-empty { margin: 40px auto 0; max-width: 520px; font-size: 15px; line-height: 24px; color: #8A8A8A; text-align: center; }
 .aca-empty-go { display: block; margin: 14px auto 0; height: 34px; padding: 0 18px; border: 0; border-radius: 4px; background: #340FF7; color: #fff; font: inherit; font-size: 15px; cursor: pointer; }
 .aca-err { margin: 18px 0 0; font-size: 14px; color: #C2410C; text-align: center; }
@@ -405,7 +406,8 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .aca-scope button.on { color: #340FF7; }
 .aca-scope button.on::after { content: ""; position: absolute; left: 1px; right: 1px; bottom: 0; height: 4px; background: #684CFF; }
 .aca-lib-t { margin: 37px 0 0; font-size: 48px; line-height: 70px; font-weight: 700; color: #170091; text-align: center; }
-.aca-col { position: relative; left: 9px; width: min(866px, calc(100% - 48px)); margin: 42px auto 0; }
+.aca-col { width: calc(100% - 96px); max-width: 1560px; margin: 42px auto 0; }
+.aca-col > .aca-lsearch, .aca-col > .aca-filter { max-width: 866px; margin-left: auto; margin-right: auto; }
 .aca-lsearch { display: flex; align-items: center; gap: 11px; height: 48px; margin-bottom: 62px; padding: 0 16px 0 43px; box-sizing: border-box; border-radius: 6px; background: #fff; color: #1B1B1B; }
 .aca-filter { display: flex; align-items: center; gap: 12px; margin: -44px 0 18px; font-size: 15px; color: #666; }
 .aca-filter button { padding: 0; border: 0; background: none; font: inherit; font-size: 15px; color: #340FF7; cursor: pointer; }
@@ -417,7 +419,7 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .aca-j-b span { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; color: #969696; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aca-j-sub { flex: none; height: 28px; min-width: 60px; padding: 0 10px; border: 0; border-radius: 4px; background: #340FF7; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
 .aca-j-sub.on { background: #E4E9FF; color: #340FF7; cursor: default; }
-@media (max-width: 1100px) { .aca-grid { grid-template-columns: minmax(0, 1fr); } .aca-jl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .aca-brief-art { display: none; } .aca-brief-txt { max-width: none; } }
+@media (max-width: 1100px) { .aca-col { width: calc(100% - 40px); } .aca-jl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .aca-brief-art { display: none; } .aca-brief-txt { max-width: none; } }
 @media (prefers-reduced-motion: reduce) { .aca-zh-ld i, .aca-skel { animation: none; } }
 .aca-orig { display: flex; align-items: center; gap: 6px; height: 28px; margin-left: auto; padding: 0 10px; border-radius: 4px; background: #E4E9FF;
   font-size: 15px; color: #340FF7; text-decoration: none; white-space: nowrap; }
