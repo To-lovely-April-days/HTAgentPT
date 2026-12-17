@@ -53,6 +53,8 @@ import { MsgActions } from './MsgActions';
 import { ThinkPicker } from './ThinkPicker';
 import type { Level, LevelsInfo } from './ThinkPicker';
 import { PreviewPanel } from './preview/PreviewPanel';
+import { PidEditor } from './blocks/pid/PidEditor';
+import { PidEditCtx } from './blocks/pid/pidEdit';
 import type { Panel } from './preview/PreviewPanel';
 import type { WebTab } from './preview/WebBrowser';
 import { PreviewCtx, htmlBlocks } from '../../components/code/preview';
@@ -166,16 +168,21 @@ export default function ChatPage() {
   const [showPreview, setShowPreview] = useState(true);
   // 右侧预览面板：网页代码、网页浏览、长文档、文件。打开时盖住参考资料
   const [panel, setPanel] = useState<Panel | null>(null);
+  // 右侧画图栏：开着哪张 PID（卡片编号）。开着时助手改图在这张上接着改
+  const [pidEdit, setPidEdit] = useState<{ draft: string; title: string } | null>(null);
+  const pidEditRef = useRef(pidEdit);
+  useEffect(() => { pidEditRef.current = pidEdit; }, [pidEdit]);
   const [webTabs, setWebTabs] = useState<WebTab[]>([]);
   const [webActive, setWebActive] = useState(0);
   // 助手联网时自动开右侧网页；人正在看文件、文档、网页预览之类别的东西时不抢
   const panelRef = useRef(panel);
   useEffect(() => { panelRef.current = panel; }, [panel]);
   const autoWeb = (url: string, title?: string) => {
-    if (panelRef.current && panelRef.current.kind !== 'web') return;
+    if ((panelRef.current && panelRef.current.kind !== 'web') || pidEditRef.current) return;
     openPreview({ kind: 'web', url, title });
   };
   const openPreview = useCallback((item: PreviewItem) => {
+    setPidEdit(null);
     if (item.kind === 'web') {
       setWebTabs((tabs) => {
         // 内置浏览器的标签按标签号认，别的按网址认
@@ -312,6 +319,8 @@ export default function ChatPage() {
           browserTab: panel?.kind === 'web' ? webTabs[Math.min(webActive, webTabs.length - 1)]?.live ?? null : null,
           projectId, skill: skill?.code ?? null, pptTemplate: ppt?.id ?? null,
           off: off.length > 0 ? off : null,
+          // 画图栏开着：助手读这张图的当前版本（含人手动改的），改图在它上面改
+          drawing: pidEditRef.current?.draft ?? null,
         }, ac.signal)) {
           const p = ev.payload as Record<string, unknown>;
           if (ev.kind === 'step' || ev.kind === 'delta' || ev.kind === 'artifact' || ev.kind === 'artifact_draft') progressed = true;
@@ -396,6 +405,9 @@ export default function ChatPage() {
               setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
               // 助手读了网页：右侧跟着打开（阅读模式）
               if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
+              // 画图栏开着、助手出了新的一版 PID：画图栏换到新的这张
+              if (p.kind === 'block' && p.block === 'pid' && !p.partial && typeof p.draft === 'string' && pidEditRef.current)
+                setPidEdit({ draft: p.draft, title: (p.title as string) || pidEditRef.current.title });
               break;
             case 'websearch':
               // 助手联网搜索了：右侧打开排第一的结果
@@ -589,7 +601,7 @@ export default function ChatPage() {
       setRevision((n) => n + 1);
       setFocusSource(null);
       setRefs(null);
-      setPanel(null); setWebTabs([]);
+      setPanel(null); setWebTabs([]); setPidEdit(null);
     } catch (err) {
       push({ id: newId(), role: 'assistant', text: '', error: err instanceof ApiError ? err.message : '这条对话打不开' });
     } finally { setBusy(false); }
@@ -600,7 +612,7 @@ export default function ChatPage() {
     if (busy) return;
     setMsgs([]); setQaSessionId(null); setGenSessionId(null); setGenTitle(null); setFocusSource(null); setMode('auto'); setRefs(null); setLevel('auto');
     setSkill(null); setPpt(null); setProjectId(inProject);
-    setPanel(null); setWebTabs([]);
+    setPanel(null); setWebTabs([]); setPidEdit(null);
     att.clear();
   }, [busy, att]);
 
@@ -721,6 +733,11 @@ export default function ChatPage() {
   };
   const chips = (
     <>
+      {pidEdit && (
+        <span className="chipx dark"><i>画图中</i><span className="chipx-n">{pidEdit.title}</span>
+          <button type="button" aria-label="关掉画图栏" onClick={() => setPidEdit(null)}><Icon name="x" size={12} stroke={2.2} /></button>
+        </span>
+      )}
       {project && msgs.length === 0 && <span className="chipx"><i>项目</i><span className="chipx-n">{project.name}</span></span>}
       {skill && (
         <span className="chipx dark"><i>{agent ? '智能体' : '技能'}</i><span className="chipx-n">{skill.name}</span>
@@ -743,7 +760,21 @@ export default function ChatPage() {
   const crumbTitle = sessions.data?.find((x) => x.id === qaSessionId)?.title ?? msgs.find((m) => m.role === 'user')?.text.slice(0, 30) ?? '';
   const refMsg = refs ? byId.get(refs.msgId) : undefined;
   // 右边已经被预览、参考资料占着时，「这次用到的」先让开
-  const sideBusy = !!panel || !!(genSessionId && showPreview) || !!(refs && refMsg?.evidence);
+  const sideBusy = !!panel || !!pidEdit || !!(genSessionId && showPreview) || !!(refs && refMsg?.evidence);
+  // 画图栏开着的那张卡：数据、版本号从对话里拿（改了存回同一张卡）
+  const pidArt = useMemo(() => {
+    if (!pidEdit) return null;
+    for (const m of msgs) for (const a of m.artifacts ?? []) if (a.kind === 'block' && a.draft === pidEdit.draft && !a.partial) return a;
+    return null;
+  }, [msgs, pidEdit]);
+  const pidCtx = useMemo(() => ({
+    open: (draft: string, title: string) => { setPanel(null); setRefs(null); setPidEdit({ draft, title }); },
+    active: pidEdit?.draft ?? null,
+  }), [pidEdit]);
+  const updatePid = useCallback((draft: string, data: unknown, rev: number) => {
+    setMsgs((x) => x.map((m) => (m.artifacts?.some((a) => a.kind === 'block' && a.draft === draft)
+      ? { ...m, artifacts: m.artifacts.map((a) => (a.kind === 'block' && a.draft === draft ? { ...a, data, rev } : a)) } : m)));
+  }, []);
   const usedSources = useMemo(() => msgs.filter((m) => m.role === 'assistant' && (m.evidence?.used.length ?? 0) > 0)
     .map((m) => ({ msgId: m.id, cards: m.evidence!.used })), [msgs]);
   // 「这次用到的」最上面的条件：你话里说的（同名的后说的为准）、计算书里的参数（同名的后算的为准）、确认卡上你定的、多步任务按常见做法定的假设
@@ -782,7 +813,8 @@ export default function ChatPage() {
       <MsgCtx.Provider value={ctx}>
         <LitSessionCtx.Provider value={litCtx}>
         <PreviewCtx.Provider value={openPreview}>
-        <div className="chat-shell">
+        <PidEditCtx.Provider value={pidCtx}>
+        <div className={'chat-shell' + (pidEdit && pidArt ? ' drawing' : '')}>
         {/* 最近的对话放进外框侧栏（导航下面），状态仍在这一页 */}
         {sideSlot && createPortal(
           <>
@@ -872,16 +904,21 @@ export default function ChatPage() {
           </ThreadPrimitive.Root>
         </div>
 
-        {genSessionId && showPreview && !panel && (
+        {pidEdit && pidArt && (
+          <PidEditor key={pidEdit.draft} draft={pidEdit.draft} title={pidArt.title || pidEdit.title} data={(pidArt.data ?? {}) as Record<string, unknown>}
+            rev={pidArt.rev ?? 1} sessionId={qaSessionId} busy={busy} onChange={(d, r) => updatePid(pidEdit.draft, d, r)}
+            onAsk={(t) => void send(t)} onClose={() => setPidEdit(null)} />
+        )}
+        {genSessionId && showPreview && !panel && !pidEdit && (
           <LivePreview sessionId={genSessionId} title={genTitle} revision={revision}
             onClose={() => setShowPreview(false)} />
         )}
-        {panel && (
+        {panel && !pidEdit && (
           <PreviewPanel panel={panel} htmlVersions={htmlVersions} webTabs={webTabs} webActive={webActive} sessionId={qaSessionId}
             setPanel={setPanel} setWebActive={setWebActive} closeWebTab={closeWebTab}
             openWeb={(url) => openPreview({ kind: 'web', url })} setLive={setLive} adoptTabs={adoptTabs} onClose={() => setPanel(null)} />
         )}
-        {!panel && !(genSessionId && showPreview) && refs && refMsg?.evidence && (
+        {!panel && !pidEdit && !(genSessionId && showPreview) && refs && refMsg?.evidence && (
           <RefPanel key={refs.msgId} used={refMsg.evidence.used} other={refMsg.evidence.other} focus={refs.focus}
             onFocus={(n) => setRefs({ msgId: refs.msgId, focus: n })} onClose={() => setRefs(null)}
             onOpenWeb={(n) => { const it = webItem(refMsg.evidence!.used, n); if (it) openPreview(it); }} />
@@ -903,6 +940,7 @@ export default function ChatPage() {
             }} />
         )}
         </div>
+        </PidEditCtx.Provider>
         </PreviewCtx.Provider>
         </LitSessionCtx.Provider>
       </MsgCtx.Provider>

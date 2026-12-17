@@ -267,6 +267,7 @@ public sealed class AssistantService(
             var forced = new List<string>();
             if (req.PptTemplate is not null) forced.Add("make_ppt");                         // 输入框选了 PPT 模板
             if (!string.IsNullOrWhiteSpace(req.BrowserTab)) forced.Add("browser");           // 右边开着网页
+            if (!string.IsNullOrWhiteSpace(req.Drawing)) forced.Add("show_block");           // 右边开着画图栏
             if (attachmentFiles.Any(x => IsImageName(x.FileName))) forced.Add("image");      // 附件里有图片
             var pickedSkill = req.SkillTest is { On: true } st ? st.Code : req.Skill;          // 点名要用的技能：它提到的工具先加载
             if (!string.IsNullOrEmpty(pickedSkill))
@@ -321,7 +322,7 @@ public sealed class AssistantService(
             var hints = QuestionHints.Build(req.Question, await TermEntriesAsync(ct));
             messages = [new("system", await SystemPromptAsync(req, attachmentFiles.Select(a => a.FileName).ToList(), promptTools, mems, hints, ct) + SkillsPrompt(skills, req.SkillTest, req.Skill)
                 + (!onDemand || loaded.Contains("make_ppt") ? PptPrompt(pptList, req.PptTemplate) : "") + catalogPrompt
-                + await CurrentPageAsync(req, session.Id, enabled, run, ct) + await ProjectPromptAsync(session, ct))];
+                + await CurrentPageAsync(req, session.Id, enabled, run, ct) + await DrawingPromptAsync(req, session.Id, ct) + await ProjectPromptAsync(session, ct))];
             messages.AddRange(await HistoryAsync(session.Id, ct));
             messages.Add(new AgentMessage("user", req.Question));
         }
@@ -1176,10 +1177,15 @@ public sealed class AssistantService(
                 化工图（只给结构化内容，图由系统按标准图例画、自动排版）：
                 pfd 工艺流程图 {units:[{id:"R-101", type:reactor|column|exchanger|heater|cooler|pump|compressor|tank|vessel|separator|filter|mixer|valve, label, params}],
                     streams:[{id:"1", from:"R-101"（进料留空）, to:"E-101"（产品留空）, label, T:"80 ℃", P:"0.3 MPa", flow:数字, unit:"kg/h", phase, comp:{"组分":质量分率%}}]}
-                pid 管道仪表图 {project:"项目名（可省）", drawing_no:"图号（可省）", equipment:[{tag, type（同 pfd）, label}],
-                    lines:[{id:"P-1001-50-A1", from, to（来自上游 / 去下游时留空）, label:"一头留空时写去哪或从哪来，如 去火炬总管", size:"DN50", spec,
-                      valves:[{type:gate|globe|ball|check|control|safety|butterfly|needle, tag}]}],
-                    instruments:[{tag:"TIC-101", on:设备位号或管线号, location:field|panel|dcs（就地 / 控制室盘面 / DCS，不确定就省略）, service, range, signal_to:"TV-101"}]}
+                pid 管道仪表图 {project:"项目名（可省）", drawing_no:"图号（可省）", process:"工艺名，如 硝化（危险工艺按安全控制要求核对）",
+                    equipment:[{tag, type:reactor（搅拌釜）|microreactor（微通道 / 板式连续流反应器）|tubular（管式反应器、延时管）|mixer（静态混合器、淬灭混合器）|separator（分相器、卧式分离器）|vessel|tank|column|exchanger|pump|compressor|filter,
+                      label, material, op_t:"操作温度", op_p:"操作压力", design_t, design_p（不知道就不写）}],
+                    lines:[{id:"P-1001-50-A1"（介质代号-序号-管径，冷却水 CWS/CWR、蒸汽 LS、氮气 N 等公用工程用对应代号，从设备下方进、上方出）, from, to（来自上游 / 去下游时留空）,
+                      label:"一头留空时写去哪或从哪来，如 去火炬总管", size:"DN50", spec, utility:true（公用工程，按介质代号能认出来时可省）,
+                      valves:[{type:gate|globe|ball|check|control|on-off（切断阀，位号 XV）|safety|rupture（爆破片）|butterfly|needle, tag}]}],
+                    instruments:[{tag:"TIC-101", on:设备位号或管线号, location:field|panel|dcs（就地 / 控制室盘面 / DCS，不确定就省略）, service, range, signal_to:"TV-101"（几个用顿号隔开）}],
+                    interlocks:[{tag:"I-101", causes:["TZA-102"], effects:["XV-101","XV-102"]}]（联锁：触发的仪表 → 动作的阀）, notes:["补充说明，最多 3 条"]}
+                    （排版、走线由系统按流程顺序自动做；分相器第一条出料是轻相，第二条是重相；安全阀、爆破片的管线 from 写设备，to 写泄放去的设备或留空）
                 molecule {smiles, name, cas}（分子式、分子量由系统按 SMILES 算）
                 reaction {reactants:[{coef, formula, name}], products:[{coef, formula, name}], above:"催化剂", below:"80 ℃, 0.5 MPa", reversible:true|false, dH:"-92 kJ/mol"}（系统核对配平）
                 equipment 设备简图 {type:vertical_vessel|horizontal_vessel|column|tank|exchanger, diameter:毫米, length:切线长毫米, head:椭圆封头|平盖|锥底, support,
@@ -2519,6 +2525,25 @@ public sealed class AssistantService(
         catch (Clients.BrowserClient.BrowserException) { return ""; }
     }
 
+    /// <summary>用户开着右边的画图栏：把这张管道仪表图的当前版本（含用户自己动手改的）放进提示词，改图就在它上面改。</summary>
+    private async Task<string> DrawingPromptAsync(QaRequest req, Guid sessionId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Drawing)) return "";
+        if (await SessionBlocks.FindAsync(db, sessionId, req.Drawing, ct) is not { } found || found.Card["data"] is not JsonObject data) return "";
+        var copy = (JsonObject)data.DeepClone();
+        var edits = (copy["edits"] as JsonArray ?? []).Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).TakeLast(20).ToList();
+        copy.Remove("edits");
+        copy.Remove("checks");
+        var json = copy.ToJsonString(SessionBlocks.Write);
+        if (json.Length > 30_000) json = json[..30_000];
+        var title = found.Card["title"]?.ToString() is { Length: > 0 } t ? t : "管道仪表图";
+        return $"\n\n用户在右边画图栏里开着「{title}」（第 {SessionBlocks.Rev(found.Card)} 版）"
+            + (edits.Count > 0 ? $"，用户自己动手改过：{string.Join("；", edits)}" : "")
+            + "。用户这句话要是改图，就在下面这份数据上改：用 show_block 输出完整的新 pid，没改的设备、管线、仪表、联锁、pos、notes 原样带上，"
+            + "位号不要随便换，用户手动改过的地方不要改回去；只改用户说的，改完用一两句话说改了什么。用户只是问问题就照常回答，不用重画。\n"
+            + "当前数据：\n```json\n" + json + "\n```";
+    }
+
     /// <summary>用户在确认卡上选了：确认就由系统去点（不靠模型），把点完的页面交回去；不确认就告诉模型没点。</summary>
     private async Task<string> ResumeBrowserAsync(PendingBrowser pb, string answer, Run run, Guid sessionId, CancellationToken ct)
     {
@@ -3271,6 +3296,58 @@ public sealed class AssistantService(
             pieces.Select(p => (p.Text, (string?)(p.Page is null ? p.Section : $"第 {p.Page} 页"))).ToList());
     }
 
+    /// <summary>管道仪表图的核对（和画图栏里的「出图核对」同一套规矩）：调节阀 / 切断阀有没有信号来源、控制器有没有阀、
+    /// 仪表装没装在图上有的东西上、位号重没重；危险工艺（硝化等）再看温度报警联锁、进料流量控制、紧急切断、淬灭或紧急冷却、安全泄放。
+    /// 只说图上缺什么，不替人判断够不够。</summary>
+    internal static void PidChecks(JsonObject data, List<string> checks)
+    {
+        static string S(JsonNode? n) => n?.ToString()?.Trim() ?? "";
+        static List<string> Targets(JsonNode? n) => (n is JsonArray a ? string.Join(",", a.Select(S)) : S(n))
+            .Split([',', '，', '、', ';', '；', '/', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => x.ToUpperInvariant()).ToList();
+        static string Fn(string tag) => Regex.Match(tag.Trim(), @"^[A-Za-z]+").Value.ToUpperInvariant();
+        var eqs = (data["equipment"] as JsonArray ?? []).OfType<JsonObject>().Select(e => (Tag: S(e["tag"]) is { Length: > 0 } t ? t : S(e["id"]), Type: S(e["type"]), Label: S(e["label"]))).Where(e => e.Tag.Length > 0).ToList();
+        var lines = (data["lines"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var insts = (data["instruments"] as JsonArray ?? []).OfType<JsonObject>().Select(x => (Tag: S(x["tag"]), On: S(x["on"]), To: Targets(x["signal_to"]))).Where(x => x.Tag.Length > 0).ToList();
+        var locks = (data["interlocks"] as JsonArray ?? []).OfType<JsonObject>().Select(x => (Causes: Targets(x["causes"]), Effects: Targets(x["effects"]))).ToList();
+        var valves = lines.SelectMany(l => (l["valves"] as JsonArray ?? []).OfType<JsonObject>().Select(v => (Line: l, Type: S(v["type"]).ToLowerInvariant(), Tag: S(v["tag"]).ToUpperInvariant()))).ToList();
+        bool Actuated((JsonObject Line, string Type, string Tag) v) => Regex.IsMatch(v.Type, "control|调节|on.?off|切断|开关|气动|电动") || Regex.IsMatch(v.Tag, "^(TV|FV|LV|PV|XV|SDV|ESDV|HV|FFV)");
+        bool Relief((JsonObject Line, string Type, string Tag) v) => Regex.IsMatch(v.Type, "safety|relief|rupture|安全|泄放|爆破") || Regex.IsMatch(v.Tag, "^(PSV|PRV|RD|BD)");
+        var signalled = insts.SelectMany(x => x.To).Concat(locks.SelectMany(l => l.Effects)).ToHashSet();
+        var orphan = valves.Where(v => Actuated(v) && v.Tag.Length > 0 && !signalled.Contains(v.Tag)).Select(v => v.Tag).Distinct().ToList();
+        if (orphan.Count > 0) checks.Add($"{string.Join("、", orphan)} 是调节阀 / 切断阀，但没有仪表的 signal_to 或联锁 effects 接过来");
+        var valveTags = valves.Select(v => v.Tag).Where(t => t.Length > 0).ToHashSet();
+        var ctrl = insts.Where(x => Fn(x.Tag).Length > 1 && Fn(x.Tag)[1..].Contains('C') && !x.To.Any(valveTags.Contains)).Select(x => x.Tag).ToList();
+        if (ctrl.Count > 0) checks.Add($"{string.Join("、", ctrl)} 是控制仪表，signal_to 没写到图上有的阀");
+        var eqTags = eqs.Select(e => e.Tag).ToHashSet();
+        var lineIds = lines.Select(l => S(l["id"])).Where(x => x.Length > 0).ToHashSet();
+        var lost = insts.Where(x => x.On.Length > 0 && !eqTags.Contains(x.On) && !lineIds.Contains(x.On)).Select(x => $"{x.Tag}（on {x.On}）").ToList();
+        if (lost.Count > 0) checks.Add($"{string.Join("、", lost)} 装的位置在图上找不到，on 要写设备位号或管线号");
+        var all = eqs.Select(e => e.Tag).Concat(insts.Select(x => x.Tag)).Concat(valveTags).Select(t => t.ToUpperInvariant()).ToList();
+        var dup = all.GroupBy(t => t).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (dup.Count > 0) checks.Add($"位号重复：{string.Join("、", dup)}");
+
+        // 危险工艺：按《重点监管危险化工工艺目录》的安全控制要求看图上有没有画
+        var text = string.Join(" ", new[] { S(data["process"]), S(data["title"]) }.Concat(eqs.Select(e => e.Label)));
+        var proc = new[] { ("硝化", "硝化|nitrat"), ("氯化", "氯化|chlorinat"), ("氟化", "氟化|fluorinat"), ("加氢", "加氢|氢化|hydrogenat"), ("重氮化", "重氮|diazo"),
+            ("过氧化", "过氧化|peroxid"), ("磺化", "磺化|sulfonat"), ("氧化", "氧化|oxidat"), ("聚合", "聚合|polymeri"), ("烷基化", "烷基化|alkylat") }
+            .FirstOrDefault(p => Regex.IsMatch(text, p.Item2, RegexOptions.IgnoreCase)).Item1;
+        if (proc is null) return;
+        var reactors = eqs.Where(e => Regex.IsMatch($"{e.Type} {e.Label}", "react|micro|tubular|反应|釜|延时|管式", RegexOptions.IgnoreCase)).Select(e => e.Tag).ToHashSet();
+        if (reactors.Count == 0) return;
+        var into = lines.Where(l => reactors.Contains(S(l["to"])) && l["utility"]?.ToString() != "true").ToList();
+        var missing = new List<string>();
+        var tAlarm = insts.Where(x => reactors.Contains(x.On) && Fn(x.Tag).StartsWith('T') && Regex.IsMatch(Fn(x.Tag)[1..], "[AZ]")).ToList();
+        if (tAlarm.Count == 0) missing.Add("反应温度报警");
+        else if (!tAlarm.Any(x => Fn(x.Tag).Contains('Z') || x.To.Any(t => Regex.IsMatch(t, "^(XV|SDV|ESDV)")) || locks.Any(l => l.Causes.Contains(x.Tag.ToUpperInvariant())))) missing.Add("温度高高联锁（切断进料）");
+        var intoIds = into.Select(l => S(l["id"])).Where(x => x.Length > 0).ToHashSet();
+        var intoValves = valves.Where(v => into.Contains(v.Line)).ToList();
+        if (!insts.Any(x => Fn(x.Tag).StartsWith('F') && Fn(x.Tag).Contains('C') && (intoIds.Contains(x.On) || x.To.Any(t => intoValves.Any(v => v.Tag == t))))) missing.Add("进料流量控制");
+        if (!intoValves.Any(v => Regex.IsMatch(v.Tag, "^(XV|SDV|ESDV)"))) missing.Add("进料紧急切断阀");
+        if (!Regex.IsMatch(string.Join(" ", lines.Select(l => $"{S(l["label"])} {S(l["id"])}").Concat(eqs.Select(e => $"{e.Label} {e.Type}"))), "淬灭|猝灭|quench|紧急冷却|急冷", RegexOptions.IgnoreCase)) missing.Add("紧急冷却或淬灭");
+        if (!valves.Any(v => Relief(v) && reactors.Contains(S(v.Line["from"])))) missing.Add("反应器安全泄放（安全阀或爆破片）");
+        if (missing.Count > 0) checks.Add($"这是{proc}工艺（列入重点监管危险化工工艺），图上没有：{string.Join("、", missing)}。补上；确实不需要就在 notes 里写明原因");
+    }
+
     /// <summary>化工组件的系统核对：SMILES 算分子式分子量、反应式配平、物料衡算。结果写回 data 给界面显示，有问题记进 checks 告诉模型。</summary>
     internal static void ChemChecks(string kind, JsonObject data, List<string> checks)
     {
@@ -3312,6 +3389,9 @@ public sealed class AssistantService(
                 if (!ok) checks.Add($"反应式没配平：{detail}");
                 break;
             }
+            case "pid":
+                PidChecks(data, checks);
+                break;
             case "pfd":
             {
                 var streams = (data["streams"] as JsonArray ?? []).OfType<JsonObject>()

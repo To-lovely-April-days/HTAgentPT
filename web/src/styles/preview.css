@@ -187,7 +187,8 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .pid-wrap { position: relative; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--line-soft); }
 .pid-thumb { display: block; width: 100%; padding: 0; border: none; background: none; overflow: hidden; cursor: zoom-in; text-align: left; }
 .pid-svg { display: block; max-width: none; }
-.pid-full-btn { position: absolute; top: 16px; right: 18px; height: 26px; padding: 0 10px; border: 1px solid var(--line-strong);
+.pid-tools { position: absolute; top: 16px; right: 18px; display: flex; gap: 6px; }
+.pid-full-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 1px solid var(--line-strong);
   border-radius: 7px; background: var(--panel); font: inherit; font-size: 12px; color: var(--ink-2); cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .pid-full-btn:hover { color: var(--ink); }
 .pid-full { position: fixed; inset: 0; z-index: 60; background: rgba(20, 20, 20, .55); display: flex; align-items: center; justify-content: center; padding: 28px; }
@@ -312,3 +313,122 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .wb-ft svg { flex: 0 0 auto; }
 .wb-ft span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .wb-live, .wb-progress i { animation: none; } .wb-progress i { left: 0; width: 100%; opacity: .5; } }
+
+/* 卡片：在右边改 */
+.pid-full-btn.on { border-color: #340FF7; color: #340FF7; }
+.pid-wrap.editing { box-shadow: inset 0 0 0 2px #340FF7; }
+.pid-badge { position: absolute; top: 16px; left: 18px; height: 24px; padding: 0 9px; border-radius: 12px; background: #340FF7; color: #fff; font-size: 12px; line-height: 24px; }
+.pid-edits { display: flex; gap: 7px; align-items: flex-start; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; line-height: 19px; color: var(--ink-2); background: #F7F6FF; }
+.pid-edits svg { flex: 0 0 auto; margin-top: 3px; color: #340FF7; }
+
+/* ── 画图栏：对话收窄到左边，右边整块画图 ── */
+.chat-shell.drawing .chat-page { flex: 0 0 min(420px, 34vw); }
+.chat-shell.drawing .chat-page .composer-chips .chipx { max-width: 260px; }
+.pide { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: #fff; position: relative; }
+.pide-hd { position: relative; flex: 0 0 52px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); }
+.pide-t { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 34%; }
+.pide-rev { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+.pide-rev i { font-style: normal; }
+.pide-rev i.bad { color: var(--brand); }
+.pide-sp { flex: 1 1 auto; }
+.pide-ib { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
+.pide-ib:hover:not(:disabled), .pide-ib.on { background: #F1F2F5; color: var(--ink); }
+.pide-ib:disabled { color: var(--ink-4); opacity: .5; cursor: default; }
+.pide-zoom { display: inline-flex; align-items: center; height: 32px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.pide-zoom button { height: 30px; min-width: 28px; border: none; background: none; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: 12.5px; }
+.pide-zoom .pide-zv { min-width: 46px; font-variant-numeric: tabular-nums; }
+.pide-zoom button:hover { color: var(--ink); }
+.pide-btn { height: 32px; display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.pide-btn:hover, .pide-btn.on { border-color: #340FF7; color: #340FF7; }
+.pide-btn em { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #F5A524; color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.pide-menu { position: absolute; top: 48px; right: 50px; z-index: 20; min-width: 240px; padding: 6px; background: #fff; border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 30px rgba(15, 18, 30, .12); }
+.pide-menu.dl > button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; border: none; border-radius: 7px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.pide-menu.dl > button:hover, .pide-ver:hover { background: #F4F4F7; }
+.pide-menu.dl b { font-size: 13.5px; color: var(--ink); }
+.pide-menu.dl span { font-size: 12px; color: var(--ink-3); }
+.pide-menu.hist { right: 280px; width: 320px; max-height: 420px; overflow: auto; }
+.pide-mh { padding: 8px 8px 4px; font-size: 12px; color: var(--ink-3); }
+.pide-log { margin: 0; padding: 4px 8px; font-size: 13px; color: var(--ink-2); line-height: 19px; }
+.pide-ver { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; padding: 7px 8px; border: none; border-radius: 7px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.pide-ver b { font-size: 13px; }
+.pide-ver span { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pide-ver i { font-style: normal; font-size: 11.5px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+.pide-none { margin: 0; padding: 4px 8px; font-size: 12.5px; color: var(--ink-4); }
+.pide-tip { padding: 6px 16px; font-size: 12.5px; color: var(--ink-2); background: #F7F6FF; border-bottom: 1px solid var(--line-soft); }
+.pide-body { flex: 1 1 auto; min-height: 0; display: flex; }
+.pide-rail { flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; border-right: 1px solid var(--line); background: #fff; }
+.pide-rb { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 9px; background: none; color: var(--ink-2); cursor: pointer; }
+.pide-rb:hover { background: #F1F2F5; color: var(--ink); }
+.pide-rb.on { background: #ECEAFE; color: #340FF7; }
+.pide-rail-sep { width: 24px; height: 1px; margin: 4px 0; background: var(--line); }
+.pide-canvas { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; background-color: #F4F5F7;
+  background-image: radial-gradient(#D9DBE1 1px, transparent 1px); background-size: 18px 18px; touch-action: none; cursor: default; user-select: none; }
+.pide-canvas.tool-pan { cursor: grab; }
+.pide-canvas.tool-line, .pide-canvas.tool-inst { cursor: crosshair; }
+.pide-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 2px 14px rgba(20, 24, 40, .10); background: #fff; }
+.pide-paper .pid-svg { display: block; }
+.pide-ghost { position: absolute; border: 2px dashed #340FF7; border-radius: 6px; background: rgba(52, 15, 247, .06); pointer-events: none; }
+.pide-hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; max-width: 80%; padding: 7px 8px 7px 14px;
+  border-radius: 18px; background: #16181D; color: #fff; font-size: 13px; }
+.pide-hint button { width: 22px; height: 22px; border: none; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.pide-pal { position: absolute; top: 12px; left: 12px; z-index: 5; width: 232px; padding: 10px; background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 8px 24px rgba(20, 24, 40, .10); }
+.pide-pal-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13.5px; }
+.pide-pal-hd button, .pide-chk-hd > button:last-child { width: 24px; height: 24px; border: none; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pide-tabs { display: flex; gap: 2px; padding: 2px; margin-bottom: 8px; border-radius: 8px; background: #F1F2F5; }
+.pide-tabs button { flex: 1; height: 26px; border: none; border-radius: 6px; background: none; font: inherit; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+.pide-tabs button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.pide-pal-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-height: 330px; overflow: auto; }
+.pide-pi { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: 8px; cursor: grab; }
+.pide-pi:hover { background: #F4F4F7; }
+.pide-pi span { font-size: 11.5px; color: var(--ink-2); text-align: center; line-height: 14px; }
+.pide-pal-n { margin: 8px 2px 0; font-size: 11.5px; line-height: 16px; color: var(--ink-3); }
+.pide-chk { position: absolute; left: 12px; bottom: 12px; z-index: 5; width: min(460px, calc(100% - 24px)); background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 8px 24px rgba(20, 24, 40, .10); }
+.pide-chk-hd { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; }
+.pide-chk-t { display: inline-flex; align-items: center; gap: 5px; border: none; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.pide-chk-t span { color: var(--ink-2); }
+.pide-chk-hd i { flex: 1; text-align: right; font-style: normal; font-size: 12px; color: var(--ink-3); }
+.pide-chk ul { list-style: none; margin: 0; padding: 0 6px 8px; max-height: 260px; overflow: auto; }
+.pide-chk li button { display: grid; grid-template-columns: 16px 150px minmax(0, 1fr); gap: 7px; align-items: center; width: 100%; padding: 5px 6px; border: none; border-radius: 6px; background: none; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; color: var(--ink); }
+.pide-chk li button:disabled { cursor: default; }
+.pide-chk li button:hover:not(:disabled) { background: #F4F4F7; }
+.pide-chk li span { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pide-chk li.ok svg { color: var(--ok); }
+.pide-chk li.warn svg { color: #D98A00; }
+.pide-chk li.warn b { color: #8A5A00; }
+.pide-props { flex: 0 0 300px; min-height: 0; overflow: auto; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; }
+.pide-ph { padding: 14px 16px 10px; border-bottom: 1px solid var(--line-soft); }
+.pide-ph span { display: block; font-size: 12px; color: var(--ink-3); margin-bottom: 3px; }
+.pide-ph b { font-size: 15px; color: var(--ink); }
+.pide-sec { padding: 10px 16px; border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 8px; }
+.pide-sec.foot { border-bottom: none; }
+.pide-sh { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.pide-sh i { font-style: normal; font-weight: 400; color: var(--ink-4); margin-left: 4px; }
+.pide-f { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-3); }
+.pide-f input, .pide-f select, .pide-vrow input, .pide-vrow select { height: 30px; min-width: 0; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; font: inherit; font-size: 13px; color: var(--ink); }
+.pide-f input:focus, .pide-f select:focus, .pide-vrow input:focus, .pide-ask textarea:focus { outline: none; border-color: #340FF7; box-shadow: 0 0 0 3px rgba(52, 15, 247, .10); }
+.pide-f input::placeholder, .pide-vrow input::placeholder { color: var(--ink-4); }
+.pide-f .mono, .pide-vrow .mono { font-family: var(--mono); font-size: 12.5px; }
+.pide-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pide-g2 .pide-f { grid-template-columns: 1fr; gap: 3px; }
+.pide-ck { display: flex; gap: 7px; align-items: flex-start; font-size: 12.5px; line-height: 18px; color: var(--ink-2); }
+.pide-ck input { margin-top: 2px; accent-color: #340FF7; }
+.pide-nz { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 6px; align-items: center; padding: 3px 4px; border: none; border-radius: 6px; background: none; font: inherit; font-size: 12.5px; text-align: left; color: var(--ink-2); cursor: pointer; }
+.pide-nz:hover:not(:disabled) { background: #F4F4F7; }
+.pide-nz b { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+.pide-nz span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pide-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pide-chips button { height: 26px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 13px; background: #fff; font-family: var(--mono); font-size: 12px; color: var(--ink); cursor: pointer; }
+.pide-chips button:hover { border-color: #340FF7; color: #340FF7; }
+.pide-vrow { display: grid; grid-template-columns: 92px minmax(0, 1fr) 26px; gap: 6px; align-items: center; }
+.pide-vrow > button, .pide-del, .pide-add { border: none; background: none; cursor: pointer; font: inherit; }
+.pide-vrow > button { width: 26px; height: 26px; border-radius: 6px; color: var(--ink-3); display: inline-flex; align-items: center; justify-content: center; }
+.pide-vrow > button:hover { background: #F4F4F7; color: var(--ink); }
+.pide-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; font-size: 12.5px; color: #340FF7; }
+.pide-del { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; padding: 4px 2px; font-size: 12.5px; color: var(--ink-3); }
+.pide-del:hover { color: var(--brand); }
+.pide-how { margin: 0; padding-left: 16px; font-size: 12.5px; line-height: 19px; color: var(--ink-3); }
+.pide-ask { position: relative; margin: auto 12px 12px; }
+.pide-ask textarea { display: block; width: 100%; box-sizing: border-box; resize: none; padding: 9px 40px 9px 11px; border: 1px solid var(--line-strong); border-radius: 10px; font: inherit; font-size: 13px; line-height: 19px; color: var(--ink); }
+.pide-ask button { position: absolute; right: 7px; bottom: 7px; width: 28px; height: 28px; border: none; border-radius: 50%; background: #340FF7; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.pide-ask button:disabled { background: #C9C6F5; cursor: default; }
+.pide-export-src { position: fixed; left: -100000px; top: 0; pointer-events: none; }

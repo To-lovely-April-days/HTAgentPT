@@ -2,6 +2,8 @@ using HT.Agent.Application.Abstractions;
 using HT.Agent.Domain;
 using HT.Agent.Domain.Entities;
 using HT.Agent.Infrastructure.Persistence;
+using HT.Agent.Infrastructure.Services;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -51,18 +53,63 @@ public class QaSessionsController(AppDbContext db, ICurrentUser me) : Controller
         return NoContent();
     }
 
-    /// <summary>存给助手自己用的现场（等用户确认时的 pending、做到一半存的 checkpoint：整段对话、系统提示词、查到的原文）不发给界面：又大又用不上。</summary>
+    /// <summary>存给助手自己用的现场（等用户确认时的 pending、做到一半存的 checkpoint：整段对话、系统提示词、查到的原文）不发给界面：又大又用不上。
+    /// 画图栏存下的旧版本（卡片的 history）也不发：要看时单独取。</summary>
     private static string? ForClient(string? payload)
     {
-        if (payload is null || !(payload.Contains("\"pending\"") || payload.Contains("\"checkpoint\""))) return payload;
+        if (payload is null || !(payload.Contains("\"pending\"") || payload.Contains("\"checkpoint\"") || payload.Contains("\"history\""))) return payload;
         try
         {
             if (System.Text.Json.Nodes.JsonNode.Parse(payload) is not System.Text.Json.Nodes.JsonObject o) return payload;
             if (o["pending"] is not null) { o.Remove("pending"); o["waiting"] = true; }
             o.Remove("checkpoint");
-            return o.ToJsonString();
+            if (o["artifacts"] is JsonArray arts) foreach (var a in arts.OfType<JsonObject>()) a.Remove("history");
+            return o.ToJsonString(SessionBlocks.Write);
         }
         catch (System.Text.Json.JsonException) { return payload; }
+    }
+
+    public record BlockBody(JsonObject? Data, string? Note);
+
+    /// <summary>画图栏改了图：存回对话里那张卡片。隔一分钟以上的改动才算新的一版，旧的一版放进 history（最多 30 版）。</summary>
+    [HttpPut("{id:guid}/blocks/{draft}")]
+    public async Task<IActionResult> SaveBlock(Guid id, string draft, [FromBody] BlockBody b, CancellationToken ct)
+    {
+        if (!await db.QaSessions.AnyAsync(s => s.Id == id && s.UserId == me.UserId, ct)) return NotFound();
+        if (b.Data is null) return BadRequest(new { code = "BAD_REQUEST", message = "没有图的数据" });
+        var raw = b.Data.ToJsonString();
+        if (raw.Length > 200_000) return BadRequest(new { code = "BAD_REQUEST", message = "图太大了，存不下" });
+        if (await SessionBlocks.FindAsync(db, id, draft, ct) is not { } found) return NotFound();
+        var (msg, root, card) = found;
+        if (card["block"]?.ToString() != "pid") return BadRequest(new { code = "BAD_REQUEST", message = "只有管道仪表图能在画图栏里改" });
+        var now = DateTimeOffset.UtcNow;
+        var rev = SessionBlocks.Rev(card);
+        var last = DateTimeOffset.TryParse(card["savedAt"]?.ToString(), out var t) ? t : DateTimeOffset.MinValue;
+        if (now - last > TimeSpan.FromMinutes(1))
+        {
+            if (card["history"] is not JsonArray hist) { hist = []; card["history"] = hist; }
+            hist.Add(new JsonObject { ["rev"] = rev, ["at"] = now.ToString("o"), ["note"] = card["lastNote"]?.ToString() ?? "", ["data"] = card["data"]?.DeepClone() });
+            while (hist.Count > 30) hist.RemoveAt(0);
+            rev++;
+        }
+        card["data"] = JsonNode.Parse(raw);
+        card["rev"] = rev;
+        card["savedAt"] = now.ToString("o");
+        card["lastNote"] = (b.Note ?? "").Length > 120 ? b.Note![..120] : b.Note ?? "";
+        msg.Payload = root.ToJsonString(SessionBlocks.Write);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { rev });
+    }
+
+    /// <summary>画图栏的旧版本：新的在前。</summary>
+    [HttpGet("{id:guid}/blocks/{draft}/history")]
+    public async Task<IActionResult> BlockHistory(Guid id, string draft, CancellationToken ct)
+    {
+        if (!await db.QaSessions.AnyAsync(s => s.Id == id && s.UserId == me.UserId, ct)) return NotFound();
+        if (await SessionBlocks.FindAsync(db, id, draft, ct) is not { } found) return NotFound();
+        var hist = (found.Card["history"] as JsonArray ?? []).OfType<JsonObject>().Reverse()
+            .Select(h => new { rev = h["rev"]?.GetValue<int>() ?? 0, at = h["at"]?.ToString() ?? "", note = h["note"]?.ToString() ?? "", data = h["data"] });
+        return Ok(hist);
     }
 
     [HttpGet("{id:guid}")]

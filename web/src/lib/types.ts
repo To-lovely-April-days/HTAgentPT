@@ -546,7 +546,7 @@ export type ToolArtifact =
       total: { taxLow: number; taxHigh: number; netLow: number; netHigh: number };
       groups: { name: string; subLow: number; subHigh: number; lines: EstimateLine[] }[] }
   /** draft：边写边显示时的调用编号（草稿和正式卡片靠它对上）；partial：还在写的草稿；pending：图这类画一半没法看的，草稿只出「正在画」 */
-  | { kind: 'block'; block: string; title: string; note: string; data: unknown; draft?: string; partial?: boolean; pending?: boolean }
+  | { kind: 'block'; block: string; title: string; note: string; data: unknown; draft?: string; partial?: boolean; pending?: boolean; rev?: number }
   | { kind: 'webpage'; url: string; title: string; host: string; pieces: number }
   | { kind: 'table'; style: 'matrix' | 'trend' | 'projects' | 'compare' | 'spec' | 'plain'; title: string; note: string;
       columns: { label: string; type: string }[]; rows: string[][]; highlight: number | null; draft?: string; partial?: boolean };

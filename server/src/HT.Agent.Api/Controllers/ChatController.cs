@@ -104,7 +104,7 @@ public class ChatController(IQaService qa, ICurrentUser me, IAuditWriter audit, 
 
     public record AskBody(Guid? SessionId, string Question, RetrievalRequest? Filters, string? ForcedIntent,
         List<Guid>? AttachmentIds = null, SkillTest? SkillTest = null, string? Level = null, string? BrowserTab = null,
-        Guid? ProjectId = null, string? Skill = null, Guid? PptTemplate = null, List<string>? Off = null);
+        Guid? ProjectId = null, string? Skill = null, Guid? PptTemplate = null, List<string>? Off = null, string? Drawing = null);
 
     /// <summary>问答（表 8-1 POST /api/chat/completions）：SSE 流式。
     /// 事件：meta（改写与命中）→ delta*（增量）→ sources → done；或 meta → no_result。</summary>
@@ -129,7 +129,7 @@ public class ChatController(IQaService qa, ICurrentUser me, IAuditWriter audit, 
         var retrieval = (body.Filters ?? new RetrievalRequest(body.Question)) with { Query = body.Question, AllowBelowThreshold = false };
         try
         {
-            await foreach (var ev in qa.AskStreamAsync(new QaRequest(body.SessionId, body.Question, retrieval, body.ForcedIntent, body.AttachmentIds, body.SkillTest, body.Level, BrowserTab: body.BrowserTab, ProjectId: body.ProjectId, Skill: body.Skill, PptTemplate: body.PptTemplate, Off: body.Off), ct))
+            await foreach (var ev in qa.AskStreamAsync(new QaRequest(body.SessionId, body.Question, retrieval, body.ForcedIntent, body.AttachmentIds, body.SkillTest, body.Level, BrowserTab: body.BrowserTab, ProjectId: body.ProjectId, Skill: body.Skill, PptTemplate: body.PptTemplate, Off: body.Off, Drawing: body.Drawing), ct))
             {
                 await Response.WriteAsync($"event: {ev.Kind}\n", ct);
                 await Response.WriteAsync($"data: {JsonSerializer.Serialize(ev.Payload, JsonOpts)}\n\n", ct);

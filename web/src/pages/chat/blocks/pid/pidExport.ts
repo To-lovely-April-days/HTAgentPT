@@ -51,12 +51,12 @@ function arcPts(x1: number, y1: number, rx: number, ry: number, phiDeg: number, 
   return out;
 }
 
-/** path 的 d → 若干条折线（每个 M 起一条）。支持 M L H V A Z，大小写都认。 */
+/** path 的 d → 若干条折线（每个 M 起一条）。支持 M L H V A C Z，大小写都认（C 三次曲线按 12 段折线）。 */
 export function pathPolys(d: string): { pts: XY[]; closed: boolean }[] {
   const out: { pts: XY[]; closed: boolean }[] = [];
   let cur: { pts: XY[]; closed: boolean } | null = null;
   let x = 0, y = 0, sx = 0, sy = 0;
-  const re = /([MLHVAZmlhvaz])([^MLHVAZmlhvaz]*)/g;
+  const re = /([MLHVACZmlhvacz])([^MLHVACZmlhvacz]*)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(d))) {
     const c = m[1], rel = c === c.toLowerCase() && c !== 'z' && c !== 'Z';
@@ -75,6 +75,16 @@ export function pathPolys(d: string): { pts: XY[]; closed: boolean }[] {
         for (let i = 0; i + 6 < n.length; i += 7) {
           const ex = rel ? x + n[i + 5] : n[i + 5], ey = rel ? y + n[i + 6] : n[i + 6];
           cur?.pts.push(...arcPts(x, y, n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], ex, ey));
+          x = ex; y = ey;
+        }
+        break;
+      case 'C':
+        for (let i = 0; i + 5 < n.length; i += 6) {
+          const [x1, y1, x2, y2, ex, ey] = rel ? [x + n[i], y + n[i + 1], x + n[i + 2], y + n[i + 3], x + n[i + 4], y + n[i + 5]] : n.slice(i, i + 6);
+          for (let k = 1; k <= 12; k++) {
+            const t = k / 12, u = 1 - t;
+            cur?.pts.push([u * u * u * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * ex, u * u * u * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * ey]);
+          }
           x = ex; y = ey;
         }
         break;

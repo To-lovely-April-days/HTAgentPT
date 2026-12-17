@@ -235,11 +235,11 @@ export function Pfd({ d }: { d: D }) {
 }
 
 // ── 管道仪表图 ─────────────────────────────────────
-export function Pid({ d, title = '' }: { d: D; title?: string }) {
+export function Pid({ d, title = '', draft }: { d: D; title?: string; draft?: string }) {
   const insts = list(d.instruments);
   return (
     <div>
-      <PidDrawing d={d} title={title} />
+      <PidDrawing d={d} title={title} draft={draft} />
       {insts.length > 0 && (
         <div className="dc-scroll">
           <table className="dc-table compact">

@@ -66,7 +66,7 @@ function mdOf(kind: string, d: D): string | null {
 }
 
 /** draft：还在写的草稿——卡头一条细线在走，脚上说「正在写」，不给复制、导出（写完换成正式卡片才给）。 */
-export function BlockCard({ a, draft = false }: { a: { block: string; title: string; note: string; data: unknown }; draft?: boolean }) {
+export function BlockCard({ a, draft = false }: { a: { block: string; title: string; note: string; data: unknown; draft?: unknown }; draft?: boolean }) {
   const d = (a.data && typeof a.data === 'object' ? a.data : {}) as D;
   const [label, icon] = META[a.block] ?? ['组件', 'grid'];
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -110,7 +110,7 @@ export function BlockCard({ a, draft = false }: { a: { block: string; title: str
       case 'followups': return <Followups d={d} />;
       case 'gantt': return <Gantt d={d} />;
       case 'pfd': return <Pfd d={d} />;
-      case 'pid': return <Pid d={d} title={a.title} />;
+      case 'pid': return <Pid d={d} title={a.title} draft={draft || typeof a.draft !== 'string' ? undefined : a.draft} />;
       case 'molecule': return <Molecule d={d} />;
       case 'reaction': return <Reaction d={d} />;
       case 'equipment': return <Equipment d={d} />;

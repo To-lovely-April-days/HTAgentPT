@@ -62,7 +62,9 @@ public record QaRequest(Guid? SessionId, string Question, RetrievalRequest Retri
     /// <summary>用户在「＋ → PPT 模板」里选的模板：这次对话做 PPT 用它。</summary>
     Guid? PptTemplate = null,
     /// <summary>用户在「＋ → 插件」里关掉的：web（联网搜索、读网页）或专用工具组代号。这一问不给助手。</summary>
-    IReadOnlyList<string>? Off = null);
+    IReadOnlyList<string>? Off = null,
+    /// <summary>用户在右边画图栏里开着的那张图（卡片编号）：助手改图在它的当前版本上改。</summary>
+    string? Drawing = null);
 
 /// <summary>试技能：Code 是技能代号；On=true 只开这一个并要求先翻看，On=false 不开任何技能。</summary>
 public record SkillTest(string Code, bool On);
