@@ -278,7 +278,7 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
     [HttpPost("zh")]
     public async Task<IActionResult> Zh([FromBody] ZhBody b, CancellationToken ct)
     {
-        var ids = (b.Ids ?? []).Where(WorkId().IsMatch).Distinct().Take(PageSize).ToList();
+        var ids = (b.Ids ?? []).Where(id => WorkId().IsMatch(id)).Distinct().Take(PageSize).ToList();
         var result = new Dictionary<string, (string Title, string Gist)>();
         var todo = new List<AcademicClient.Paper>();
         foreach (var id in ids)
