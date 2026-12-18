@@ -169,7 +169,7 @@ export default function ChatPage() {
   // 右侧预览面板：网页代码、网页浏览、长文档、文件。打开时盖住参考资料
   const [panel, setPanel] = useState<Panel | null>(null);
   // 右侧画图栏：开着哪张 PID（卡片编号）。开着时助手改图在这张上接着改
-  const [pidEdit, setPidEdit] = useState<{ draft: string; title: string } | null>(null);
+  const [pidEdit, setPidEdit] = useState<{ draft: string; title: string; play?: boolean } | null>(null);   // play：助手刚画的，从空白一步步画出来
   const pidEditRef = useRef(pidEdit);
   const pidClosed = useRef(new Set<string>());   // 用户自己关掉的那张，助手接着画也不再自动弹开
   // 助手开始画 PID（或画好了）：右边打开画图栏跟着画；已经开着的换到这张。屏幕太窄时不自动开，点卡片上的「在右边改」
@@ -178,7 +178,7 @@ export default function ChatPage() {
     const cur = pidEditRef.current;
     if (cur?.draft === p.draft || pidClosed.current.has(p.draft) || (!cur && window.innerWidth < 1100)) return;
     setPanel(null); setRefs(null);
-    const next = { draft: p.draft, title: (p.title as string) || cur?.title || '管道及仪表流程图' };
+    const next = { draft: p.draft, title: (p.title as string) || cur?.title || '管道及仪表流程图', play: true };
     pidEditRef.current = next;
     setPidEdit(next);
   };
@@ -917,8 +917,8 @@ export default function ChatPage() {
         </div>
 
         {pidEdit && pidArt && (
-          <PidEditor key={pidEdit.draft + (pidArt.partial ? '~live' : '')} draft={pidEdit.draft} title={pidArt.title || pidEdit.title} data={(pidArt.data ?? {}) as Record<string, unknown>}
-            rev={pidArt.rev ?? 1} sessionId={qaSessionId} busy={busy} live={!!pidArt.partial} onChange={(d, r) => updatePid(pidEdit.draft, d, r)}
+          <PidEditor key={pidEdit.draft} draft={pidEdit.draft} title={pidArt.title || pidEdit.title} data={(pidArt.data ?? {}) as Record<string, unknown>}
+            rev={pidArt.rev ?? 1} sessionId={qaSessionId} busy={busy} live={!!pidArt.partial} play={!!pidEdit.play} onChange={(d, r) => updatePid(pidEdit.draft, d, r)}
             onAsk={(t) => void send(t)} onClose={() => { pidClosed.current.add(pidEdit.draft); setPidEdit(null); }} />
         )}
         {genSessionId && showPreview && !panel && !pidEdit && (

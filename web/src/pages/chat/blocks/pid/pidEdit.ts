@@ -5,6 +5,7 @@ import type { D } from '../util';
 import { list, s } from '../util';
 import type { EqKind } from './pidLayout';
 import { kindOf, parseTag, targetsOf } from './pidLayout';
+import type { Sel } from './pidCheck';
 
 export interface PidEditApi {
   /** 在右边画图栏打开这张图（draft = 卡片的编号）。 */
@@ -147,3 +148,52 @@ export const say = {
   add: (t: string, name: string) => `加了 ${t}${name ? ' ' + name : ''}`,
   del: (t: string) => `删了 ${t}`,
 };
+
+// ── 助手画图时一步步画出来 ─────────────────────────────
+/** 一步：放一台设备、连一条管线、装一个仪表、加联锁。 */
+export interface BuildStep { k: 'eq' | 'line' | 'inst' | 'lock'; tag: string; i: number; text: string }
+
+/** 按流程顺序拆成一步步：每条管线先放它两头的设备、再连上；没接管线的设备随后；再装仪表；最后联锁。 */
+export function buildSteps(p: Pid): BuildStep[] {
+  const steps: BuildStep[] = [];
+  const byTag = new Map(p.equipment.map((e) => [s(e.tag), e]));
+  const placed = new Set<string>();
+  const put = (tag: string) => {
+    const e = byTag.get(tag);
+    if (!e || placed.has(tag)) return;
+    placed.add(tag);
+    steps.push({ k: 'eq', tag, i: -1, text: `放 ${tag}${s(e.label) ? ' ' + s(e.label) : ''}` });
+  };
+  p.lines.forEach((l, i) => {
+    put(s(l.from)); put(s(l.to));
+    const ends = `${s(l.from) || '外来'} → ${s(l.to) || '外去'}`;
+    steps.push({ k: 'line', tag: s(l.id), i, text: `连${s(l.id) ? ' ' + s(l.id) : '管线'}：${ends}` });
+  });
+  for (const e of p.equipment) put(s(e.tag));
+  p.instruments.forEach((x, i) => steps.push({ k: 'inst', tag: s(x.tag), i, text: `装仪表 ${s(x.tag)}` }));
+  if (p.interlocks.length) steps.push({ k: 'lock', tag: '', i: -1, text: `加联锁 ${p.interlocks.map((x) => s(x.tag)).filter(Boolean).join('、')}` });
+  return steps;
+}
+
+/** 画到第 n 步时的图，和这一步该高亮的东西。pins：设备的最终位置（画的过程中设备不跳来跳去）；sheet：图纸按画完的大小。 */
+export function buildAt(p: Pid, steps: BuildStep[], n: number, pins?: Pid['pos'], sheet?: { w: number; h: number }): { d: Pid; sel: Sel } {
+  const done = steps.slice(0, n);
+  const eqs = new Set(done.filter((x) => x.k === 'eq').map((x) => x.tag));
+  const lines = new Set(done.filter((x) => x.k === 'line').map((x) => x.i));
+  const insts = new Set(done.filter((x) => x.k === 'inst').map((x) => x.i));
+  const lineIdx = p.lines.map((_, i) => i).filter((i) => lines.has(i));
+  const instIdx = p.instruments.map((_, i) => i).filter((i) => insts.has(i));
+  const d: Pid = {
+    ...p,
+    equipment: p.equipment.filter((e) => eqs.has(s(e.tag))),
+    lines: lineIdx.map((i) => p.lines[i]),
+    instruments: instIdx.map((i) => p.instruments[i]),
+    interlocks: done.some((x) => x.k === 'lock') ? p.interlocks : [],
+    pos: { ...(pins ?? {}), ...p.pos },
+    ...(sheet ? { sheet } : {}),
+  };
+  const last = done[done.length - 1];
+  const sel: Sel = !last ? null : last.k === 'eq' ? { k: 'eq', tag: last.tag } : last.k === 'line' ? { k: 'line', i: lineIdx.indexOf(last.i) }
+    : last.k === 'inst' ? { k: 'inst', i: instIdx.indexOf(last.i) } : null;
+  return { d, sel };
+}

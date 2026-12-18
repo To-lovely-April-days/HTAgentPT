@@ -440,3 +440,9 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .pide-dot { width: 8px; height: 8px; border-radius: 50%; background: #340FF7; animation: pide-pulse 1.2s ease-in-out infinite; flex: none; }
 @keyframes pide-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .pide-dot { animation: none; } }
+/* 助手画图时的指针：停在正在画的那一样上，旁边写这一步在做什么 */
+.pide-cursor { position: absolute; z-index: 3; pointer-events: none; display: flex; align-items: flex-start; gap: 2px; color: #340FF7;
+  transition: left .24s ease, top .24s ease; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .18)); }
+.pide-cursor svg { fill: #340FF7; stroke: #fff; flex: none; }
+.pide-cursor span { margin-top: 16px; padding: 3px 8px; border-radius: 6px; background: #340FF7; color: #fff; font-size: 12px; line-height: 18px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .pide-cursor { transition: none; } }

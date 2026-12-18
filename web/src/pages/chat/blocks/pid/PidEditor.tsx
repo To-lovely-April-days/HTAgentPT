@@ -12,7 +12,7 @@ import type { EqKind, PidLayout } from './pidLayout';
 import { KIND_NAMES, inline, isActuated, isUtility, layoutPid, makeEq, parseTag } from './pidLayout';
 import { Equipment, InstBubble, Relief, Sheet, ValveBody, exportPid } from './PidDrawing';
 import type { Pid } from './pidEdit';
-import { KIND_LABEL, eqKind, livePid, nextEqTag, nextInstTag, nextLineId, normalize, removeEq, removeLine, renameEq, renameInst, renameLine, say, splitLine } from './pidEdit';
+import { KIND_LABEL, buildAt, buildSteps, eqKind, livePid, nextEqTag, nextInstTag, nextLineId, normalize, removeEq, removeLine, renameEq, renameInst, renameLine, say, splitLine } from './pidEdit';
 import type { CheckItem, Sel } from './pidCheck';
 import { checkPid } from './pidCheck';
 
@@ -38,12 +38,29 @@ export interface PidEditorProps {
   draft: string; title: string; data: D; rev: number; sessionId: string | null; busy: boolean;
   /** 助手还在画：图跟着数据一点点长出来，画完之前不能动手改 */
   live?: boolean;
+  /** 助手刚画的（不是人点开的旧图）：从空白开始一步步画出来——先放设备、再连管线、装仪表，每步高亮、指针移过去 */
+  play?: boolean;
   onChange: (data: D, rev: number) => void; onAsk: (text: string) => void; onClose: () => void;
 }
 
-export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, live = false, onChange, onAsk, onClose }: PidEditorProps) {
-  const [p, setP] = useState<Pid>(() => normalize(live ? livePid(data) : data));
-  useEffect(() => { if (live) setP(normalize(livePid(data))); }, [live, data]);
+export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, live = false, play = false, onChange, onAsk, onClose }: PidEditorProps) {
+  // 助手画的过程：target 是到目前为止写出来的整张，按步骤一步步放出来（落后太多就加快）；画完、放完才换成能改的
+  const target = useMemo(() => normalize(live ? livePid(data) : data), [live, data]);
+  const steps = useMemo(() => buildSteps(target), [target]);
+  const tgtLay = useMemo(() => layoutPid(target), [target]);
+  const pins = useMemo(() => Object.fromEntries(tgtLay.eqs.map((e) => [e.id, { x: e.x, y: e.y }])), [tgtLay]);
+  const [shownN, setShownN] = useState(play ? 0 : Infinity);
+  const playing = shownN < steps.length;
+  const building = live || playing;
+  useEffect(() => {
+    if (!playing) return;
+    const left = steps.length - shownN;
+    const id = window.setTimeout(() => setShownN((n) => n + 1), left > 20 ? Math.max(70, 4000 / left) : 260);
+    return () => window.clearTimeout(id);
+  }, [playing, shownN, steps.length]);
+  const shown = useMemo(() => (building ? buildAt(target, steps, Math.min(shownN, steps.length), pins, { w: tgtLay.width, h: tgtLay.height }) : null), [building, target, steps, shownN, pins, tgtLay]);
+  const [p, setP] = useState<Pid>(() => normalize(data));
+  const wasBuilding = useRef(building);
   const [undo, setUndo] = useState<Pid[]>([]);
   const [redo, setRedo] = useState<Pid[]>([]);
   const [sel, setSel] = useState<Sel>(null);
@@ -60,22 +77,42 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, live
   const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const exportBox = useRef<HTMLDivElement>(null);
-  const lay: PidLayout = useMemo(() => layoutPid(p), [p]);
-  const check = useMemo(() => checkPid(p, title), [p, title]);
+  const view = shown?.d ?? p;   // 画的过程中看到的是画到这一步的；画完是能改的这份
+  const lay: PidLayout = useMemo(() => layoutPid(view), [view]);
+  const check = useMemo(() => checkPid(view, title), [view, title]);
+  // 正在画的这一步：指针停在它上面
+  const nowStep = building ? steps[Math.min(shownN, steps.length) - 1] : undefined;
+  const cursorAt = useMemo(() => {
+    const k = shown?.sel;
+    if (!k) return null;
+    if (k.k === 'eq') { const e = lay.eqs.find((x) => x.id === k.tag); return e ? { x: e.x + e.w * 0.3, y: e.y } : null; }
+    if (k.k === 'inst') { const b = lay.bubbles.find((x) => x.inst === k.i); return b ? { x: b.x + 12, y: b.y + 12 } : null; }
+    const run = lay.runs.filter((r) => r.line === k.i).sort((a, b) => b.path.length - a.path.length)[0];
+    if (!run) return null;
+    const a = run.path[Math.floor((run.path.length - 1) / 2)], b = run.path[Math.floor((run.path.length - 1) / 2) + 1] ?? a;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }, [shown, lay]);
+  // 画完、放完：换成整张能改的，版本号、撤销记录从这份开始
+  useEffect(() => {
+    if (wasBuilding.current && !building) { setP(normalize(data)); setRev(rev0 || 1); setUndo([]); setRedo([]); setSel(null); }
+    wasBuilding.current = building;
+  }, [building, data, rev0]);
   const name = title || s(p.title) || '管道及仪表流程图';
 
   // 打开时整张放进画布
   const fit = useCallback(() => {
     const el = canvas.current;
     if (!el) return;
-    const z = Math.min(1.2, (el.clientWidth - 40) / lay.width, (el.clientHeight - 40) / lay.height);
-    setZoom(Math.max(0.15, z));
-    setPan({ x: (el.clientWidth - lay.width * z) / 2, y: 20 });
-  }, [lay.width, lay.height]);
+    // 正在画：按整张（到目前为止写出来的）放，画的过程中不一直缩放
+    const W = building ? tgtLay.width : lay.width, H = building ? tgtLay.height : lay.height;
+    const z = Math.max(0.15, Math.min(1.2, (el.clientWidth - 40) / W, (el.clientHeight - 40) / H));
+    setZoom(z);
+    setPan({ x: (el.clientWidth - W * z) / 2, y: 20 });
+  }, [building, tgtLay.width, tgtLay.height, lay.width, lay.height]);
   const fitted = useRef(false);
   useEffect(() => { if (!fitted.current && canvas.current) { fitted.current = true; fit(); } }, [fit]);
   // 助手还在画：图变大了就跟着整张放进来
-  useEffect(() => { if (live) fit(); }, [live, fit]);
+  useEffect(() => { if (building) fit(); }, [building, fit]);
 
   // ── 存 ──
   const saveTimer = useRef<number>(0);
@@ -255,7 +292,7 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, live
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select, [contenteditable]') || live) return;
+      if (t.closest('input, textarea, select, [contenteditable]') || building) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); step(!e.shiftKey); return; }
       if (e.key === 'Escape') { setSel(null); setLineFrom(null); setTool('select'); setTip(null); setMenu(null); }
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); delSel(); }
@@ -288,10 +325,10 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, live
 
   const items = [...check.hazard, ...check.basic];
   const warns = items.filter((x) => !x.ok).length;
-  const saveText = live ? '助手正在画…' : !sessionId ? '这条对话还没存，改动只在这页' : save === 'saved' ? '已保存' : save === 'saving' ? '保存中…' : save === 'failed' ? '没存上' : '有改动';
+  const saveText = building ? '助手正在画…' : !sessionId ? '这条对话还没存，改动只在这页' : save === 'saved' ? '已保存' : save === 'saving' ? '保存中…' : save === 'failed' ? '没存上' : '有改动';
 
   return (
-    <aside className={'pide' + (live ? ' live' : '')} aria-label="画图栏" aria-busy={live}>
+    <aside className={'pide' + (building ? ' live' : '')} aria-label="画图栏" aria-busy={building}>
       <div className="pide-hd">
         <b className="pide-t" title={name}>{name}</b>
         <span className="pide-rev">第 {rev} 版 · <i className={save === 'failed' ? 'bad' : ''}>{saveText}</i></span>
@@ -341,27 +378,34 @@ export function PidEditor({ draft, title, data, rev: rev0, sessionId, busy, live
           <RailBtn on={palette !== null} icon="shapes" label="图形库" onClick={() => setPalette(palette ? null : 'eq')} />
         </div>
 
-        <div className={'pide-canvas tool-' + tool} ref={canvas} onPointerDown={live ? undefined : onDown} onPointerMove={live ? undefined : onMove} onPointerUp={live ? undefined : onUp} onWheel={onWheel}
-          onDragOver={(e) => e.preventDefault()} onDrop={live ? undefined : onDrop}>
+        <div className={'pide-canvas tool-' + tool} ref={canvas} onPointerDown={building ? undefined : onDown} onPointerMove={building ? undefined : onMove} onPointerUp={building ? undefined : onUp} onWheel={onWheel}
+          onDragOver={(e) => e.preventDefault()} onDrop={building ? undefined : onDrop}>
           <div className="pide-paper" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, width: lay.width, height: lay.height }}>
-            <Sheet lay={lay} title={name} project={s(p.project)} no={s(p.drawing_no)} notes={p.notes} sel={sel} edit />
+            <Sheet lay={lay} title={name} project={s(view.project)} no={s(view.drawing_no)} notes={view.notes} sel={shown ? shown.sel : sel} edit />
             {ghost && <div className="pide-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h }} />}
           </div>
-          {live && (
-            <div className="pide-hint pide-float pide-live"><span className="pide-dot" />
-              助手正在画{p.equipment.length > 0 ? `：已画 ${p.equipment.length} 台设备、${p.lines.length} 条管线、${p.instruments.length} 个仪表` : '，设备马上出来'}。画完就能动手改
+          {building && cursorAt && (
+            <div className="pide-cursor" style={{ left: pan.x + cursorAt.x * zoom, top: pan.y + cursorAt.y * zoom }} aria-hidden="true">
+              <Icon name="cursor" size={20} /><span>{nowStep?.text}</span>
             </div>
           )}
-          {!live && tip && <div className="pide-hint pide-float">{tip}<button type="button" aria-label="知道了" onClick={() => setTip(null)}><Icon name="x" size={12} /></button></div>}
+          {building && (
+            <div className="pide-hint pide-float pide-live" role="status"><span className="pide-dot" />
+              {view.equipment.length > 0
+                ? `助手正在画：${view.equipment.length} 台设备、${view.lines.length} 条管线、${view.instruments.length} 个仪表${live ? '' : `（${Math.min(shownN, steps.length)} / ${steps.length} 步）`}。画完就能动手改`
+                : '助手正在画，设备马上出来'}
+            </div>
+          )}
+          {!building && tip && <div className="pide-hint pide-float">{tip}<button type="button" aria-label="知道了" onClick={() => setTip(null)}><Icon name="x" size={12} /></button></div>}
           {palette && <Palette tab={palette} setTab={setPalette} onClose={() => setPalette(null)} />}
-          {showCheck && !live && <CheckPanel process={check.process} items={items} onPick={(x) => x.sel && setSel(x.sel)} onClose={() => setShowCheck(false)} />}
+          {showCheck && !building && <CheckPanel process={check.process} items={items} onPick={(x) => x.sel && setSel(x.sel)} onClose={() => setShowCheck(false)} />}
         </div>
 
-        <Props p={p} lay={lay} sel={sel} setSel={setSel} apply={apply} onAsk={onAsk} busy={busy} onDelete={delSel} />
+        <Props p={view} lay={lay} sel={shown ? shown.sel : sel} setSel={setSel} apply={apply} onAsk={onAsk} busy={busy} onDelete={delSel} />
       </div>
       {/* 下载用的干净图纸：不带点选、选中框 */}
       <div ref={exportBox} className="pide-export-src" aria-hidden="true">
-        <Sheet lay={lay} title={name} project={s(p.project)} no={s(p.drawing_no)} notes={p.notes} />
+        <Sheet lay={lay} title={name} project={s(view.project)} no={s(view.drawing_no)} notes={view.notes} />
       </div>
     </aside>
   );

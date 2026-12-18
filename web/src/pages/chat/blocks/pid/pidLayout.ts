@@ -871,9 +871,11 @@ export function layoutPid(d: D): PidLayout {
   // 9. 图纸大小：内容加边，凑成 A3 横版比例（标题栏、说明在下方）
   const allX = [...eqs.map((e) => Math.max(e.right, labelRect(e).x2)), ...offpages.map((o) => o.x + OFF_W), ...bubbles.map((b) => b.x + BR), ...diamonds.map((x) => x.x + 22), ...segs.map((g) => Math.max(g.a.x, g.b.x))];
   const allY = [...eqs.map((e) => labelRect(e).y2), ...offpages.map((o) => o.y + 18), ...bubbles.map((b) => b.y + BR), ...segs.map((g) => Math.max(g.a.y, g.b.y))];
-  let width = Math.max(1190, Math.ceil((Math.max(400, ...allX) + 70) / 10) * 10);
+  // sheet：最小图纸大小（助手一步步画的时候按画完那张的大小，图框不跟着长）
+  const minSheet = (d.sheet && typeof d.sheet === 'object' ? d.sheet : {}) as D;
+  let width = Math.max(1190, Math.ceil((Math.max(400, ...allX) + 70) / 10) * 10, Number(minSheet.w) || 0);
   const areaBottom = Math.max(400, ...allY) + 30;
-  let height = Math.ceil(areaBottom + 210);
+  let height = Math.max(Math.ceil(areaBottom + 210), Number(minSheet.h) || 0);
   if (width / height > 1.414) height = Math.ceil(width / 1.414);
   else width = Math.ceil(height * 1.414);
   return { width, height, eqs, runs, nozzles, valves, reliefs, arrows, texts, offpages, bubbles, diamonds, wires, area: { x1: 30, y1: 30, x2: width - 30, y2: height - 230 } };
