@@ -1,4 +1,4 @@
-// 管道仪表图（PID）：按 pidLayout 算好的位置画。图例参照 HG/T 20519（设备、阀门）、HG/T 20505（仪表）；
+// 管道仪表图（PID）：按 pidLayout 算好的位置画。设备、阀门图形取自 draw.io 的 P&ID 图形库（见 pidSymbols.ts），仪表按 HG/T 20505；
 // 图框、分区编号、标题栏、说明由系统补；图上中文用仿宋，位号用窄体。
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -10,7 +10,9 @@ import { layoutPid } from './pidLayout';
 import { saveBlob, toDrawio, toDxf, toPdf } from './pidExport';
 import { serializeSvg } from '../../../../components/code/text';
 import type { Bubble, Eq, Nozzle, PidLayout, Text } from './pidLayout';
-import { labelTop, textW } from './pidLayout';
+import { PUMP, labelTop, textW } from './pidLayout';
+import { SYM, fit, tfPath } from './pidSymbols';
+import type { Tf } from './pidSymbols';
 import { usePidEdit } from './pidEdit';
 import type { Sel } from './pidCheck';
 
@@ -20,42 +22,37 @@ const TG = "'Arial Narrow', 'Roboto Condensed', Arial, sans-serif";
 const MAIN = 2;
 
 // ── 设备 ────────────────────────────────────────────
-function vvesselPath(e: Eq) {
-  const x1 = e.left, x2 = e.right, y1 = e.y - e.h / 2, y2 = e.y + e.h / 2;
-  return `M${x1} ${y1} A${e.w / 2} ${e.ry} 0 0 1 ${x2} ${y1} L${x2} ${y2} A${e.w / 2} ${e.ry} 0 0 1 ${x1} ${y2} Z`;
+/** draw.io 图形库里的一个图形，按变换画到图上；only 只画其中几块。 */
+function Sym({ name, t, sw = 1.8, inner = 1.2, only }: { name: string; t: Tf; sw?: number; inner?: number; only?: number[] }) {
+  return (
+    <>
+      {SYM[name].p.map((p, i) => (only && !only.includes(i) ? null : (
+        <path key={i} d={tfPath(p.d, t)} fill={p.m === 's' ? 'none' : p.dark ? K : '#fff'} stroke={K} strokeWidth={p.m === 's' ? inner : sw}
+          strokeDasharray={p.dash ? '5 3' : undefined} strokeLinejoin="round" />
+      )))}
+    </>
+  );
 }
 
 export function Equipment({ e }: { e: Eq }) {
   const body = { fill: '#fff', stroke: K, strokeWidth: 1.8 };
-  const tan = (y: number) => <line x1={e.left} y1={y} x2={e.right} y2={y} stroke={K} strokeWidth={0.6} strokeDasharray="6 3" />;
   switch (e.kind) {
-    case 'reactor':
-      return (
-        <g>
-          <path d={vvesselPath(e)} {...body} />{tan(e.y - e.h / 2)}{tan(e.y + e.h / 2)}
-          <line x1={e.x} y1={e.top} x2={e.x} y2={e.top - 14} stroke={K} strokeWidth={1.6} />
-          <rect x={e.x - 14} y={e.top - 30} width={28} height={16} fill="#fff" stroke={K} strokeWidth={1.3} />
-          <circle cx={e.x} cy={e.top - 48} r={16} fill="#fff" stroke={K} strokeWidth={1.3} />
-          <text x={e.x} y={e.top - 43} textAnchor="middle" fontSize={13} fontWeight={700} fontFamily={TG}>M</text>
-          <line x1={e.x} y1={e.top - 14} x2={e.x} y2={e.y + e.h / 2 - 26} stroke={K} strokeWidth={1.4} />
-          <path d={`M${e.x - 32} ${e.y + e.h / 2 - 26} H${e.x + 32} M${e.x - 32} ${e.y + e.h / 2 - 32} V${e.y + e.h / 2 - 20} M${e.x + 32} ${e.y + e.h / 2 - 32} V${e.y + e.h / 2 - 20}`} stroke={K} strokeWidth={2} />
-        </g>
-      );
-    case 'vessel': case 'filter':
-      return (
-        <g>
-          <path d={vvesselPath(e)} {...body} />{tan(e.y - e.h / 2)}{tan(e.y + e.h / 2)}
-          <path d={`M${e.left + 12} ${e.y + e.h / 2} V${e.foot} M${e.right - 12} ${e.y + e.h / 2} V${e.foot} M${e.left + 2} ${e.foot} H${e.left + 22} M${e.right - 22} ${e.foot} H${e.right - 2}`} stroke={K} strokeWidth={1.6} />
-          {e.kind === 'filter' && <line x1={e.left + 8} y1={e.y + 20} x2={e.right - 8} y2={e.y - 20} stroke={K} strokeWidth={1} strokeDasharray="5 3" />}
-        </g>
-      );
+    case 'reactor': {
+      // 带夹套的搅拌釜：釜身（含上下封头）对到本体框，电机、夹套伸出框外（pidLayout 里 crown / foot 按这个算）
+      const t = fit(10.08, 35, 90.08, 165, e.left, e.top, e.right, e.bottom);
+      return <g><Sym name="jacketed" t={t} /></g>;
+    }
+    case 'vessel': {
+      const t = fit(0, 0, 40, 95.38, e.left, e.top, e.right, e.bottom);
+      // 支腿按图上留的高度画（原图形的腿太长）
+      const y0 = t[5] + t[3] * 87.69;
+      const legs = fit(0, 87.69, 40, 122.69, e.left, y0, e.right, e.foot);
+      return <g><Sym name="vessel" t={legs} only={[0, 1]} /><Sym name="vessel" t={t} only={[2, 3]} /></g>;
+    }
+    case 'filter':
+      return <g><Sym name="filter" t={fit(0, 0, 50, 100, e.left, e.top, e.right, e.bottom)} /></g>;
     case 'column':
-      return (
-        <g>
-          <path d={vvesselPath(e)} {...body} />
-          {[0.2, 0.32, 0.44, 0.56, 0.68, 0.8].map((f) => <line key={f} x1={e.left + 6} x2={e.right - 6} y1={e.y - e.h / 2 + e.h * f} y2={e.y - e.h / 2 + e.h * f} stroke={K} strokeWidth={0.8} strokeDasharray="8 4" />)}
-        </g>
-      );
+      return <g><Sym name="column" t={fit(0, 0, 14, 97, e.left, e.top, e.right, e.bottom)} inner={0.9} /></g>;
     case 'microreactor': {
       // 微通道反应器：板式，里面是来回折的通道
       const n = 7, x1 = e.left + 18, x2 = e.right - 18, y1 = e.top + 14, y2 = e.bottom - 14;
@@ -93,36 +90,20 @@ export function Equipment({ e }: { e: Eq }) {
       );
     }
     case 'tank':
-      return <path d={`M${e.left} ${e.top + 16} L${e.x} ${e.top} L${e.right} ${e.top + 16} V${e.bottom} H${e.left} Z`} {...body} />;
-    case 'exchanger': {
-      const r = e.h / 2, x1 = e.left + r, x2 = e.right - r;
-      return (
-        <g>
-          <path d={`M${x1} ${e.top} H${x2} A${r} ${r} 0 0 1 ${x2} ${e.bottom} H${x1} A${r} ${r} 0 0 1 ${x1} ${e.top} Z`} {...body} />
-          <line x1={x1 + 6} y1={e.top} x2={x1 + 6} y2={e.bottom} stroke={K} strokeWidth={1.2} />
-          <path d={`M${x1 + 20} ${e.y} H${x2 - 14} M${x1 + 20} ${e.y - 8} H${x2 - 14} M${x1 + 20} ${e.y + 8} H${x2 - 14}`} stroke={K} strokeWidth={0.7} />
-        </g>
-      );
+      return <g><Sym name="tank" t={fit(0, 0, 100, 90, e.left, e.top, e.right, e.bottom)} /></g>;
+    case 'exchanger':
+      return <g><Sym name="exchanger" t={fit(0, 0, 100, 30, e.left, e.top, e.right, e.bottom)} inner={0.8} /></g>;
+    case 'pump': {
+      // 离心泵：draw.io 的出口在左上，左右镜像成出口在右上；泵壳圆心、出口位置和 pidLayout 的 PUMP 一致
+      const cx = e.x + PUMP.cx, s6 = PUMP.s;
+      return <g><Sym name="pump" t={[-s6, 0, 0, s6, cx + 30 * s6, e.y - 40 * s6]} sw={1.6} /></g>;
     }
-    case 'pump':
-      return (
-        <g>
-          <path d={`M${e.x - 16} ${e.y + 16} L${e.x - 24} ${e.y + 30} H${e.x + 24} L${e.x + 16} ${e.y + 16}`} fill="#fff" stroke={K} strokeWidth={1.4} />
-          <circle cx={e.x} cy={e.y} r={22} {...body} />
-          <path d={`M${e.x + 10} ${e.top + 2} V${e.y - 6}`} stroke={K} strokeWidth={1.4} />
-        </g>
-      );
     case 'compressor':
-      return <path d={`M${e.left} ${e.top} L${e.right} ${e.top + 14} V${e.bottom - 14} L${e.left} ${e.bottom} Z`} {...body} />;
+      return <g><Sym name="compressor" t={fit(0, 0, 100, 100, e.left, e.top, e.right, e.bottom)} sw={1.6} /></g>;
     case 'mixer':
-      return (
-        <g>
-          <rect x={e.left} y={e.top} width={e.w} height={e.h} {...body} />
-          <path d={Array.from({ length: Math.floor((e.w - 16) / 13) }, (_, i) => `M${e.left + 8 + i * 13} ${e.top + 4} L${e.left + 15 + i * 13} ${e.bottom - 4}`).join(' ')} stroke={K} strokeWidth={0.9} />
-        </g>
-      );
+      return <g><Sym name="mixer" t={fit(0, 0, 100, 100, e.left, e.top, e.right, e.bottom)} inner={1.3} /></g>;
     default:
-      return <path d={`M${e.left} ${e.top} L${e.right} ${e.bottom} L${e.right} ${e.top} L${e.left} ${e.bottom} Z`} {...body} />;
+      return <g><Sym name="gate" t={fit(0, 0, 98, 60, e.left, e.top, e.right, e.bottom)} sw={1.4} /></g>;
   }
 }
 
@@ -144,39 +125,43 @@ function NozzleStub({ n }: { n: Nozzle }) {
 }
 
 // ── 阀门 ────────────────────────────────────────────
-function bowtie(x: number, y: number) {
-  return <path d={`M${x - 9} ${y - 6} L${x + 9} ${y + 6} L${x + 9} ${y - 6} L${x - 9} ${y + 6} Z`} fill="#fff" stroke={K} strokeWidth={1.3} />;
-}
+/** 阀体对到 (x±10, y±6)。 */
+const vbox = (x: number, y: number, w = 98, h = 60): Tf => fit(0, 0, w, h, x - 10, y - 6, x + 10, y + 6);
 export function ValveBody({ type, x, y, actuated, flowBack }: { type: string; x: number; y: number; actuated: boolean; flowBack: boolean }) {
   const t = type.toLowerCase();
+  // 气动执行机构：draw.io「Pneumatic Operated」上面的膜头和阀杆
   const act = actuated && (
     <g>
       <line x1={x} y1={y - 6} x2={x} y2={y - 22} stroke={K} strokeWidth={1.2} />
-      <path d={`M${x - 13} ${y - 22} A13 12 0 0 1 ${x + 13} ${y - 22} Z`} fill="#fff" stroke={K} strokeWidth={1.3} />
+      <Sym name="pneumatic" sw={1.3} t={[0.65, 0, 0, 0.65, x - 49 * 0.65, y - 22 - 20 * 0.65]} />
     </g>
   );
+  const sym = (name: string, tf: Tf) => <Sym name={name} t={tf} sw={1.3} inner={1.3} />;
   if (/check|止回/.test(t)) {
-    const tri = flowBack ? `M${x} ${y} L${x - 9} ${y + 6} L${x - 9} ${y - 6} Z` : `M${x} ${y} L${x + 9} ${y + 6} L${x + 9} ${y - 6} Z`;
-    return <g>{bowtie(x, y)}<path d={tri} fill={K} /></g>;
+    const tf = flowBack ? fit(0, 0, 98.5, 62, x + 10, y - 6, x - 10, y + 6) : vbox(x, y, 98.5, 62);
+    return <g>{sym('check', tf)}</g>;
   }
-  if (/butterfly|蝶/.test(t)) {
-    return <g><path d={`M${x - 7} ${y - 8} V${y + 8} M${x + 7} ${y - 8} V${y + 8} M${x - 7} ${y + 6} L${x + 7} ${y - 6}`} stroke={K} strokeWidth={1.3} /><circle cx={x} cy={y} r={2} fill={K} />{act}</g>;
-  }
-  if (/ball|球/.test(t)) return <g>{bowtie(x, y)}<circle cx={x} cy={y} r={3.4} fill="#fff" stroke={K} strokeWidth={1.2} />{act}</g>;
-  if (/globe|截止|control|调节/.test(t)) return <g>{bowtie(x, y)}<circle cx={x} cy={y} r={2.6} fill={K} />{act}</g>;
-  if (/needle|针/.test(t)) return <g>{bowtie(x, y)}<path d={`M${x - 4} ${y - 9} L${x} ${y - 2} L${x + 4} ${y - 9} Z`} fill={K} />{act}</g>;
-  return <g>{bowtie(x, y)}{act}</g>;
+  if (/butterfly|蝶/.test(t)) return <g>{sym('butterfly', vbox(x, y))}{act}</g>;
+  if (/ball|球/.test(t)) return <g>{sym('ball', vbox(x, y))}{act}</g>;
+  if (/globe|截止|control|调节/.test(t)) return <g>{sym('gate', vbox(x, y))}<circle cx={x} cy={y} r={2.6} fill={K} />{act}</g>;
+  if (/needle|针/.test(t)) return <g>{sym('needle', vbox(x, y))}{act}</g>;
+  return <g>{sym('gate', vbox(x, y))}{act}</g>;
 }
 
-export function Relief({ x, y }: { x: number; y: number }) {
-  return (
-    <g>
-      <path d={`M${x - 7} ${y + 14} L${x + 7} ${y + 14} L${x} ${y} Z`} fill="#fff" stroke={K} strokeWidth={1.3} />
-      <path d={`M${x + 14} ${y - 7} L${x + 14} ${y + 7} L${x} ${y} Z`} fill="#fff" stroke={K} strokeWidth={1.3} />
-      <path d={`M${x} ${y} V${y - 4} L${x - 5} ${y - 7} L${x + 5} ${y - 11} L${x - 5} ${y - 15} L${x + 5} ${y - 19} L${x} ${y - 22} V${y - 25}`} fill="none" stroke={K} strokeWidth={1.1} />
-      <line x1={x - 6} y1={y - 25} x2={x + 6} y2={y - 25} stroke={K} strokeWidth={1.3} />
-    </g>
-  );
+/** 安全阀（draw.io「Safety PSV 1」）：进口在下（到 y+14），出口朝右（到 x+14）。爆破片（draw.io「Rupture Disc」）：转成竖着装，出口同样朝右。 */
+export function Relief({ x, y, rupture = false }: { x: number; y: number; rupture?: boolean }) {
+  if (rupture) {
+    // 原图形流向从左到右，转 90° 成从下往上：夹持器 20 宽、10 高，在 y+4 到 y+14
+    const s6 = 0.2;
+    return (
+      <g>
+        <Sym name="rupture" sw={1.3} inner={1.3} t={[0, -s6, s6, 0, x - 50 * s6, y + 14]} />
+        <path d={`M${x} ${y + 4} V${y} H${x + 14}`} fill="none" stroke={K} strokeWidth={MAIN} />
+      </g>
+    );
+  }
+  const s6 = 14 / 34.5;
+  return <g><Sym name="psv" sw={1.2} t={[s6, 0, 0, s6, x - 21 * s6, y - 60 * s6]} /></g>;
 }
 
 // ── 仪表 ────────────────────────────────────────────
@@ -217,7 +202,7 @@ function Frame({ lay, title, project, no, extra }: { lay: PidLayout; title: stri
   const now = new Date();
   const date = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}`;
   const notes = ['说明：', '1. 本图为方案阶段示意图，不作施工依据，正式图纸以设计出图为准。', '2. 管线号：介质代号-序号-公称直径；管道等级未注明。',
-    '3. 设备、阀门图例参照 HG/T 20519；仪表位号与图形符号参照 HG/T 20505。', '4. 未注明的阀门公称直径同所在管线。',
+    '3. 仪表位号与图形符号参照 HG/T 20505；设备、阀门为通用图例。', '4. 未注明的阀门公称直径同所在管线。',
     ...extra.slice(0, 3).map((t, i) => `${5 + i}. ${t}`)];
   const tt = (x: number, y: number, t: string, o: { size?: number; anchor?: 'middle' | 'start'; bold?: boolean; gray?: boolean; tg?: boolean } = {}) => (
     <text x={x} y={y} fontSize={o.size ?? 12} textAnchor={o.anchor ?? 'start'} fontWeight={o.bold ? 700 : undefined}
@@ -296,7 +281,7 @@ export function Sheet({ lay, title, project, no, notes = [], sel = null, edit = 
             <ValveBody type={v.type} x={v.x} y={v.y} actuated={v.actuated} flowBack={v.flow === 'l' || v.flow === 'u'} />
           </g>
         ))}
-        {lay.reliefs.map((r, i) => <g key={'p' + i} data-item="relief"><Relief x={r.x} y={r.y} /></g>)}
+        {lay.reliefs.map((r, i) => <g key={'p' + i} data-item="relief"><Relief x={r.x} y={r.y} rupture={r.rupture} /></g>)}
       </g>
       <g data-layer="PIPE">
         {lay.arrows.map((a, i) => <g key={'a' + i} data-item="arrow"><Arrowhead {...a} /></g>)}

@@ -23,7 +23,7 @@ export interface Eq {
 }
 export interface Nozzle { x: number; y: number; dir: Dir; len: number; name?: string; utility?: string; eq?: string; line?: number }
 export interface ValvePlace { type: string; tag: string; x: number; y: number; vertical: boolean; flow: Dir; actuated: boolean; line: number }
-export interface Relief { tag: string; x: number; y: number; line: number }
+export interface Relief { tag: string; x: number; y: number; line: number; rupture: boolean }
 export interface Arrow { x: number; y: number; d: Dir }
 export interface Text { x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end'; rotate?: boolean; size?: number; gray?: boolean; bold?: boolean }
 export interface OffPage { x: number; y: number; text: string; tip: 'l' | 'r'; line: number }
@@ -72,9 +72,9 @@ function shellSide(t: string): [string, string] {
 }
 
 const DIM: Record<EqKind, [number, number, number]> = {   // 本体宽、高、封头高
-  reactor: [150, 240, 30], microreactor: [210, 76, 0], tubular: [190, 64, 0], vessel: [120, 200, 24], separator: [220, 90, 0],
-  column: [96, 380, 24], tank: [170, 170, 0], exchanger: [244, 64, 0],
-  pump: [44, 44, 0], compressor: [84, 64, 0], filter: [84, 130, 16], mixer: [110, 34, 0], valve: [40, 26, 0],
+  reactor: [150, 240, 30], microreactor: [210, 76, 0], tubular: [190, 64, 0], vessel: [120, 208, 20], separator: [220, 90, 0],
+  column: [96, 396, 16], tank: [170, 170, 0], exchanger: [244, 64, 0],
+  pump: [44, 44, 0], compressor: [64, 64, 0], filter: [84, 162, 0], mixer: [110, 34, 0], valve: [40, 26, 0],
 };
 export const vertical = (k: EqKind) => k === 'reactor' || k === 'vessel' || k === 'column' || k === 'filter' || k === 'tank';
 /** 能直接插进一条管线里的设备（从图形库拖到管线上就接进去）。 */
@@ -82,6 +82,10 @@ export const inline = (k: EqKind) => k === 'mixer' || k === 'exchanger' || k ===
 
 const G = 10;   // 走线网格
 const snap = (v: number) => Math.round(v / G) * G;
+/** 离心泵（draw.io 图形镜像后）：缩放 s，泵壳圆心在 x + cx，出口短管中心在 x + 10、管口顶在 y - top。 */
+export const PUMP = { s: 22 / 30, cx: 10 - 20 * (22 / 30), top: 40 * (22 / 30) };
+/** 搅拌釜的夹套（draw.io「Jacketed Mixing Vessel」）：从本体上缘往下 65/130 处开始，往外伸出本体宽的 1/8，往下伸出本体高的 9.5/130。 */
+export const jacket = (e: Eq) => ({ y: e.top + (e.bottom - e.top) * 65 / 130, w: e.w / 8, below: (e.bottom - e.top) * 9.5 / 130 });
 const LABEL = 90;   // 设备下方位号、名称、规格三行占的高（上面空出一条走线的道：底部出口先往下、再拐弯）
 
 /** 设备下方文字的起点：底部有管口的设备，文字往下让出一条走线的道。 */
@@ -91,8 +95,9 @@ export function makeEq(id: string, label: string, type: string, spec: string, x:
   const kind = kindOf(type || label || id);
   const [w, h, ry] = DIM[kind];
   const top = y - h / 2 - ry, bottom = y + h / 2 + ry;
-  const crown = kind === 'reactor' ? top - 64 : kind === 'exchanger' ? top - 42 : top - 16;
-  const foot = kind === 'vessel' || kind === 'filter' || kind === 'separator' ? bottom + 28 : kind === 'exchanger' ? bottom + 46 : kind === 'pump' ? y + h / 2 + 12 : bottom + 16;
+  const crown = kind === 'reactor' ? top - (bottom - top) * 35 / 130 : kind === 'exchanger' ? top - 42 : top - 16;
+  const foot = kind === 'vessel' || kind === 'separator' ? bottom + 28 : kind === 'reactor' ? bottom + (bottom - top) * 9.5 / 130 + 4
+    : kind === 'exchanger' ? bottom + 46 : kind === 'pump' ? y + h / 2 + 12 : bottom + 16;
   return { id, label, kind, sub: type, spec, x, y, w, h, ry, top, bottom, left: x - w / 2, right: x + w / 2, crown, foot };
 }
 
@@ -399,8 +404,11 @@ export function layoutPid(d: D): PidLayout {
   // 设备本体、支腿、电机，和下方的位号名称
   const bodyRects = (e: Eq): Rect[] => {
     const r: Rect[] = [{ x1: e.left - 4, y1: e.top - 2, x2: e.right + 4, y2: e.bottom + 2 }];
-    if (e.kind === 'reactor') r.push({ x1: e.x - 18, y1: e.crown, x2: e.x + 18, y2: e.top });
-    if (e.kind === 'vessel' || e.kind === 'filter' || e.kind === 'separator') {
+    if (e.kind === 'reactor') {
+      const j = jacket(e);
+      r.push({ x1: e.x - 18, y1: e.crown, x2: e.x + 18, y2: e.top }, { x1: e.left - j.w - 2, y1: j.y, x2: e.right + j.w + 2, y2: e.bottom + j.below });
+    }
+    if (e.kind === 'vessel' || e.kind === 'separator') {
       const inset = e.kind === 'separator' ? 40 : 12;
       r.push({ x1: e.left + inset - 12, y1: e.bottom, x2: e.left + inset + 12, y2: e.foot }, { x1: e.right - inset - 12, y1: e.bottom, x2: e.right - inset + 12, y2: e.foot });
     }
@@ -429,11 +437,12 @@ export function layoutPid(d: D): PidLayout {
   const nameNozzle = (eq: Eq) => { const k = (nozzleNo.get(eq.id) ?? 0) + 1; nozzleNo.set(eq.id, k); return `N${k}`; };
   /** 本体表面在某处的位置（管口短管接到这里）。 */
   const surface = (eq: Eq, dir: Dir, at: number): number => {
-    if (dir === 'l') return eq.kind === 'pump' ? eq.x - 22 : eq.left;
-    if (dir === 'r') return eq.kind === 'pump' ? eq.x + 22 : eq.right;
+    const jk = eq.kind === 'reactor' && at >= jacket(eq).y - 2 ? jacket(eq).w : 0;   // 夹套那一段从夹套外壁接出
+    if (dir === 'l') return eq.kind === 'pump' ? eq.x + PUMP.cx - 22 : eq.left - jk;
+    if (dir === 'r') return eq.kind === 'pump' ? eq.x + PUMP.cx + 22 : eq.right + jk;
     if (dir === 'u') {
-      if (eq.kind === 'pump') return eq.y - Math.sqrt(Math.max(0, 22 * 22 - (at - eq.x) ** 2));
-      if (eq.kind === 'tank') return eq.top + 16 * Math.min(1, Math.abs(at - eq.x) / (eq.w / 2));
+      if (eq.kind === 'pump') return Math.abs(at - eq.x - 10) <= 20 * PUMP.s / 2 ? eq.y - PUMP.top : eq.y - Math.sqrt(Math.max(0, 22 * 22 - (at - eq.x - PUMP.cx) ** 2));
+      if (eq.kind === 'tank') return eq.top + eq.h * 20 / 90 * Math.min(1, Math.abs(at - eq.x) / (eq.w / 2));
       return eq.ry > 0 ? headY(eq, at) : eq.top;
     }
     return eq.ry > 0 ? eq.y + (eq.y - headY(eq, at)) : eq.bottom;
@@ -472,11 +481,13 @@ export function layoutPid(d: D): PidLayout {
   };
   const utilIn = (eq: Eq, li: number): Nozzle => {
     const k = count(eq, 'uin');
+    if (eq.kind === 'reactor') return nozzle(eq, 'r', eq.bottom - eq.ry - 24 - k * 24, li);   // 进夹套
     if (vertical(eq.kind)) return nozzle(eq, 'r', eq.bottom - eq.ry - 24 - k * 30, li);
     return nozzle(eq, 'd', eq.x - eq.w * 0.3 + k * 30, li);
   };
   const utilOut = (eq: Eq, li: number): Nozzle => {
     const k = count(eq, 'uout');
+    if (eq.kind === 'reactor') return nozzle(eq, 'r', jacket(eq).y + 24 + k * 24, li);   // 出夹套
     if (vertical(eq.kind)) return nozzle(eq, 'r', eq.top + eq.ry + 24 + k * 30, li);
     return nozzle(eq, 'u', eq.x + eq.w * 0.3 - k * 30, li);
   };
@@ -524,12 +535,17 @@ export function layoutPid(d: D): PidLayout {
       const nz = topNozzle(a, l.li);
       const rv = l.valves.find(isReliefValve)!;
       const rx = nz.x, ry = nz.y - 50;
-      reliefs.push({ tag: s(rv.tag), x: rx, y: ry, line: l.li });
+      reliefs.push({ tag: s(rv.tag), x: rx, y: ry, line: l.li, rupture: /rupture|爆破/i.test(s(rv.type)) || /^(RD|BD)/i.test(s(rv.tag)) });
       occupied.push({ x1: rx - 12, y1: ry - 30, x2: rx + 18, y2: ry + 16 });
       runs.push({ id: '', path: [{ x: nz.x, y: nz.y }, { x: rx, y: ry + 14 }], line: l.li, utility: false });
       if (s(rv.tag)) {
-        texts.push({ x: rx - 14, y: ry - 10, text: s(rv.tag), anchor: 'end' });
-        occupied.push({ x1: rx - 16 - textW(s(rv.tag)), y1: ry - 22, x2: rx - 12, y2: ry - 6 });
+        // 位号放左边；左边挨着电机（搅拌釜）就放到右上，出口管上面
+        const tw = textW(s(rv.tag));
+        const left: Rect = { x1: rx - 16 - tw, y1: ry - 22, x2: rx - 12, y2: ry - 6 };
+        const right: Rect = { x1: rx + 19, y1: ry - 28, x2: rx + 24 + tw, y2: ry - 12 };
+        const useLeft = free(left) || !free(right);
+        texts.push(useLeft ? { x: rx - 14, y: ry - 10, text: s(rv.tag), anchor: 'end' } : { x: rx + 21, y: ry - 14, text: s(rv.tag), anchor: 'start' });
+        occupied.push(useLeft ? left : right);
       }
       const start: End = { pt: { x: rx + 20, y: ry }, dir: 'r', pre: [{ x: rx + 14, y: ry }] };
       const end: End = b ? (() => { const t = topNozzle(b, l.li); return { pt: { x: t.x, y: t.y }, dir: 'd' as Dir }; })()
@@ -652,7 +668,7 @@ export function layoutPid(d: D): PidLayout {
       const avoid = crossings(seg);
       vs.forEach((v, i) => {
         let t = lo + ((hi - lo) * (i + 1)) / (vs.length + 1);
-        for (let k = 0; k < 12 && [...avoid, ...marks].some((m) => Math.abs(m - t) < 26); k++) t += (k % 2 ? -1 : 1) * (k + 1) * 8;
+        for (let k = 0; k < 16 && [...avoid, ...marks].some((m) => Math.abs(m - snap(t)) < 30); k++) t += (k % 2 ? -1 : 1) * (k + 1) * 8;   // 阀宽 20，两只阀中心至少隔 30
         t = snap(t);
         const x = isV ? seg.a.x : t, y = isV ? t : seg.a.y;
         const type = s(v.type), tag = s(v.tag);

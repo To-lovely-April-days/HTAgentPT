@@ -400,7 +400,7 @@ function Palette({ tab, setTab, onClose }: { tab: 'eq' | 'valve' | 'inst'; setTa
           return cell(k, { t: 'eq', kind: k }, KIND_NAMES.find(([x]) => x === k)?.[1] ?? k, <Equipment e={e} />, `${e.left - pad} ${e.crown - pad} ${w} ${h}`);
         })}
         {tab === 'valve' && PALETTE_VALVE.map((v) => cell(v.type, { t: 'valve', type: v.type, label: v.label }, v.label,
-          v.type === 'safety' || v.type === 'rupture' ? <Relief x={0} y={4} /> : <g><line x1={-26} y1={0} x2={26} y2={0} stroke="#1a1a1a" strokeWidth={1.6} /><ValveBody type={v.type} x={0} y={0} actuated={v.type === 'control' || v.type === 'on-off'} flowBack={false} /></g>,
+          v.type === 'safety' || v.type === 'rupture' ? <Relief x={0} y={4} rupture={v.type === 'rupture'} /> : <g><line x1={-26} y1={0} x2={26} y2={0} stroke="#1a1a1a" strokeWidth={1.6} /><ValveBody type={v.type} x={0} y={0} actuated={v.type === 'control' || v.type === 'on-off'} flowBack={false} /></g>,
           '-30 -34 60 46'))}
         {tab === 'inst' && PALETTE_INST.map((x) => cell(x.fn, { t: 'inst', fn: x.fn }, x.label,
           <InstBubble b={{ tag: x.fn, fn: x.fn, num: '', loc: /C|Z/.test(x.fn.slice(1)) ? 'dcs' : 'field', x: 0, y: 0, inst: -1 }} />, '-26 -24 52 48'))}

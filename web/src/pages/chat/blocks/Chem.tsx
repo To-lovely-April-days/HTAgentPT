@@ -250,7 +250,7 @@ export function Pid({ d, title = '', draft }: { d: D; title?: string; draft?: st
           </table>
         </div>
       )}
-      <div className="chem-note">示意图：图例参照 HG/T 20519、HG/T 20505 画出，正式图纸以设计院出图为准。</div>
+      <div className="chem-note">示意图：仪表符号参照 HG/T 20505，设备、阀门用通用图例，正式图纸以设计院出图为准。</div>
     </div>
   );
 }
