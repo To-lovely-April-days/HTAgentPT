@@ -611,6 +611,7 @@ export default function ChatPage() {
       setMsgs(first);
       afterPaint(() => {
         console.info(`[打开对话] ${rebuilt.length} 条：取数据 ${Math.round(t1 - t0)} ms，显示出来 ${Math.round(performance.now() - t0)} ms`);
+        watchView();
         if (first !== rebuilt) {
           const t2 = performance.now();
           setMsgs((cur) => (cur === first ? rebuilt : cur));
@@ -1302,6 +1303,31 @@ function joinResumed(a: Msg, b: Msg): Msg {
   const seconds = (a.seconds ?? 0) + (b.seconds ?? 0);
   return { ...merged, id: a.id, steps, artifacts: artifacts.length > 0 ? artifacts : undefined,
     seconds: seconds > 0 ? seconds : null, interrupted: b.interrupted, error: b.error };
+}
+
+/** 临时排查「打开历史对话先空白几秒」：之后 4 秒每 0.25 秒记一次对话区的样子（滚动位置、字体、正中间是什么、透明度），一起打到控制台。 */
+function watchView() {
+  const view = document.querySelector<HTMLElement>('.chat-view');
+  if (!view) { console.info('[打开对话] 找不到对话区'); return; }
+  const rows: string[] = [];
+  const t0 = performance.now();
+  const name = (el: Element | null) => (el ? el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') : '无');
+  const tick = () => {
+    const r = view.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    let op = 1; let hidden = '';
+    for (let el: Element | null = hit; el; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      op *= Number(cs.opacity);
+      if (!hidden && (cs.visibility !== 'visible' || cs.display === 'none' || cs.contentVisibility === 'hidden')) hidden = name(el);
+    }
+    const msgs = view.querySelectorAll('.chat-user, .chat-assistant');
+    const last = msgs[msgs.length - 1]?.getBoundingClientRect();
+    rows.push(`${String(Math.round(performance.now() - t0)).padStart(4)} ms  滚动 ${Math.round(view.scrollTop)}/${view.scrollHeight} 窗高 ${view.clientHeight}  字体 ${document.fonts.status}  消息 ${msgs.length}（最后一条 ${last ? Math.round(last.top - r.top) + '~' + Math.round(last.bottom - r.top) : '-'}）  正中间 ${name(hit)} 透明度 ${op.toFixed(2)}${hidden ? ' 被藏：' + hidden : ''}`);
+    if (performance.now() - t0 < 4000) setTimeout(tick, 250);
+    else console.info('[打开对话] 之后 4 秒对话区的样子：\n' + rows.join('\n'));
+  };
+  tick();
 }
 
 /** 等这一帧画到屏幕上之后再做。 */
