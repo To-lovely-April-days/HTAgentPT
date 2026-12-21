@@ -581,8 +581,10 @@ export default function ChatPage() {
     if (busy) return;
     setBusy(true);
     setOpening(id);
+    const t0 = performance.now();
     try {
       const tl = await get<QaTimeline>(`/api/qa-sessions/${id}/timeline`);
+      const t1 = performance.now();
       const rows: (Msg | 'resume')[] = tl.turns.map((t): Msg | 'resume' => {
         if (t.role === 'user') return t.text === AUTO_RESUME ? 'resume' : { id: t.id, role: 'user', text: t.text };
         if (t.kind === 'gen') {
@@ -604,7 +606,17 @@ export default function ChatPage() {
         const next = rows[i + 1];
         if (prev?.role === 'assistant' && next && next !== 'resume' && next.role === 'assistant') { rebuilt[rebuilt.length - 1] = joinResumed(prev, next); i++; }
       }
-      setMsgs(rebuilt);
+      // 先画最后几条（一打开看到的就是这几条），前面的等这几条显示出来再补上：一口气全画要干等
+      const first = rebuilt.length > 6 ? rebuilt.slice(-4) : rebuilt;
+      setMsgs(first);
+      afterPaint(() => {
+        console.info(`[打开对话] ${rebuilt.length} 条：取数据 ${Math.round(t1 - t0)} ms，显示出来 ${Math.round(performance.now() - t0)} ms`);
+        if (first !== rebuilt) {
+          const t2 = performance.now();
+          setMsgs((cur) => (cur === first ? rebuilt : cur));
+          afterPaint(() => console.info(`[打开对话] 前面 ${rebuilt.length - first.length} 条补上：${Math.round(performance.now() - t2)} ms`));
+        }
+      });
       setQaSessionId(id);
       setLevel('auto'); setSkill(null); setPpt(null);
       setProjectId(inProject !== undefined ? inProject : sessions.data?.find((x) => x.id === id)?.projectId ?? null);
@@ -1290,6 +1302,11 @@ function joinResumed(a: Msg, b: Msg): Msg {
   const seconds = (a.seconds ?? 0) + (b.seconds ?? 0);
   return { ...merged, id: a.id, steps, artifacts: artifacts.length > 0 ? artifacts : undefined,
     seconds: seconds > 0 ? seconds : null, interrupted: b.interrupted, error: b.error };
+}
+
+/** 等这一帧画到屏幕上之后再做。 */
+function afterPaint(fn: () => void) {
+  requestAnimationFrame(() => { setTimeout(fn, 0); });
 }
 
 function restore(raw: string | null | undefined): Partial<Msg> {
