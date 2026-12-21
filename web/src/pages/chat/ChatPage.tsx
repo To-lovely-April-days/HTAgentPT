@@ -149,6 +149,8 @@ export default function ChatPage() {
   const { profile } = useAuth();
   const has = (p: string) => profile?.permissions.includes(p) ?? false;
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  // 正在打开的那条历史对话：点下去马上在左栏亮起来、顶上走一条细线，不然等数据那一会儿看着像没反应
+  const [opening, setOpening] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [qaSessionId, setQaSessionId] = useState<string | null>(null);
   const [genSessionId, setGenSessionId] = useState<string | null>(null);
@@ -578,6 +580,7 @@ export default function ChatPage() {
   const openSession = useCallback(async (id: string, inProject?: string | null) => {
     if (busy) return;
     setBusy(true);
+    setOpening(id);
     try {
       const tl = await get<QaTimeline>(`/api/qa-sessions/${id}/timeline`);
       const rows: (Msg | 'resume')[] = tl.turns.map((t): Msg | 'resume' => {
@@ -614,7 +617,7 @@ export default function ChatPage() {
       setPanel(null); setWebTabs([]); setPidEdit(null);
     } catch (err) {
       push({ id: newId(), role: 'assistant', text: '', error: err instanceof ApiError ? err.message : '这条对话打不开' });
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setOpening(null); }
   }, [busy, sessions.data]);
 
   /** 开新对话；带项目 id 就是在这个项目里开（先显示项目首页）。 */
@@ -835,12 +838,13 @@ export default function ChatPage() {
               <input className="side-search" autoFocus value={sideQuery} onChange={(e) => setSideQuery(e.target.value)} placeholder="按名字找任务"
                 onKeyDown={(e) => { if (e.key === 'Escape') { setSideQuery(''); setSideOpen(null); } }} />
             )}
-            <TaskList active={qaSessionId} activeProject={projectId} disabled={busy} query={sideOpen === 'search' ? sideQuery : ''}
+            <TaskList active={opening ?? qaSessionId} activeProject={projectId} disabled={busy} query={sideOpen === 'search' ? sideQuery : ''}
               onOpen={(id) => void openSession(id)} onOpenProject={(id) => newChat(id)}
               onHidden={(ids) => { if (qaSessionId && ids.includes(qaSessionId)) newChat(); }} />
           </>, sideSlot)}
 
-        <div className="chat-page">
+        <div className="chat-page" aria-busy={opening ? true : undefined}>
+          {opening && <div className="chat-opening" role="progressbar" aria-label="正在打开这条对话" />}
           {msgs.length > 0 && !usedOpen && !sideBusy && (
             <button type="button" className="used-open" title="展开右边「这次用到的」" aria-label="展开右边" onClick={() => toggleUsed(true)}>
               <Icon name="panelR" size={16} />

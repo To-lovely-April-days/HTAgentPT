@@ -2404,3 +2404,9 @@ ul.pkv .pkv-v .pcite { font-family: var(--font); }
 .cmp-q-h .m { font-size: 11px; color: var(--ink-4); flex-shrink: 0; }
 .cmp-q mark { background: #FFF3C4; color: var(--ink-2); font-size: 12px; line-height: 1.6; padding: 0 2px; }
 @media (max-width: 760px) { .cmp-h { display: none; } .cmp-r { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+
+/* 打开历史对话时顶上的细线：数据回来之前告诉人「在开了」 */
+.chat-opening { position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 5; overflow: hidden; pointer-events: none; }
+.chat-opening::before { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: #340FF7; animation: chat-opening 1s ease-in-out infinite; }
+@keyframes chat-opening { to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .chat-opening::before { animation: none; left: 0; width: 100%; opacity: .5; } }

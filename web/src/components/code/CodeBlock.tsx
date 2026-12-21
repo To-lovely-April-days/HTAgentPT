@@ -27,6 +27,8 @@ function useHighlight(code: string, lang: string): string[] {
     void import('highlight.js/lib/common').then(({ default: hljs }) => {
       if (!alive) return;
       const language = hljs.getLanguage(lang) ? lang : undefined;
+      // 没写语言的要挨个语言试一遍，长代码会把页面卡住好一会儿——长的就不猜，按纯文字显示
+      if (!language && code.length > 8000) return;
       try {
         const html = language ? hljs.highlight(code, { language, ignoreIllegals: true }).value : hljs.highlightAuto(code).value;
         setLines({ key, lines: splitLines(html) });

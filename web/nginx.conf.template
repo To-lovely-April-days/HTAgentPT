@@ -11,6 +11,15 @@ server {
     # 后端容器重建后 IP 会变，公司节点和总部节点可能互换 IP，界面就连到了另一个节点的库（看着像「旧数据库」）
     resolver 127.0.0.11 valid=10s ipv6=off;
 
+    # 压缩：界面的脚本、样式和接口返回的数据（打开历史对话那一下要取整段对话）按原样发要大好几倍。
+    # 不压 text/event-stream：压缩要攒一段再发，问答就不是一个字一个字出来了。
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_proxied any;
+    gzip_vary on;
+    gzip_types application/json application/javascript text/javascript text/css image/svg+xml text/plain application/xml;
+
     location /api/ {
         set $api_target ${API_TARGET};
         proxy_pass $api_target;

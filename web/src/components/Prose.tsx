@@ -9,7 +9,7 @@
 //
 // 代码块按语言直接显示成能看、能用的样子（见 code/Fence）；公式用 KaTeX 排版；
 // 正文里的化学式、单位顺手排好：H2O → H₂O、m3 → m³。
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Children, isValidElement } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
@@ -144,6 +144,11 @@ export function Prose({ text, onCite, style, flags, focus, live }: {
   const plugins = useMemo(() => [[remarkGfm, { singleTilde: false }], [remarkMath, { singleDollarTextMath: true }], remarkChem, remarkMarks(key ? key.split('\u0001') : []), remarkKv], [key]);
   const md = useMemo(() => normalizeMath(text), [text]);
   const { concl, rest } = useMemo(() => splitConclusion(md), [md]);
+  // 角标点击用最新的回调，但不因为回调换了就重排整段：打开历史对话时页面会刷新好几次，每次都重排所有回答很卡
+  const citeRef = useRef(onCite);
+  citeRef.current = onCite;
+  const canCite = !!onCite;
+  const body = useMemo(() => {
   const render = (src: string) => (
       <Markdown
         remarkPlugins={plugins as never}
@@ -160,9 +165,9 @@ export function Prose({ text, onCite, style, flags, focus, live }: {
               // 正文里的普通链接：内网系统里不开新窗跳外站，只显示文字
               return <span className="plink">{children}</span>;
             }
-            return onCite
+            return canCite
               ? <button type="button" className={'pcite' + (focus === cite ? ' on' : '')} title={`看第 ${cite} 条依据的原文`}
-                  onClick={() => onCite(cite)}>{children}</button>
+                  onClick={() => citeRef.current?.(cite)}>{children}</button>
               : <span className="pcite">{children}</span>;
           },
           table: (p: ComponentProps<'table'>) => <div className="ptable-wrap"><table className="ptable" {...p} /></div>,
@@ -189,9 +194,11 @@ export function Prose({ text, onCite, style, flags, focus, live }: {
       >{src}</Markdown>
   );
   return (
-    <div className="prose" style={style}>
+    <>
       {concl && <div className="pconcl"><span className="pconcl-l">结论</span>{render(concl)}</div>}
       {rest && render(rest)}
-    </div>
+    </>
   );
+  }, [concl, rest, plugins, focus, live, canCite]);
+  return <div className="prose" style={style}>{body}</div>;
 }
