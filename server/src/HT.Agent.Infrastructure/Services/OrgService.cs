@@ -148,7 +148,7 @@ public class OrgService(AppDbContext db, IAuditWriter audit, ICurrentUser me) : 
         if (name.Length < 2) throw new DomainRuleException("CUSTOMER_NAME_REQUIRED", "客户名称至少两个字");
         if (name.Length > 100) throw new DomainRuleException("CUSTOMER_NAME_TOO_LONG", "客户名称太长");
         var existing = await CustomerNamesAsync(ct);
-        if (existing.Contains(name)) throw new DomainRuleException("CUSTOMER_EXISTS", "名单里已经有这个客户了，直接选就行");
+        if (existing.Contains(name)) throw new DomainRuleException("CUSTOMER_EXISTS", "名单里已经有这个客户了，直接提交文件就行");
         // 自己就能加（主管、管理员）：直接进名单，不走申请
         if (await CanManageCustomersDirectlyAsync(ct))
         {

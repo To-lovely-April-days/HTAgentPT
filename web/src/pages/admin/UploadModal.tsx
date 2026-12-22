@@ -2,7 +2,7 @@
 // ① 必须选目标知识库与密级（FR-1.1）② 必填元数据未填齐不允许提交（FR-3.1）
 // ③ 受控字段只能选不能写（FR-3.2）。项目编号按表 4-5 条件必填。
 // 归集阶段常是「边传边补台账」，所以编号不在台账时就地登记，不用来回切页面。
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, post, upload, ApiError } from '../../lib/api';
 import { KB_TIER_LABEL, PROJECT_LINKED_CATEGORIES, STRATEGY_LABEL } from '../../lib/types';
@@ -43,7 +43,7 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const customers = useQuery({ queryKey: ['vocab', 'customer_name'], queryFn: () => get<VocabRow[]>('/api/vocab/customer_name'), staleTime: 60_000 });
+  const customers = useQuery({ queryKey: ['vocab', 'customer_name'], enabled: !staff, queryFn: () => get<VocabRow[]>('/api/vocab/customer_name'), staleTime: 60_000 });
   const devices = useQuery({ queryKey: ['vocab', 'device_type'], queryFn: () => get<VocabRow[]>('/api/vocab/device_type'), staleTime: 60_000 });
   const categories = useQuery({ queryKey: ['vocab', 'doc_category'], queryFn: () => get<VocabRow[]>('/api/vocab/doc_category'), staleTime: 60_000 });
   // 台账已有项目：给编号做候选与「已在台账」的判定。只有后台取整张台账；无台账检索权限时查询失败，
@@ -76,11 +76,23 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
         disabled: !kbIds.includes(k.id) && kbIds.length > 0 && (k.tier !== 'Private' || pickedTiers.some((t) => t !== 'Private'))
           ? '公开库只能单独选：同时放进多个库时只能选内部库' : null,
       }));
-  const knownCustomers = (customers.data ?? []).map((v) => v.value);
   const typedCustomer = customerName.trim();
   const myRequest = (ctxQ.data?.customerRequests ?? []).find((r) => r.name === typedCustomer && r.status === 'Pending');
   // 员工输入的客户不在名单里：可以申请新增（交给部门主管），文件照常提交审核
-  const newCustomer = staff && typedCustomer.length >= 2 && !customers.isLoading && !knownCustomers.includes(typedCustomer);
+  // 客户名单不给员工：停下输入半秒后只核对填的这一个，名单里没有时服务端最多提示 3 个相近的
+  const [custAsk, setCustAsk] = useState('');
+  useEffect(() => {
+    if (!staff) return;
+    const t = window.setTimeout(() => setCustAsk(typedCustomer), 500);
+    return () => window.clearTimeout(t);
+  }, [staff, typedCustomer]);
+  const custQ = useQuery({
+    queryKey: ['customer-match', custAsk], enabled: staff && custAsk.length >= 2,
+    queryFn: () => post<{ exact: boolean; similar: string[] }>('/api/vocab/customer_name/match', { name: custAsk }), staleTime: 60_000, retry: 1,
+  });
+  const custNow = staff && typedCustomer.length >= 2 && custAsk === typedCustomer;
+  const custHit = custNow ? custQ.data : undefined;
+  const newCustomer = !!custHit && !custHit.exact;
   const projectRequired = PROJECT_LINKED_CATEGORIES.includes(docCategory);
   const typedNo = projectNo.trim();
   const checked = staff && typedNo.length > 0 && lookupNo === typedNo ? lookup.data : undefined;
@@ -88,7 +100,7 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
   const isNewProject = staff ? checked === null : typedNo.length > 0 && !matched && !projects.isLoading && !projects.isError;
   const ready = !!file && kbIds.length > 0 && (staff || !!classification) && !!typedCustomer && year.length === 4
     && !!deviceType && !!docCategory && (!projectRequired || typedNo.length > 0)
-    && !(staff && isNewProject);
+    && !(staff && isNewProject) && (!staff || !!custHit);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +112,7 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
       if (newCustomer && !myRequest) {
         try {
           await post('/api/my-files/customer-requests', { name: typedCustomer, reason: customerReason.trim() || null });
+          void custQ.refetch(); void ctxQ.refetch(); // 后面某份没传上、再点提交时，不会重复申请
         } catch (err) {
           setError(err instanceof ApiError ? err.message : '客户申请没提交上');
           setBusy(false);
@@ -242,13 +255,8 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
             <div style={{ flex: '1 1 0' }}>
               <div style={fl}>客户名称{req}</div>
               {staff ? (
-                <>
-                  <input style={fi} value={customerName} onChange={(e) => setCustomerName(e.target.value)}
-                    list="upload-customer-list" autoComplete="off" placeholder="输入搜索，名单里没有可以申请新增" />
-                  <datalist id="upload-customer-list">
-                    {knownCustomers.map((v) => <option key={v} value={v} />)}
-                  </datalist>
-                </>
+                <input style={fi} value={customerName} onChange={(e) => setCustomerName(e.target.value)}
+                  autoComplete="off" placeholder="写客户全称，会自动核对" />
               ) : (
                 <select style={fi} value={customerName} onChange={(e) => setCustomerName(e.target.value)}>
                   <option value="">请选择</option>
@@ -270,8 +278,18 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
             </div>
           </div>
 
+          {custNow && custQ.isError && (
+            <div className="cust-req">
+              <span>客户名称没核对上，可能是网络问题。<button type="button" className="gbtn" onClick={() => void custQ.refetch()}>再核对一次</button></span>
+            </div>
+          )}
           {newCustomer && (
             <div className="cust-req">
+              {custHit.similar.length > 0 && (
+                <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  是不是：{custHit.similar.map((n) => <button key={n} type="button" className="gbtn" onClick={() => setCustomerName(n)}>{n}</button>)}
+                </span>
+              )}
               {myRequest ? (
                 <span>「{typedCustomer}」你已经申请过了，正在等{ctxQ.data?.approverName ?? '管理员'}确认；文件可以先提交。</span>
               ) : ctxQ.data?.autoApprove ? (

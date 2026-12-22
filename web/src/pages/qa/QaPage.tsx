@@ -58,7 +58,6 @@ export default function QaPage() {
   }, []);
 
   const sessions = useQuery({ queryKey: ['qa-sessions'], queryFn: () => get<QaSessionRow[]>('/api/qa-sessions') });
-  const customers = useQuery({ queryKey: ['vocab', 'customer_name'], queryFn: () => get<VocabRow[]>('/api/vocab/customer_name'), staleTime: 60_000 });
   const devices = useQuery({ queryKey: ['vocab', 'device_type'], queryFn: () => get<VocabRow[]>('/api/vocab/device_type'), staleTime: 60_000 });
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [turns]);
@@ -97,7 +96,7 @@ export default function QaPage() {
         forcedIntent: forcedIntent ?? null,
         filters: {
           query: question,
-          customerName: filters.customerName || null,
+          customerName: filters.customerName.trim() || null,
           year: filters.year ? Number(filters.year) : null,
           deviceType: filters.deviceType || null,
         },
@@ -191,11 +190,8 @@ export default function QaPage() {
       <section style={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px', background: 'var(--panel)', borderBottom: '1px solid var(--line)' }}>
           <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>筛选</span>
-          <select className="inp" style={{ width: 150, height: 26 }} value={filters.customerName}
-            onChange={(e) => setFilters((f) => ({ ...f, customerName: e.target.value }))}>
-            <option value="">客户：全部</option>
-            {customers.data?.filter((v) => v.isActive).map((v) => <option key={v.id} value={v.value}>{v.value}</option>)}
-          </select>
+          <input className="inp" style={{ width: 150, height: 26 }} placeholder="客户全称" value={filters.customerName}
+            onChange={(e) => setFilters((f) => ({ ...f, customerName: e.target.value }))} />
           <select className="inp" style={{ width: 130, height: 26 }} value={filters.deviceType}
             onChange={(e) => setFilters((f) => ({ ...f, deviceType: e.target.value }))}>
             <option value="">设备类型：全部</option>
