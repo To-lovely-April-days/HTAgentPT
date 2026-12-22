@@ -29,7 +29,17 @@ public record ProjectSearchRequest(
     /// 由资料检索确认的项目编号集合。存在时用于把语义检索结果安全回填到台账，
     /// 不把模型生成的项目行直接当成事实。
     /// </summary>
-    IReadOnlyList<string>? ProjectNos = null);
+    IReadOnlyList<string>? ProjectNos = null)
+{
+    /// <summary>对话里一次最多给几个项目。前台不摆整张台账，问答也不能一次全列出来。</summary>
+    public const int ChatLimit = 20;
+
+    /// <summary>有没有给出至少一个筛选条件。对话里没有条件就不查——那等于要整张台账。</summary>
+    public bool HasCondition() =>
+        !string.IsNullOrWhiteSpace(CustomerName) || !string.IsNullOrWhiteSpace(DeviceType) || !string.IsNullOrWhiteSpace(Keyword)
+        || !string.IsNullOrWhiteSpace(LocationHint) || YearFrom is not null || YearTo is not null
+        || AmountMin is not null || AmountMax is not null || DeliveryStatus is not null || ProjectNos is { Count: > 0 };
+}
 
 public record ProjectSearchResult(
     IReadOnlyList<ProjectRow> Rows,

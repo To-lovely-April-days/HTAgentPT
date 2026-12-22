@@ -6,7 +6,7 @@ import React, { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, post, upload, ApiError } from '../../lib/api';
 import { KB_TIER_LABEL, PROJECT_LINKED_CATEGORIES, STRATEGY_LABEL } from '../../lib/types';
-import type { KbRow, MyFilesContext, ProjectRow, VocabRow } from '../../lib/types';
+import type { KbRow, MyFilesContext, ProjectDetail, ProjectRow, VocabRow } from '../../lib/types';
 import { ErrorBox } from '../../components/Common';
 import { KbMultiSelect } from '../../components/KbMultiSelect';
 import type { KbChoice } from '../../components/KbMultiSelect';
@@ -46,11 +46,19 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
   const customers = useQuery({ queryKey: ['vocab', 'customer_name'], queryFn: () => get<VocabRow[]>('/api/vocab/customer_name'), staleTime: 60_000 });
   const devices = useQuery({ queryKey: ['vocab', 'device_type'], queryFn: () => get<VocabRow[]>('/api/vocab/device_type'), staleTime: 60_000 });
   const categories = useQuery({ queryKey: ['vocab', 'doc_category'], queryFn: () => get<VocabRow[]>('/api/vocab/doc_category'), staleTime: 60_000 });
-  // 台账已有项目：给编号做候选与「已在台账」的判定。无台账检索权限时查询失败，
+  // 台账已有项目：给编号做候选与「已在台账」的判定。只有后台取整张台账；无台账检索权限时查询失败，
   // 此时不给候选，就地登记仍可用（服务端会再判一次权限）
   const projects = useQuery({
-    queryKey: ['projects', 'for-upload'],
+    queryKey: ['projects', 'for-upload'], enabled: !staff,
     queryFn: () => post<{ rows: ProjectRow[] }>('/api/projects/search', { limit: 200 }).then((r) => r.rows),
+    staleTime: 30_000, retry: false,
+  });
+  // 员工不给整张台账做候选：编号填完（离开输入框）只核对这一个。查到是 row，台账里没有是 null，没权限查是出错（交给服务端判）
+  const [lookupNo, setLookupNo] = useState('');
+  const lookup = useQuery({
+    queryKey: ['project-no', lookupNo], enabled: staff && lookupNo.length > 0,
+    queryFn: () => get<ProjectDetail>(`/api/projects/${encodeURIComponent(lookupNo)}`).then((d): ProjectRow | null => d.row)
+      .catch((err: unknown) => { if (err instanceof ApiError && err.status === 404) return null; throw err; }),
     staleTime: 30_000, retry: false,
   });
 
@@ -75,8 +83,9 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
   const newCustomer = staff && typedCustomer.length >= 2 && !customers.isLoading && !knownCustomers.includes(typedCustomer);
   const projectRequired = PROJECT_LINKED_CATEGORIES.includes(docCategory);
   const typedNo = projectNo.trim();
-  const matched = (projects.data ?? []).find((p) => p.projectNo === typedNo);
-  const isNewProject = typedNo.length > 0 && !matched && !projects.isLoading && !projects.isError;
+  const checked = staff && typedNo.length > 0 && lookupNo === typedNo ? lookup.data : undefined;
+  const matched = staff ? checked ?? undefined : (projects.data ?? []).find((p) => p.projectNo === typedNo);
+  const isNewProject = staff ? checked === null : typedNo.length > 0 && !matched && !projects.isLoading && !projects.isError;
   const ready = !!file && kbIds.length > 0 && (staff || !!classification) && !!typedCustomer && year.length === 4
     && !!deviceType && !!docCategory && (!projectRequired || typedNo.length > 0)
     && !(staff && isNewProject);
@@ -288,9 +297,9 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
             <div style={{ flex: '1 1 0' }}>
               <div style={fl}>项目编号{projectRequired ? req : <span className="hint">（该类别可不填）</span>}</div>
               <input style={{ ...fi, ...(projectRequired && !typedNo ? { borderColor: 'var(--cls-int-line)', background: 'var(--cls-int-bg)' } : {}) }}
-                className="m" value={projectNo} onChange={(e) => setProjectNo(e.target.value)}
+                className="m" value={projectNo} onChange={(e) => setProjectNo(e.target.value)} onBlur={() => setLookupNo(typedNo)}
                 list="upload-project-list" autoComplete="off"
-                placeholder={projectRequired ? '选已有编号或直接写新编号' : '手册与资料类可不关联项目'} />
+                placeholder={projectRequired ? (staff ? '写完整的项目编号' : '选已有编号或直接写新编号') : '手册与资料类可不关联项目'} />
               <datalist id="upload-project-list">
                 {(projects.data ?? []).map((p) => (
                   <option key={p.projectNo} value={p.projectNo}>{p.customerName} · {p.year} · {p.deviceType}</option>
@@ -310,7 +319,7 @@ export default function UploadModal({ kbs = [], onClose, onUploaded, mode = 'adm
           {/* 编号不在台账：就地登记，省掉来回切页面。客户/年份/设备类型直接用上面填的 */}
           {isNewProject && staff && (
             <div className="hint" style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 5, background: 'var(--cls-int-bg)', border: '1px solid var(--cls-int-line)', lineHeight: 1.65 }}>
-              <span className="m">{typedNo}</span> 不在台账里。请从下拉里选已有的编号；是新项目的话，先请管理员在台账登记，再来上传。
+              <span className="m">{typedNo}</span> 不在台账里，请核对编号；是新项目的话，先请管理员在台账登记，再来上传。
             </div>
           )}
 

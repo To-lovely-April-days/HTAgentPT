@@ -11,7 +11,6 @@ export interface TourStep { sel: string; title: string; text: string }
 export const TOUR_TEXT: Record<string, string> = {
   '/chat': '问资料、算参数、出文件，都在这里问。回答里数字后面的小方块是出处，点一下看原文。',
   '/files': '你的资料放这里：传上来交主管审，审过后在对话里就能查到。上传时选好「谁能查到」。',
-  '/projects': '历史项目台账：按客户、设备、年份翻，看当时的参数和交付的文件。',
   '/cases': '故障案例：遇到问题先看看以前有没有处理过类似的。',
   '/prices': '价格库：查材料、配件的单价和历史价格。',
   '/generate': '按模板填技术协议这类文件，没填完的随时接着填。',

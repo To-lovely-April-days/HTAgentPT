@@ -102,6 +102,17 @@ public sealed class ProjectResearchAgentTests
         Assert.Equal(["P-001"], service.LastRequest!.ProjectNos);
     }
 
+    [Fact]
+    public void 没有任何条件算要整张台账()
+    {
+        Assert.False(new ProjectSearchRequest().HasCondition());
+        Assert.False(new ProjectSearchRequest(CustomerName: " ", Keyword: "", ProjectNos: [], Limit: 5).HasCondition());
+        Assert.True(new ProjectSearchRequest(CustomerName: "华理").HasCondition());
+        Assert.True(new ProjectSearchRequest(DeviceType: "反应釜").HasCondition());
+        Assert.True(new ProjectSearchRequest(YearFrom: 2026).HasCondition());
+        Assert.True(new ProjectSearchRequest(ProjectNos: ["P-001"]).HasCondition());
+    }
+
     private sealed class FakeChat(string response) : IChatModelClient
     {
         public Task<string> CompleteAsync(IReadOnlyList<ChatTurn> messages, CancellationToken ct = default)

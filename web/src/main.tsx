@@ -19,7 +19,6 @@ import ChangePasswordPage from './pages/ChangePassword'
 import Shell from './Shell'
 import ChatPage from './pages/chat/ChatPage'
 import QaPage from './pages/qa/QaPage'
-import ProjectsPage from './pages/projects/ProjectsPage'
 import ProjectDetailPage from './pages/projects/ProjectDetailPage'
 import GeneratePage from './pages/generate/GeneratePage'
 import ContractPage from './pages/generate/ContractPage'
@@ -109,7 +108,6 @@ function App() {
         <Route index element={<HomeRedirect />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="qa" element={<QaPage />} />
-        <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:projectNo" element={<ProjectDetailPage />} />
         <Route path="generate" element={<GeneratePage />} />
         <Route path="contract" element={<ContractPage />} />

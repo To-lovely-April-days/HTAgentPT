@@ -438,8 +438,10 @@ public class QaService(
             int? yearFrom = f.YearFrom, yearTo = f.YearTo;
             if (yearFrom is null && f.RecentYears is not null)
                 yearFrom = DateTimeOffset.UtcNow.Year - f.RecentYears + 1;
-            var result = await projects.SearchAsync(new ProjectSearchRequest(
-                CustomerName: f.CustomerName, YearFrom: yearFrom, YearTo: yearTo, DeviceType: f.DeviceType), ct);
+            var ask = new ProjectSearchRequest(CustomerName: f.CustomerName, YearFrom: yearFrom, YearTo: yearTo,
+                DeviceType: f.DeviceType, Limit: ProjectSearchRequest.ChatLimit);
+            // 一个条件都没有就不查：等于要整张台账，前台不给
+            var result = ask.HasCondition() ? await projects.SearchAsync(ask, ct) : new ProjectSearchResult([], false, false);
 
             yield return new QaEvent("meta", new { sessionId = session.Id, intent, hitCount = result.Rows.Count, topScore = 0.0, rewrittenQuery = req.Question });
             // 只命中一条时把项目档案直接摊开——还让人再点一次没有意义
@@ -453,10 +455,11 @@ public class QaService(
                 rows = result.Rows,
                 amountVisible = result.AmountVisible,
                 detail = only,
-                note = "台账查询为结构化结果，不经模型生成。筛选条件由提问解析而来，可修改后重查；若这不是台账问题，可选择按知识问答重新回答。"
+                note = !ask.HasCondition() ? "没有听出要查哪个客户、哪类设备或哪一年，所以没有查。补上一个条件再问，比如「给某某公司做过哪些反应釜」。"
+                    : "台账查询为结构化结果，不经模型生成。最多列最近的 20 个。筛选条件由提问解析而来，可修改后重查；若这不是台账问题，可选择按知识问答重新回答。"
             };
             yield return new QaEvent("table", table);
-            Keep(message, $"按条件在台账里找到 {result.Rows.Count} 条项目记录。", new { kind = "table", data = table });
+            Keep(message, ask.HasCondition() ? $"按条件在台账里找到 {result.Rows.Count} 条项目记录。" : "没有听出要查哪个客户、哪类设备或哪一年，所以没有查台账。", new { kind = "table", data = table });
         }
         else if (intent == IntentRouter.Translate)
         {

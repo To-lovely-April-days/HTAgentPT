@@ -1365,7 +1365,7 @@ public sealed class AssistantService(
         if (canProjects)
         {
             list.Add(new ToolSpec("query_projects",
-                "查公司项目台账：做过哪些项目、客户、年份、设备类型、型号、规模参数、交付状态、合同金额（有权限才返回金额）。条件都可选，可组合；返回每条带编号 [n]。",
+                "查公司项目台账：做过哪些项目、客户、年份、设备类型、型号、规模参数、交付状态、合同金额（有权限才返回金额）。至少给一个条件，可组合，一次最多返回 20 个；返回每条带编号 [n]。不提供整张台账：用户要全部项目或全部客户的清单时，说明只能按客户、设备、关键词查，不要换着条件拼出全部。",
                 Obj(new()
                 {
                     ["customer"] = Str("客户名称（包含即可）"),
@@ -1376,13 +1376,14 @@ public sealed class AssistantService(
                     ["delivery_status"] = Str("交付状态：InProgress（进行中）/ Delivered（已交付）/ Closed（已关闭）"),
                     ["amount_min"] = Num("合同金额下限"),
                     ["amount_max"] = Num("合同金额上限"),
-                    ["limit"] = Int("最多返回几条，默认 20，最多 50"),
+                    ["limit"] = Int("最多返回几条，默认 20，最多 20"),
                 })));
         }
         if (canDocs || canProjects)
             list.Add(new ToolSpec("list_catalog",
                 "看资料库和台账里有哪些取值：文档类别、设备类型、客户名称。不确定该填什么条件时先看一眼。",
-                Obj(new() { ["field"] = new Dictionary<string, object> { ["type"] = "string", ["enum"] = new[] { "doc_category", "device_type", "customer" } } }, "field")));
+                Obj(new() { ["field"] = new Dictionary<string, object> { ["type"] = "string", ["enum"] = new[] { "doc_category", "device_type", "customer" } },
+                    ["contains"] = Str("查客户名称时必填：名称里的几个字（至少 2 个字），如 化工、华东") }, "field")));
         if (hasAttachments)
             list.Add(new ToolSpec("read_attachments",
                 "看用户在这条对话里上传的文件，返回和问题最相关的片段（带编号 [n]）。",
@@ -1509,14 +1510,17 @@ public sealed class AssistantService(
                 if (!me.Permissions.Contains(PermissionKeys.ProjectSearch))
                     return new ToolOutcome("当前用户没有查项目台账的权限。", "无权限", label, detail, "无权限");
                 DeliveryStatus? status = Enum.TryParse<DeliveryStatus>(S("delivery_status"), true, out var st) ? st : null;
-                var limit = Math.Clamp(I("limit") ?? 20, 1, 50);
-                var r = await projects.SearchAsync(new ProjectSearchRequest(
+                var limit = Math.Clamp(I("limit") ?? ProjectSearchRequest.ChatLimit, 1, ProjectSearchRequest.ChatLimit);
+                var ask = new ProjectSearchRequest(
                     CustomerName: S("customer"), YearFrom: I("year_from"), YearTo: I("year_to"), DeviceType: S("device_type"),
                     AmountMin: D("amount_min") is double mn ? (decimal)mn : null, AmountMax: D("amount_max") is double mx ? (decimal)mx : null,
-                    DeliveryStatus: status, Keyword: S("keyword"), Limit: limit), ct);
+                    DeliveryStatus: status, Keyword: S("keyword"), Limit: limit);
+                if (!ask.HasCondition())
+                    return new ToolOutcome("没有给条件，不查整张台账。从用户的问题里取客户、设备类型、年份或关键词再查；问题里确实没有的，请用户说明要查哪个客户或哪类设备。", "没有给条件", label, detail, "要先给条件", Empty: true);
+                var r = await projects.SearchAsync(ask, ct);
                 if (r.Rows.Count == 0)
                     return new ToolOutcome("台账里没有符合这些条件的项目。可以放宽条件（比如只留设备类型或关键词）再查。", "没有符合的项目", label, detail, "0 个项目", Empty: true);
-                var sb = new StringBuilder($"共 {r.Rows.Count} 个项目{(r.Rows.Count >= limit ? $"（只列了前 {limit} 个，可加条件缩小）" : "")}。" +
+                var sb = new StringBuilder($"共 {r.Rows.Count} 个项目{(r.Rows.Count >= limit ? $"（最多列 {limit} 个，可能还有，请用户加条件缩小）" : "")}。" +
                     (r.AmountVisible ? "" : "当前用户无权查看合同金额。") + (r.AmountFilterIgnored ? "金额条件因无权限已忽略。" : "") + "\n");
                 var compact = new StringBuilder();
                 foreach (var p in r.Rows)
@@ -1532,12 +1536,16 @@ public sealed class AssistantService(
             case "list_catalog":
             {
                 var field = S("field") ?? "doc_category";
+                // 客户名单不整份给：只按名称里的几个字找
+                var part = S("contains")?.Trim() ?? "";
+                if (field == "customer" && part.Length < 2)
+                    return new ToolOutcome("客户名单不整份列出。请在 contains 里填客户名称中的至少 2 个字再查。", "没有给客户名称", "看取值", field, "要先给客户名称", Empty: true);
                 List<string> values = field switch
                 {
                     "device_type" when me.Permissions.Contains(PermissionKeys.ProjectSearch) =>
                         await db.Projects.AsNoTracking().Where(p => p.CompanyId == me.CompanyId).Select(p => p.DeviceType).Distinct().Take(200).ToListAsync(ct),
                     "customer" when me.Permissions.Contains(PermissionKeys.ProjectSearch) =>
-                        await db.Projects.AsNoTracking().Where(p => p.CompanyId == me.CompanyId).Select(p => p.CustomerName).Distinct().Take(300).ToListAsync(ct),
+                        await db.Projects.AsNoTracking().Where(p => p.CompanyId == me.CompanyId && p.CustomerName.Contains(part)).Select(p => p.CustomerName).Distinct().Take(ProjectSearchRequest.ChatLimit).ToListAsync(ct),
                     "doc_category" => await db.VocabTerms.AsNoTracking().Where(v => v.VocabKey == VocabKeys.DocCategory && v.IsActive)
                         .OrderBy(v => v.SortOrder).Select(v => v.Value).ToListAsync(ct),
                     _ => []

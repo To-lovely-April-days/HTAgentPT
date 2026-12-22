@@ -1993,34 +1993,16 @@ a:hover { color: var(--accent); }
 .dash-sub, .dash-kpi-l { color: var(--ink-3); }
 .pl-page { background: transparent; }
 
-/* 项目台账（pages/projects/ProjectsPage.tsx，设计稿 PrjList2）：灰底上左边筛选卡、右边列表卡 */
-.shell-main:has(> .pj), .shell-main:has(> .cs) { background: transparent; border-color: transparent; }
-.pj { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 6px; }
-.pj-side { width: 232px; flex-shrink: 0; overflow-y: auto; padding: 12px 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
+/* 列表页通用的表格、标题、搜索框、状态点（案例、价格、资料管理、项目档案都在用） */
+.shell-main:has(> .cs) { background: transparent; border-color: transparent; }
 .pj-search { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); color: var(--ink-3); }
 .pj-search:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-halo); }
 .pj-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font: inherit; font-size: 12.5px; color: var(--ink); }
-.pj-grp { display: flex; align-items: center; gap: 6px; margin: 14px 4px 4px; font-size: 11.5px; color: var(--ink-3); letter-spacing: .04em; }
-.pj-conf { height: 16px; padding: 0 5px; font-size: 10px; }
-.pj-ck { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px; border-radius: 7px; cursor: pointer; font-size: 13px; }
-.pj-ck:hover { background: var(--bg-soft); }
-.pj-ck.on { background: var(--accent-bg); }
-.pj-ck input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
-.pj-ck-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pj-ck em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
-.pj-more, .pj-clear { display: block; border: 0; background: none; padding: 4px 6px; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; }
-.pj-clear { margin-top: 14px; }
-.pj-range { display: flex; align-items: center; gap: 6px; padding: 2px 6px; font-size: 12px; color: var(--ink-3); }
-.pj-range input { width: 0; flex: 1; height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; font-size: 12.5px; background: var(--panel); }
-.pj-range input:focus { outline: none; border-color: var(--accent); }
-.pj-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .pj-head { flex-shrink: 0; display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
 .pj-head-t { flex: 1; min-width: 0; }
 .pj-head h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .pj-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-3); }
 .pj-head p b { color: var(--ink); font-weight: 600; }
-.pj-export { height: 32px; gap: 6px; flex-shrink: 0; }
-.pj-list { flex: 1; min-height: 0; overflow: auto; }
 .pj-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .pj-table th { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); text-align: left; font-size: 11.5px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
 .pj-table td { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
@@ -2029,21 +2011,13 @@ a:hover { color: var(--accent); }
 .pj-table .r { text-align: right; }
 .pj-table tbody tr { cursor: pointer; }
 .pj-table tbody tr:hover td { background: var(--accent-bg); }
-.pj-no { color: var(--accent); font-weight: 500; }
 .pj-strong { font-weight: 500; }
 .pj-mute { color: var(--ink-3); }
-.pj-ell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .pj-st { display: inline-flex; align-items: center; gap: 7px; }
 .pj-st i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-.pj-foot { padding: 12px 18px; font-size: 12px; color: var(--ink-3); }
 .pj-empty { margin: 48px auto; max-width: 480px; padding: 0 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .pj-empty b { font-size: 15px; font-weight: 600; }
 .pj-empty span { font-size: 13px; line-height: 1.75; color: var(--ink-2); }
-@media (max-width: 860px) {
-  .pj { flex-direction: column; overflow-y: auto; }
-  .pj-side { width: auto; max-height: 260px; }
-  .pj-main { min-height: 420px; }
-}
 
 /* 案例（pages/cases/CasesPage.tsx，设计稿 Cases2）：一张白卡，顶上标题、一行条件，下面左表右详情 */
 .cs { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }

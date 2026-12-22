@@ -15,7 +15,7 @@ import { DocPreviewModal } from '../chat/ResultCards';
 export default function ProjectDetailPage() {
   const { projectNo = '' } = useParams();
   const nav = useNavigate();
-  // 售后没有独立的「项目查询」导航，经问答台账点行到达——面包屑如实反映来路
+  // 前台没有项目列表（整张台账不摆出来），只能从对话里查到的项目点进来——面包屑如实反映来路
   const fromQa = (useLocation().state as { from?: string } | null)?.from === 'qa';
   const { profile } = useAuth();
   const confidentialOk = profile?.classifications.includes('Confidential') ?? false;
@@ -34,7 +34,7 @@ export default function ProjectDetailPage() {
     return (
       <div style={{ padding: 40, maxWidth: 560 }}>
         <ErrorBox message={notFound ? `台账里没有编号为 ${projectNo} 的项目（或不在你的可见范围内）。` : (q.error instanceof ApiError ? q.error.message : '载入失败，请稍后重试')} />
-        <div style={{ marginTop: 12 }}><Link to="/projects" style={{ fontSize: 13 }}><Icon name="back" size={13} className="gi l" />返回项目查询</Link></div>
+        <div style={{ marginTop: 12 }}><Link to="/chat" style={{ fontSize: 13 }}><Icon name="back" size={13} className="gi l" />回到对话</Link></div>
       </div>
     );
   }
@@ -52,7 +52,7 @@ export default function ProjectDetailPage() {
       <header className="pd-head">
         <button className="gbtn pd-back" onClick={() => nav(-1)} title="返回" aria-label="返回"><Icon name="back" size={15} /></button>
         <div className="pd-head-t">
-          <span className="pd-crumb">{fromQa ? '对话 · 台账查询结果' : <Link to="/projects">项目</Link>}</span>
+          <span className="pd-crumb">{fromQa ? '对话 · 台账查询结果' : '项目档案'}</span>
           <div className="pd-title">
             <span className="m">{row.projectNo}</span>
             {status && <span className="pj-st"><i style={{ background: dot }} />{status}</span>}

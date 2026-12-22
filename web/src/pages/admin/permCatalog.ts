@@ -8,7 +8,7 @@ export const PERM_GROUPS: PermGroup[] = [
   { title: '问答与查询', items: [
     { key: 'qa.internal', label: '内部资料问答', desc: '问公司内部资料' },
     { key: 'qa.public', label: '公开资料问答', desc: '问对外公开的资料' },
-    { key: 'project.search', label: '查项目台账', desc: '做过的项目；金额要「机密」密级才看得到' },
+    { key: 'project.search', label: '查项目台账', desc: '在对话里按客户、设备查做过的项目；金额要「机密」密级才看得到' },
   ] },
   { title: '资料', items: [
     { key: 'corpus.upload', label: '上传文件', desc: '经部门主管审核后入库' },

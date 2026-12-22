@@ -45,7 +45,6 @@ function navFor(roleCode: string, has: (p: string) => boolean): NavItem[] {
     default: {
       const items: NavItem[] = [];
       if (has(Perm.QaInternal) || has(Perm.QaPublic) || has(Perm.CaseRead)) items.push({ to: '/chat', label: '首页', icon: 'home' });
-      if (has(Perm.ProjectSearch)) items.push({ to: '/projects', label: '历史项目', icon: 'folder' });
       if (has(Perm.Generate)) items.push({ to: '/generate', label: '我的文档', icon: 'file' });
       if (has(Perm.CaseRead)) items.push({ to: '/cases', label: '故障案例', icon: 'wrench' });
       if (has(Perm.TicketHandle)) items.push({ to: '/tickets', label: '报修工单', icon: 'ticket' });
@@ -149,7 +148,7 @@ export default function Shell() {
   const tourSteps: TourStep[] = inAdmin ? [] : [
     { sel: '.fs-new', title: '新建任务', text: TOUR_TEXT['/chat'] },
     { sel: '.fs-nav a[href="/files"]', title: '资料夹', text: TOUR_TEXT['/files'] },
-    { sel: '.fs-me-btn', title: '更多入口', text: '历史项目、我的文档、故障案例、报修工单、价格库、审批、管理后台，还有使用教程，都在点开自己名字后的菜单里。' },
+    { sel: '.fs-me-btn', title: '更多入口', text: '我的文档、故障案例、报修工单、价格库、审批、管理后台，还有使用教程，都在点开自己名字后的菜单里。' },
   ];
   const tourReady = !inAdmin && location.pathname === (topNav[0]?.to ?? '/chat') && !(isEmployee && approvals.isLoading);
 
@@ -158,7 +157,7 @@ export default function Shell() {
 
   // 前台（客户设计稿「首页-为你推荐」）：没有顶栏，左边 220 宽的浅蓝侧栏，从上到下——
   // RTQEN 标志、找任务、收起；新建任务；学术发现 / 技能库 / 智能体 / 项目库 / 资料夹 / 创建新项目；一条细线；任务；语言；自己。
-  // 稿里没有的老入口（历史项目、我的文档、故障案例、报修工单、价格库、审批、管理后台）收在左下角自己名字的菜单里。
+  // 稿里没有的老入口（我的文档、故障案例、报修工单、价格库、审批、管理后台）收在左下角自己名字的菜单里。
   if (!inAdmin) {
     const inMenu = items.filter((i) => i.to !== '/chat' && i.to !== '/files').sort((a, b) => order(a.to) - order(b.to));
     const canFiles = items.some((i) => i.to === '/files');
@@ -368,10 +367,10 @@ export default function Shell() {
 
 /** 顶栏上的短名字。 */
 const TOP_LABEL: Record<string, string> = {
-  '/chat': '对话', '/files': '资料夹', '/projects': '项目', '/cases': '案例', '/prices': '价格',
+  '/chat': '对话', '/files': '资料夹', '/cases': '案例', '/prices': '价格',
   '/generate': '文档', '/tickets': '工单', '/approvals': '审批', '/review': '审核台',
 };
-const TOP_ORDER = ['/review', '/chat', '/files', '/projects', '/cases', '/prices', '/generate', '/tickets', '/approvals'];
+const TOP_ORDER = ['/review', '/chat', '/files', '/cases', '/prices', '/generate', '/tickets', '/approvals'];
 const order = (to: string) => { const i = TOP_ORDER.indexOf(to); return i < 0 ? 99 : i; };
 
 /** 顶栏的文献任务提醒：有在跑的写「文献任务在跑」；做完了（最近 1 小时、还没点开看过）写「文献任务做完了」，点了打开那条对话。 */
