@@ -1,5 +1,6 @@
 using HT.Agent.Api.Security;
 using HT.Agent.Application.Abstractions;
+using HT.Agent.Application.Logic;
 using HT.Agent.Domain;
 using HT.Agent.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -70,6 +71,40 @@ public class DocumentsController(
     public async Task<IActionResult> List([FromQuery] Guid? kbId, [FromQuery] ParseStatus? status,
         [FromQuery] string? search, [FromQuery] ReviewStatus? review, CancellationToken ct)
         => Ok(await docs.ListAsync(kbId, status, search, ct, review));
+
+    /// <summary>上传统计：总共多少资料、每个人传了多少。资料夹里删掉的、被新版本换下来的不算，和文档列表一致。</summary>
+    [HttpGet("stats")]
+    public async Task<IActionResult> Stats(CancellationToken ct)
+    {
+        var since = DateTimeOffset.UtcNow.AddDays(-30);
+        var raw = await db.Documents.AsNoTracking()
+            .Where(d => d.DeletedAt == null && d.SupersededAt == null)
+            .GroupBy(d => new { d.UploadedById, d.Review, d.ParseStatus })
+            .Select(g => new
+            {
+                g.Key.UploadedById, g.Key.Review, g.Key.ParseStatus,
+                Count = g.Count(), Size = g.Sum(d => d.FileSize),
+                Recent = g.Sum(d => d.UploadedAt >= since ? 1 : 0), Last = g.Max(d => d.UploadedAt)
+            })
+            .ToListAsync(ct);
+        var groups = raw.Select(g => new UploadGroup(g.UploadedById, g.Review, g.ParseStatus, g.Count, g.Size, g.Recent, g.Last)).ToList();
+
+        var ids = groups.Select(g => g.UserId).Distinct().ToList();
+        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.Department, u.DepartmentId }).ToDictionaryAsync(u => u.Id, ct);
+        var depts = await db.Departments.AsNoTracking().Select(d => new { d.Id, d.Name }).ToDictionaryAsync(d => d.Id, d => d.Name, ct);
+
+        return Ok(new
+        {
+            total = UploadStats.Sum(groups),
+            users = UploadStats.ByUser(groups).Select(r =>
+            {
+                var u = users.GetValueOrDefault(r.UserId);
+                var dept = u?.DepartmentId is { } id ? depts.GetValueOrDefault(id) : null;
+                return new { userId = r.UserId, name = u?.DisplayName ?? (r.UserId == Guid.Empty ? "系统" : "已删除账号"), dept = dept ?? u?.Department, tally = r.Tally };
+            })
+        });
+    }
 
     /// <summary>待审核数（后台首页待办、页签角标）。</summary>
     [HttpGet("review/count")]

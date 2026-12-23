@@ -136,6 +136,13 @@ export interface DocRow {
   visibility?: DocVisibility; shareDeptNames?: string[] | null;
 }
 
+/** 上传统计里一个人（或合计）的数：六种状态加起来等于 count。 */
+export interface UploadTally {
+  count: number; size: number; done: number; stored: number; working: number; failed: number; pending: number; rejected: number;
+  recent: number; last: string | null;
+}
+export interface UploadStats { total: UploadTally; users: { userId: string; name: string; dept: string | null; tally: UploadTally }[] }
+
 /** 上传审核：员工上传先待审核，管理员通过后才解析。 */
 export type ReviewStatus = 'Approved' | 'Pending' | 'Rejected';
 

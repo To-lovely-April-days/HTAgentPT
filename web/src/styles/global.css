@@ -2135,7 +2135,17 @@ a:hover { color: var(--accent); }
 .cp-why { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--brand-bg); color: var(--brand-fg); font-size: 12.5px; line-height: 1.65; }
 .cp-tip { margin: 12px 0 0; font-size: 12px; line-height: 1.7; color: var(--ink-3); }
 .cp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.cp-more td { height: 52px; text-align: center; cursor: default; }
+.cp-table tbody tr.cp-more:hover td { background: none; }
 @media (max-width: 1100px) { .cp-side { width: 280px; } }
+/* 上传统计 */
+.cu-sum { flex-shrink: 0; margin: 0; padding: 14px 18px 12px 40px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+.cu-sum b { font-weight: 600; color: var(--ink); }
+.cu-sum span { margin-left: 10px; font-size: 12px; color: var(--ink-3); }
+.cu-who { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--ink); cursor: pointer; }
+.cu-who:hover { color: var(--accent); }
+.cu-bad { color: var(--brand-fg); }
+.cp-table tfoot td { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); border-bottom: 0; font-weight: 600; }
 /* 后台菜单后面的待办数、顶栏的模型状态 */
 .side-n { margin-left: auto; font-style: normal; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--line-soft); color: var(--ink-2); font-size: 11px; line-height: 18px; text-align: center; box-sizing: border-box; }
 .side-link.on .side-n { background: var(--panel); color: var(--accent); }

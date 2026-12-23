@@ -150,12 +150,15 @@ public class DocumentService(
     public async Task<IReadOnlyList<DocRow>> ListAsync(Guid? kbId, ParseStatus? status, string? search, CancellationToken ct = default,
         ReviewStatus? review = null)
     {
-        var q = db.Documents.AsNoTracking().Include(d => d.Kb).Include(d => d.Metadata).AsQueryable();
+        // 资料夹里删掉的、被新版本换下来的不列：和上传统计同一个口径
+        var q = db.Documents.AsNoTracking().Include(d => d.Kb).Include(d => d.Metadata)
+            .Where(d => d.DeletedAt == null && d.SupersededAt == null);
         if (kbId is not null) q = q.Where(d => d.KbId == kbId || db.DocumentKbs.Any(x => x.DocumentId == d.Id && x.KbId == kbId));
         if (status is not null) q = q.Where(d => d.ParseStatus == status);
-        if (review is not null) q = q.Where(d => d.Review == review && d.DeletedAt == null);   // 资料夹里删了的不用再审
+        if (review is not null) q = q.Where(d => d.Review == review);
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(d => d.Title.Contains(search) || d.FileName.Contains(search));
-        var rows = await q.OrderByDescending(d => d.UploadedAt).Take(500)
+        // 按名字找时 500 份够挑了；看整个列表要尽量全，否则各状态的份数会比实际少
+        var rows = await q.OrderByDescending(d => d.UploadedAt).Take(string.IsNullOrWhiteSpace(search) ? 10000 : 500)
             .Select(d => new
             {
                 Row = new DocRow(d.Id, d.Title, d.FileName, d.KbId, d.Kb!.Name,

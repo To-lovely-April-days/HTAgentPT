@@ -10,6 +10,7 @@ import type { DocRow, KbRow, ParseJobRow, ParseStatus } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import UploadModal from './UploadModal';
 import CorpusReviewTab from './CorpusReviewTab';
+import UploadStatsTab from './UploadStatsTab';
 import { Icon } from '../../components/Icons';
 import { FileTile } from '../../components/FileTypeIcon';
 
@@ -31,6 +32,9 @@ const JOB_PILL: Record<string, React.CSSProperties> = {
   Waiting: { background: 'var(--cls-int-bg)', color: 'var(--cls-int-fg)', border: '1px solid var(--cls-int-line)' },
   Succeeded: STATUS_PILL.Parsed, Failed: STATUS_PILL.Failed, Cancelled: STATUS_PILL.Queued,
 };
+
+type Tab = 'docs' | 'queue' | 'review' | 'stats';
+const PAGE = 200;
 
 /** 文档列表上面那排状态：按「人要不要管」分，不按引擎内部状态分。 */
 type Chip = 'all' | 'parsing' | 'failed' | 'review' | 'todo' | 'stored' | 'done';
@@ -61,14 +65,16 @@ export default function CorpusPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = (['docs', 'queue', 'review'].includes(params.get('tab') ?? '') ? params.get('tab') : 'docs') as 'docs' | 'queue' | 'review';
-  const setTab = (t: 'docs' | 'queue' | 'review') => setParams(t === 'docs' ? {} : { tab: t }, { replace: true });
+  const tab = (['docs', 'queue', 'review', 'stats'].includes(params.get('tab') ?? '') ? params.get('tab') : 'docs') as Tab;
+  const setTab = (t: Tab) => setParams(t === 'docs' ? {} : { tab: t }, { replace: true });
+  const by = params.get('by');   // 只看这个人传的（从「上传统计」点过来）
   const reviewCount = useQuery({ queryKey: ['docs-review-count'], queryFn: () => get<{ pending: number }>('/api/documents/review/count'), refetchInterval: 30_000 });
   const [kbId, setKbId] = useState('');
   const [chip, setChip] = useState<Chip>('all');
   const [sel, setSel] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [limit, setLimit] = useState(PAGE);   // 表格先画这么多行，几千份一次画完会卡
   const [uploading, setUploading] = useState(false);
   const [actError, setActError] = useState<string | null>(null);
 
@@ -90,11 +96,12 @@ export default function CorpusPage() {
   // 按文件名、上传人找（本页上筛）；上面那排状态的条数按找出来的算
   const found = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const all = docs.data ?? [];
+    const all = by ? (docs.data ?? []).filter((r) => r.uploadedById === by) : docs.data ?? [];
     return q ? all.filter((r) => [r.title, r.fileName, r.uploaderName ?? ''].some((v) => v.toLowerCase().includes(q))) : all;
-  }, [docs.data, search]);
+  }, [docs.data, search, by]);
   const chipCount = (c: Chip) => (c === 'all' ? found.length : found.filter((r) => chipOf(r) === c).length);
   const rows = chip === 'all' ? found : found.filter((r) => chipOf(r) === chip);
+  const byName = by ? (docs.data ?? []).find((r) => r.uploadedById === by)?.uploaderName ?? '这个人' : '';
   const cur = sel ? (docs.data ?? []).find((r) => r.id === sel) ?? null : null;
   // 这份文档最近的解析任务（试过几次、最后一次什么时候、为什么没成功）
   const curJobs = cur ? (queue.data ?? []).filter((j) => j.docId === cur.id).sort((a, b) => b.queuedAt.localeCompare(a.queuedAt)) : [];
@@ -177,6 +184,7 @@ export default function CorpusPage() {
         <span style={tabStyle(tab === 'queue')} onClick={() => setTab('queue')}>
           解析队列{activeJobs > 0 && <span className="m" style={{ color: 'var(--cls-int-fg)' }}>{activeJobs}</span>}
         </span>
+        <span style={tabStyle(tab === 'stats')} onClick={() => setTab('stats')}>上传统计</span>
       </div>
 
       {tab === 'docs' && (
@@ -185,12 +193,15 @@ export default function CorpusPage() {
             <div className="cp-bar">
               <label className="pj-search cp-search">
                 <Icon name="search" size={14} />
-                <input placeholder="按文件名、上传人找" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <input placeholder="按文件名、上传人找" value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} />
               </label>
               <select className="cp-sel" value={kbId} onChange={(e) => { setKbId(e.target.value); setSelected(new Set()); }}>
                 <option value="">知识库：全部</option>
                 {(kbs.data ?? []).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
               </select>
+              {by && docs.data && (
+                <button type="button" className="cp-chip on" title="看所有人的" onClick={() => { setParams({}, { replace: true }); setSelected(new Set()); }}>只看 {byName}<Icon name="x" size={12} /></button>
+              )}
               <div style={{ flexGrow: 1 }} />
               <button className="gbtn cp-b" onClick={() => void reparseAll()} title="切片规则升级后做一次；文档多时要跑一段时间">全部重新解析</button>
               <button className="pbtn cp-b" onClick={() => setUploading(true)}><Icon name="upload" size={14} />批量上传</button>
@@ -201,8 +212,8 @@ export default function CorpusPage() {
                 if (k !== 'all' && n === 0 && chip !== k) return null;
                 return (
                   <button key={k} type="button" role="tab" aria-selected={chip === k} className={'cp-chip' + (chip === k ? ' on' : '') + (k === 'failed' && n > 0 ? ' bad' : '')}
-                    onClick={() => { setChip(k); setSelected(new Set()); }}>
-                    {label}{k !== 'all' && <b className="m">{n}</b>}
+                    onClick={() => { setChip(k); setSelected(new Set()); setLimit(PAGE); }}>
+                    {label}{docs.data && <b className="m">{n}</b>}
                   </button>
                 );
               })}
@@ -235,7 +246,7 @@ export default function CorpusPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => {
+                    {rows.slice(0, limit).map((r) => {
                       const [label, dot] = stateOf(r);
                       const why = r.review === 'Rejected' ? r.reviewNote : (r.parseStatus === 'Failed' || r.parseStatus === 'Waiting') ? r.parseError : null;
                       return (
@@ -262,6 +273,11 @@ export default function CorpusPage() {
                         </tr>
                       );
                     })}
+                    {rows.length > limit && (
+                      <tr className="cp-more"><td colSpan={8}>
+                        <button type="button" className="gbtn cp-b" onClick={() => setLimit(limit + PAGE)}>后面还有 {rows.length - limit} 份，再显示 {Math.min(PAGE, rows.length - limit)} 份</button>
+                      </td></tr>
+                    )}
                     {rows.length === 0 && (
                       <tr><td colSpan={8} className="pj-mute" style={{ height: 64 }}>{chip === 'all' ? '没有匹配的文档。' : '这一类现在没有文档。'}</td></tr>
                     )}
@@ -317,6 +333,8 @@ export default function CorpusPage() {
 
       {tab === 'review' && <CorpusReviewTab onChanged={refresh}
         extra={<button type="button" className="gbtn" style={{ height: 34 }} onClick={() => nav('/approvals')}>新增客户申请<Icon name="right" size={12} className="gi" /></button>} />}
+
+      {tab === 'stats' && <UploadStatsTab onPick={(id) => { setParams({ by: id }); setChip('all'); setSearch(''); setKbId(''); setSelected(new Set()); setSel(null); setLimit(PAGE); }} />}
 
       {tab === 'queue' && (
         <>
