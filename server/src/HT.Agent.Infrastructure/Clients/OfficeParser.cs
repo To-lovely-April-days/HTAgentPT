@@ -54,9 +54,9 @@ public class OfficeParser : IDocumentParserClient
             else if (PptExt.Contains(ext)) ParsePresentation(ms, blocks, images, ct);
             else throw new ParseContentException($"本地解析不支持的格式（{fileName}）");
         }
-        catch (Exception ex) when (ex is OpenXmlPackageException or FileFormatException or InvalidDataException or ArgumentOutOfRangeException)
+        catch (Exception ex) when (ex is OpenXmlPackageException or FileFormatException or InvalidDataException or ArgumentOutOfRangeException or InvalidOperationException)
         {
-            throw new ParseContentException($"文件无法解析或已损坏（{fileName}）：{ex.Message}");
+            throw new ParseContentException($"文件无法解析或已损坏（{fileName}）：{ex.Message} 用 Office/WPS 打开、另存一份再上传试试");
         }
 
         if (blocks.All(b => b.Kind == "image") && images.Items.Count > 0)

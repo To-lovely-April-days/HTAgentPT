@@ -1,4 +1,5 @@
 using HT.Agent.Application.Abstractions;
+using HT.Agent.Application.Logic;
 using HT.Agent.Domain;
 using Microsoft.Extensions.Configuration;
 
@@ -63,6 +64,17 @@ public class SwitchingParserClient(
 {
     public async Task<ParsedDocument> ParseAsync(Stream file, string fileName, string contentType, CancellationToken ct = default)
     {
+        // 内容和扩展名对不上的（加密、没下完、0 字节）先拦下来说清楚，不让引擎报一句看不懂的错
+        if (file.CanSeek)
+        {
+            var start = file.Position;
+            var head = new byte[1024];
+            var n = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
+            file.Position = start;
+            if (FileFormats.HeadProblem(fileName, head.AsSpan(0, n)) is { } problem)
+                throw new ParseContentException(problem);
+        }
+
         // Office 文件（Word / Excel / PowerPoint 的 OOXML 格式）本地解析：结构在文件里是现成的，
         // 交给版面引擎要先渲染再识别，慢且要出网，Excel 多数引擎还不收。与 .txt/.md 同列，
         // 先于引擎选择处理；想改走引擎（如需要版面切图）把 parser.office_local 设为 false。
@@ -80,6 +92,8 @@ public class SwitchingParserClient(
             _ => ModelSlotDefaults.UseStubs(appConfig) ? "stub" : "http"
         };
         var provider = (await config.GetStringAsync(ConfigKeys.ParserProvider, fallback, ct)).Trim().ToLowerInvariant();
+        if (provider is "mineru" or "mineru-local" && OfficeParser.IsLegacyOffice(fileName))
+            throw new ParseContentException($"{Path.GetExtension(fileName)} 是老版 Office/WPS 格式，系统读不了：用 Office/WPS 打开，另存为 .docx（表格 .xlsx、演示 .pptx）后重新上传");
         IDocumentParserClient client = provider switch
         {
             "stub" => stub,

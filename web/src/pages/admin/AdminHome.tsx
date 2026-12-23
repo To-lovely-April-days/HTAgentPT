@@ -375,7 +375,7 @@ export function AdminHome() {
   const docsCard = canCorpus ? (() => {
     const recent = [...docRows].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)).slice(0, 6);
     const status = (d: DocRow): [string, Tone] => d.review === 'Pending' ? ['等审核', 'dark'] : d.parseStatus === 'Failed' ? ['失败', 'red']
-      : ['Queued', 'Parsing', 'Reparsing', 'Waiting'].includes(d.parseStatus) ? ['解析中', 'ink'] : d.parseStatus === 'NotParsed' ? ['未解析', 'mute'] : ['已完成', 'mute'];
+      : ['Queued', 'Parsing', 'Reparsing', 'Waiting'].includes(d.parseStatus) ? ['解析中', 'ink'] : d.parseStatus === 'NotParsed' ? ['未解析', 'mute'] : d.parseStatus === 'StoredOnly' ? ['只存档', 'mute'] : ['已完成', 'mute'];
     return (
       <Card icon="inbox" title="资料进度" count={pending.length + parsing.length + failed.length}
         sub={`${pending.length} 份等审核 · ${parsing.length} 份解析中 · ${failed.length} 份失败`} right={<More to="/admin/corpus">资料管理</More>}>

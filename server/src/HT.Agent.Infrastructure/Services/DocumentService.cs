@@ -235,6 +235,12 @@ public class DocumentService(
         foreach (var doc in docs)
         {
             if (doc.ParseStatus is ParseStatus.Queued or ParseStatus.Parsing or ParseStatus.Reparsing) continue;
+            if (!FileFormats.CanRead(doc.FileName))
+            {
+                doc.ParseStatus = ParseStatus.StoredOnly;
+                doc.ParseError = null;
+                continue;
+            }
             doc.ParseStatus = ParseStatus.Queued;
             doc.ParseError = null;
             db.ParseJobs.Add(new ParseJob
@@ -262,6 +268,8 @@ public class DocumentService(
         await EnsureKbWritableAsync(doc.KbId, ct);
         if (doc.Review != ReviewStatus.Approved)
             throw new DomainRuleException("DOC_NOT_APPROVED", $"「{doc.Title}」还没审核通过，不能解析");
+        if (!FileFormats.CanRead(doc.FileName))
+            throw new DomainRuleException("DOC_STORED_ONLY", $"{Path.GetExtension(doc.FileName)} 这种格式系统读不了里面的内容，只能存档和下载");
         if (newStrategy is not null) doc.ChunkStrategyOverride = newStrategy;
         doc.ParseStatus = ParseStatus.Queued;
         doc.ParseError = null;
@@ -286,6 +294,7 @@ public class DocumentService(
             .Where(d => d.Kb!.CompanyId == me.CompanyId && d.Kb.Tier != KnowledgeBaseTier.Shared && d.Review == ReviewStatus.Approved
                         && !d.FileKey.StartsWith("virtual:") && (d.ParseStatus == ParseStatus.Parsed || d.ParseStatus == ParseStatus.Failed))
             .ToListAsync(ct);
+        docs = docs.Where(d => FileFormats.CanRead(d.FileName)).ToList();
         var now = DateTimeOffset.UtcNow;
         foreach (var doc in docs)
         {

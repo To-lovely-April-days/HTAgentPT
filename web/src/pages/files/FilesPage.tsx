@@ -15,21 +15,24 @@ import { pickedFromDrop, uploadOne, type Picked } from './driveUpload';
 import '../../styles/drive.css';
 
 // ── 小工具 ───────────────────────────────────────────
-type Stage = 'pending' | 'rejected' | 'parsing' | 'failed' | 'done';
+type Stage = 'pending' | 'rejected' | 'parsing' | 'failed' | 'stored' | 'done';
 function stageOf(r: { review: string; parseStatus: string }): Stage {
   if (r.review === 'Pending') return 'pending';
   if (r.review === 'Rejected') return 'rejected';
   if (r.parseStatus === 'Parsed') return 'done';
   if (r.parseStatus === 'Failed') return 'failed';
+  if (r.parseStatus === 'StoredOnly') return 'stored';
   return 'parsing';
 }
 const STAGE: Record<Stage, [string, string]> = {
   pending: ['待审核', '#D97706'], rejected: ['已驳回', 'var(--brand)'], parsing: ['解析中', '#2563EB'],
   failed: ['解析没成功', 'var(--brand)'], done: ['已入库', '#15803D'],
+  stored: ['只存档', 'var(--ink-4)'],
 };
 const CHIPS: { key: 'all' | Stage; label: string }[] = [
   { key: 'all', label: '全部' }, { key: 'pending', label: '待审核' }, { key: 'rejected', label: '已驳回' },
   { key: 'parsing', label: '解析中' }, { key: 'done', label: '已入库' },
+  { key: 'stored', label: '只存档' },
 ];
 const VIS: Record<DocVisibility, [string, string]> = {
   Owner: ['本人和主管', '只有上传的人和他的主管'],
@@ -227,6 +230,7 @@ function FileDetail({ f, mine, approver, categories, folders, depts, myDeptId, m
       ? <Step label="部门主管驳回了" sub={f.reviewNote ?? '没写原因'} state="bad" />
       : <Step label="部门主管审核" sub={f.reviewerName ? `${f.reviewerName} 通过${f.reviewedAt ? ' · ' + when(f.reviewedAt) : ''}` : '已通过'} state="done" />;
   const parseStep = st === 'done' ? <Step label="解析入库" sub="已入库" state="done" />
+    : st === 'stored' ? <Step label="只存档" sub="这种格式读不了内容，原件存着，可以下载" state="done" />
     : st === 'failed' ? <Step label="解析没成功" sub={f.parseError ?? '管理员会处理'} state="bad" />
       : st === 'parsing' ? <Step label="解析入库" sub={f.parseStatus === 'Waiting' ? '解析服务暂时不可用，恢复后自动继续' : '正在解析'} state="now" />
         : <Step label="解析入库" sub="通过后自动开始" state="todo" />;
@@ -242,7 +246,7 @@ function FileDetail({ f, mine, approver, categories, folders, depts, myDeptId, m
         <Step label="上传" sub={when(f.uploadedAt)} state="done" />
         {reviewStep}
         {parseStep}
-        <Step label="在助手里能查到" sub={scopeText(f.visibility, shareNames)} state={st === 'done' ? 'done' : 'todo'} />
+        <Step label="在助手里能查到" sub={st === 'stored' ? '读不了这种格式，助手答不了里面的内容' : scopeText(f.visibility, shareNames)} state={st === 'done' ? 'done' : 'todo'} />
       </div>
       {f.olderLive && <div className="dv-note">这是新版本，审核通过前旧版照常能查。</div>}
       <div className="dv-kv">
@@ -1059,7 +1063,7 @@ export default function FilesPage() {
     const sub = note ?? (st === 'rejected' ? <span className="dv-bad">驳回：{f.reviewNote}</span>
       : st === 'pending' ? (viewingMine ? `等${p?.approverName ?? '管理员'}审核` : `${listing?.ownerName ?? ''} 交的`)
         : st === 'failed' ? <span className="dv-bad">解析没成功，管理员会处理</span>
-          : st === 'parsing' ? '审核通过，正在解析' : [f.docCategory, f.folderPath].filter(Boolean).join(' · '));
+          : st === 'parsing' ? '审核通过，正在解析' : st === 'stored' ? '只存档，助手读不了里面的内容' : [f.docCategory, f.folderPath].filter(Boolean).join(' · '));
     return (
       <div key={f.id} className={'dv-row dvx-r' + (sel === f.id ? ' on' : '')} onClick={() => setSel(f.id)} onDoubleClick={() => setPreview({ id: f.id, name: f.fileName })}>
         <span className="dvx-ck" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`勾上${f.fileName}`} checked={checked.has(f.id)} onChange={() => toggleCheck(f.id)} /></span>

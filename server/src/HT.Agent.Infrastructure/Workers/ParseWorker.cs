@@ -116,6 +116,18 @@ public class ParseWorker(
                 return;
             }
 
+            // 改之前就排进队列的：读不了的格式不送引擎，直接归到只存档
+            if (!FileFormats.CanRead(doc.FileName))
+            {
+                doc.ParseStatus = ParseStatus.StoredOnly;
+                doc.ParseError = null;
+                job.Status = JobStatus.Cancelled;
+                job.LastError = "这种格式读不了内容，只存档";
+                job.FinishedAt = DateTimeOffset.UtcNow;
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+
             doc.ParseStatus = job.Kind == ParseJobKind.Reparse ? ParseStatus.Reparsing : ParseStatus.Parsing;
             await db.SaveChangesAsync(ct);
 

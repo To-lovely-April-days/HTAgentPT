@@ -21,6 +21,7 @@ const STATUS_PILL: Record<ParseStatus, React.CSSProperties> = {
   Failed: { background: 'var(--cls-conf-bg)', color: 'var(--cls-conf-fg)', border: '1px solid var(--cls-conf-line)' },
   Waiting: { background: 'var(--cls-int-bg)', color: 'var(--cls-int-fg)', border: '1px solid var(--cls-int-line)' },
   Reparsing: { background: 'var(--accent-bg)', color: 'var(--accent)', border: '1px solid var(--accent-line)' },
+  StoredOnly: { background: '#eef1f5', color: 'var(--ink-2)', border: '1px solid #dde3ea' },
 };
 const JOB_LABEL: Record<string, string> = {
   Queued: '排队中', Running: '解析中', Waiting: '等待中', Succeeded: '已完成', Failed: '失败', Cancelled: '已取消',
@@ -32,14 +33,15 @@ const JOB_PILL: Record<string, React.CSSProperties> = {
 };
 
 /** 文档列表上面那排状态：按「人要不要管」分，不按引擎内部状态分。 */
-type Chip = 'all' | 'parsing' | 'failed' | 'review' | 'todo' | 'done';
-const CHIPS: [Chip, string][] = [['all', '全部'], ['parsing', '解析中'], ['failed', '没成功'], ['review', '等审核'], ['todo', '还没解析'], ['done', '已入库']];
+type Chip = 'all' | 'parsing' | 'failed' | 'review' | 'todo' | 'stored' | 'done';
+const CHIPS: [Chip, string][] = [['all', '全部'], ['parsing', '解析中'], ['failed', '没成功'], ['review', '等审核'], ['todo', '还没解析'], ['done', '已入库'], ['stored', '只存档']];
 function chipOf(r: DocRow): Chip {
   if (r.review === 'Pending') return 'review';
   if (r.review === 'Rejected') return 'all';
   if (r.parseStatus === 'Failed') return 'failed';
   if (['Queued', 'Parsing', 'Reparsing', 'Waiting'].includes(r.parseStatus)) return 'parsing';
   if (r.parseStatus === 'NotParsed') return 'todo';
+  if (r.parseStatus === 'StoredOnly') return 'stored';
   return 'done';
 }
 /** 每份文档一句话的状态和颜色点。 */
@@ -50,6 +52,7 @@ function stateOf(r: DocRow): [string, string] {
   if (r.parseStatus === 'Waiting') return ['等解析服务', 'var(--cls-int)'];
   if (r.parseStatus === 'Parsed') return ['已入库', 'var(--ok)'];
   if (r.parseStatus === 'NotParsed') return ['还没解析', 'var(--ink-4)'];
+  if (r.parseStatus === 'StoredOnly') return ['只存档', 'var(--ink-4)'];
   return [PARSE_LABEL[r.parseStatus], 'var(--accent)'];
 }
 const KIND_LABEL: Record<string, string> = { Parse: '解析', Reparse: '重新解析', EmbedOnly: '重算向量', EmbedDoc: '整篇重算向量' };
@@ -280,6 +283,7 @@ export default function CorpusPage() {
                   {cur.parseStatus === 'Waiting' && <p className="cp-tip">解析服务暂时不可用，进度保留着，服务恢复后自动接着做，不用管。</p>}
                 </>
               )}
+              {cur.parseStatus === 'StoredOnly' && <p className="cp-tip">这种格式系统读不了里面的内容，只存着供下载，助手答不了。</p>}
               {cur.review === 'Rejected' && cur.reviewNote && (<><div className="cs-sec">驳回原因</div><p className="cp-why">{cur.reviewNote}</p></>)}
               {curJobs.length > 0 && (
                 <>

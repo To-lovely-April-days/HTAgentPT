@@ -35,7 +35,9 @@ public enum ParseStatus
     /// <summary>引擎不可用，任务等待而非失败（10.3）。</summary>
     Waiting,
     /// <summary>重新解析中，暂不参与检索（FR-1.6）。</summary>
-    Reparsing
+    Reparsing,
+    /// <summary>只存档：三维图、CAD、压缩包、视频这类读不出文字的格式，不送解析，也不算失败。</summary>
+    StoredOnly
 }
 
 /// <summary>切分策略（表 4-2）。库级配置，可单文档覆盖（FR-1.4）。</summary>

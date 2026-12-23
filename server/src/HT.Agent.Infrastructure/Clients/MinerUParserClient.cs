@@ -180,6 +180,9 @@ public class MinerUParserClient(IHttpClientFactory httpFactory, IRuntimeConfig c
         var zipBytes = await SendBytesDownloadAsync(http, $"{baseUrl}/v1/files/{Uri.EscapeDataString(outputFileId)}"
             + "/content", apiKey, timeout, ct, "下载 MinerU 解析结果");
         var (blocks, images) = ExtractV4Zip(zipBytes);
+        // 只有图没有字（图纸、照片）：和 Word 一样给一条说明块，图片照常入库；打开图片理解后图里的内容也会写成文字
+        if (blocks.Count == 0 && images.Count > 0)
+            blocks.Add(new ParsedBlock("paragraph", $"本文档没有可提取的文字，含 {images.Count} 张图片。", null, null, null, null));
         if (blocks.Count == 0)
             throw new ParseContentException("MinerU 解析结果不含内容块（文件可能为空或全为无法识别的图像）");
         return new ParsedDocument(blocks, images);
@@ -265,9 +268,7 @@ public class MinerUParserClient(IHttpClientFactory httpFactory, IRuntimeConfig c
             if (status is "queued" or "running" or "pending") continue;
             if (status is "failed" or "canceled")
             {
-                terminalError = GetString(state.RootElement, "error")
-                    ?? GetString(state.RootElement, "message")
-                    ?? GetString(state.RootElement, "detail");
+                terminalError = FindError(state.RootElement);
                 throw new ParseContentException($"MinerU 解析{(status == "canceled" ? "已取消" : "失败")}：{Truncate(terminalError ?? "服务未给出原因")}");
             }
             if (status is "completed" or "partial")
@@ -342,6 +343,27 @@ public class MinerUParserClient(IHttpClientFactory httpFactory, IRuntimeConfig c
         => string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
            && string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase)
            && left.Port == right.Port;
+
+    /// <summary>任务失败的原因：可能写在任务上，也可能写在 files[] 里那份文件上；可能是一句话，也可能是 {code, message}。</summary>
+    public static string? FindError(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        foreach (var name in new[] { "error", "message", "detail" })
+        {
+            if (!root.TryGetProperty(name, out var v)) continue;
+            var text = v.ValueKind switch
+            {
+                JsonValueKind.String => v.GetString(),
+                JsonValueKind.Object => GetString(v, "message") ?? GetString(v, "detail") ?? GetString(v, "code"),
+                _ => null,
+            };
+            if (!string.IsNullOrWhiteSpace(text)) return text;
+        }
+        if (root.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
+            foreach (var file in files.EnumerateArray())
+                if (FindError(file) is { } inner) return inner;
+        return null;
+    }
 
     private static string? FindOutputFileId(JsonElement root, string format)
     {
