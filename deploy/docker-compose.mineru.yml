@@ -10,7 +10,12 @@
 # 首次解析会自动下载模型到 mineru-models 卷（几 GB，只下一次）。
 services:
   mineru:
-    image: ${MINERU_IMAGE:-mineru:latest}
+    # 在基础镜像上补一处印章识别的错（见 mineru/Dockerfile），几秒钟构建完，不重新下载模型
+    build:
+      context: ./mineru
+      args:
+        MINERU_BASE_IMAGE: ${MINERU_IMAGE:-mineru:latest}
+    image: htagent-mineru:latest
     entrypoint: mineru-api
     command: ["--host", "0.0.0.0", "--port", "8000"]
     environment:

@@ -124,9 +124,14 @@ docker compose up -d --build        # 改了代码后重建并启动
 不是已删除的 `/file_parse` 接口）。国内网络使用 `china` 目录：
 
 ```bash
-curl -L -o Dockerfile.mineru https://raw.githubusercontent.com/opendatalab/MinerU/master/docker/china/Dockerfile
+curl -L https://raw.githubusercontent.com/opendatalab/MinerU/mineru-4.0.12-released/docker/china/Dockerfile \
+  | sed 's/>=4.0,<5/==4.0.12/' > Dockerfile.mineru
 docker build -t mineru:latest -f Dockerfile.mineru .
 ```
+
+版本要停在 4.0.12：4.1 起去掉了 `/v1/uploads` 和 `/v1/parse/jobs`，后端对不上，PDF 会全部解析失败。
+4.0.12 有一处印章识别的错（报 `Unsupported warp settings`，整份 PDF 失败），第三步启动时会自动构建
+`deploy/mineru/` 补上；版本不对时构建会直接停下并说明原因。
 
 **第二步：验证 GPU 可用**（Docker Desktop 的 WSL2 后端自带 GPU 支持，装好 NVIDIA 驱动即可）
 
