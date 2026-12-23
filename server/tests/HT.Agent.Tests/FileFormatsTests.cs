@@ -38,6 +38,13 @@ public class FileFormatsTests
     }
 
     [Theory]
+    [InlineData("a.pdf")]
+    [InlineData("a.docx")]
+    [InlineData("a.xlsx")]
+    public void 加密软件的开头认得出来(string name)
+        => Assert.Contains("先解密", FileFormats.HeadProblem(name, new byte[] { 0, 0, 0x5B, 0, 0xE5, 0x8B, 0x87, 0x65, 0xF6 }));
+
+    [Theory]
     [InlineData("""{"status":"failed","error":"整单失败"}""", "整单失败")]
     [InlineData("""{"status":"failed","error":{"code":"x","message":"原因在对象里"}}""", "原因在对象里")]
     [InlineData("""{"status":"failed","error":null,"files":[{"error":{"message":"Unsupported file type"}}]}""", "Unsupported file type")]

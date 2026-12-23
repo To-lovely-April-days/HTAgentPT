@@ -35,6 +35,9 @@ public static class FileFormats
         if (head.Length == 0) return "文件是空的（0 字节），请重新上传";
         // PDF 的标记允许前面有少量别的内容；新版 Office 本质是 zip，开头是 PK
         if (pdf ? head.IndexOf("%PDF"u8) >= 0 : head.StartsWith("PK"u8)) return null;
+        // 公司加密软件把原文换掉，开头写一段「[该文…」的提示（UTF-16，前面两个 0）：2026-12-23 服务器上 16 份都是这个开头
+        if (head.StartsWith(new byte[] { 0x00, 0x00, 0x5B, 0x00, 0xE5, 0x8B, 0x87, 0x65 }))
+            return "文件被加密软件加过密，系统读不了：请先解密，再重新上传";
         if (!pdf && head.StartsWith(new byte[] { 0xD0, 0xCF, 0x11, 0xE0 }))
             return "文件加了打开密码，或者其实是老版 Office 格式：用 Office/WPS 打开，去掉密码，另存为 .docx/.xlsx/.pptx 后重新上传";
         var hex = Convert.ToHexString(head[..Math.Min(8, head.Length)]);
