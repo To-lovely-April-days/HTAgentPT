@@ -163,6 +163,9 @@ export const PARSE_LABEL: Record<ParseStatus, string> = {
   // 三维图、CAD、压缩包、视频：读不出文字，不送解析，也不算失败
   StoredOnly: '只存档',
 };
+/** 没成功是因为文件被加密软件加过密（开头和后端 FileFormats 里那句一致）：要上传的人解密重传，和别的失败分开说。 */
+export const isEncrypted = (r: { parseStatus: string; parseError?: string | null }) =>
+  r.parseStatus === 'Failed' && (r.parseError ?? '').startsWith('文件被加密软件加过密');
 export const STRATEGY_LABEL: Record<string, string> = {
   ByHeading: '按章节层级', ByClause: '按条款', ByRow: '按行（表头作前缀）', BySemantic: '按语义段落', General: '通用',
 };

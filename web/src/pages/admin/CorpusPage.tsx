@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post, del, ApiError } from '../../lib/api';
-import { CLS_PILL, CLS_LABEL, PARSE_LABEL } from '../../lib/types';
+import { CLS_PILL, CLS_LABEL, PARSE_LABEL, isEncrypted } from '../../lib/types';
 import type { DocRow, KbRow, ParseJobRow, ParseStatus } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import UploadModal from './UploadModal';
@@ -48,7 +48,7 @@ function chipOf(r: DocRow): Chip {
 function stateOf(r: DocRow): [string, string] {
   if (r.review === 'Pending') return ['等审核', 'var(--cls-int)'];
   if (r.review === 'Rejected') return ['已驳回', 'var(--brand)'];
-  if (r.parseStatus === 'Failed') return ['解析没成功', 'var(--brand)'];
+  if (r.parseStatus === 'Failed') return [isEncrypted(r) ? '文件加密了' : '解析没成功', 'var(--brand)'];
   if (r.parseStatus === 'Waiting') return ['等解析服务', 'var(--cls-int)'];
   if (r.parseStatus === 'Parsed') return ['已入库', 'var(--ok)'];
   if (r.parseStatus === 'NotParsed') return ['还没解析', 'var(--ink-4)'];
@@ -117,7 +117,8 @@ export default function CorpusPage() {
   const submitParse = async (ids: string[]) => {
     setActError(null);
     try {
-      await post('/api/documents/parse', { docIds: ids });
+      // 后端一次最多收 50 份，多的分几批交
+      for (let i = 0; i < ids.length; i += 50) await post('/api/documents/parse', { docIds: ids.slice(i, i + 50) });
       setSelected(new Set());
       refresh();
     } catch (err) {

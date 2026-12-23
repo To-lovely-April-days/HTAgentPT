@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, del, download, get, patch, post } from '../../lib/api';
 import type { DocRow, DocVisibility, DriveDept, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, SharedFileRow, SignupRow, VocabRow } from '../../lib/types';
+import { isEncrypted } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
 import { FileTile } from '../../components/FileTypeIcon';
@@ -63,8 +64,10 @@ const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.mes
 function ExtBadge({ name, size = 30 }: { name: string; size?: number }) {
   return <FileTile name={name} size={size - 2} />;
 }
-function StatusPill({ r }: { r: { review: string; parseStatus: string } }) {
-  const [label, dot] = STAGE[stageOf(r)];
+function StatusPill({ r }: { r: { review: string; parseStatus: string; parseError?: string | null } }) {
+  const st = stageOf(r);
+  const dot = STAGE[st][1];
+  const label = st === 'failed' && isEncrypted(r) ? '文件加密了' : STAGE[st][0];
   return <span className="dv-pill"><i style={{ background: dot }} />{label}</span>;
 }
 
@@ -231,7 +234,7 @@ function FileDetail({ f, mine, approver, categories, folders, depts, myDeptId, m
       : <Step label="部门主管审核" sub={f.reviewerName ? `${f.reviewerName} 通过${f.reviewedAt ? ' · ' + when(f.reviewedAt) : ''}` : '已通过'} state="done" />;
   const parseStep = st === 'done' ? <Step label="解析入库" sub="已入库" state="done" />
     : st === 'stored' ? <Step label="只存档" sub="这种格式读不了内容，原件存着，可以下载" state="done" />
-    : st === 'failed' ? <Step label="解析没成功" sub={f.parseError ?? '管理员会处理'} state="bad" />
+    : st === 'failed' ? <Step label={isEncrypted(f) ? '文件加密了' : '解析没成功'} sub={f.parseError ?? '管理员会处理'} state="bad" />
       : st === 'parsing' ? <Step label="解析入库" sub={f.parseStatus === 'Waiting' ? '解析服务暂时不可用，恢复后自动继续' : '正在解析'} state="now" />
         : <Step label="解析入库" sub="通过后自动开始" state="todo" />;
   return (
@@ -1062,7 +1065,7 @@ export default function FilesPage() {
     const st = stageOf(f);
     const sub = note ?? (st === 'rejected' ? <span className="dv-bad">驳回：{f.reviewNote}</span>
       : st === 'pending' ? (viewingMine ? `等${p?.approverName ?? '管理员'}审核` : `${listing?.ownerName ?? ''} 交的`)
-        : st === 'failed' ? <span className="dv-bad">解析没成功，管理员会处理</span>
+        : st === 'failed' ? <span className="dv-bad" title={f.parseError ?? undefined}>{f.parseError ?? '解析没成功，管理员会处理'}</span>
           : st === 'parsing' ? '审核通过，正在解析' : st === 'stored' ? '只存档，助手读不了里面的内容' : [f.docCategory, f.folderPath].filter(Boolean).join(' · '));
     return (
       <div key={f.id} className={'dv-row dvx-r' + (sel === f.id ? ' on' : '')} onClick={() => setSel(f.id)} onDoubleClick={() => setPreview({ id: f.id, name: f.fileName })}>
