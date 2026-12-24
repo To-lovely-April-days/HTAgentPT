@@ -2,7 +2,8 @@
 // 推什么跟着人走：助手记下的他在做的事排前面，再是他在「你最近在做什么？」里选的方向（标题右边「换方向」能再打开）。
 // 每页穿插 4 份公司资料（同样按这些方向在公司资料库里找最接近的，权限和问答一样），左上角标「公司资料」，点开在平台里看。
 // 点论文卡片在新窗口看原文（DOI）。底下「发现更多科研内容」再取一页。
-import { useEffect, useState } from 'react';
+// 一行排不满时卡片居中（比如论文库连不上、只剩几份公司资料）：列数按宽度算好交给样式，卡片大小和排满时一样。
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { fetchBlobUrl, get } from '../../../lib/api';
 import { Icon } from '../../../components/Icons';
@@ -17,6 +18,17 @@ export function Recommend() {
   const mine = useQuery({ queryKey: ['discover-interests'], staleTime: 300_000, queryFn: () => get<Interests>('/api/discover/interests') });
   const [pickOpen, setPickOpen] = useState(false);
   const [doc, setDoc] = useState<Rec | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    // 每张卡片最窄 240、间隔 10：这个宽度放得下几列
+    const fit = () => el.style.setProperty('--hrc-cols', String(Math.max(1, Math.floor((el.clientWidth + 10) / 250))));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const key = (mine.data?.interests ?? []).join('|');
   const rec = useInfiniteQuery({
     queryKey: ['discover-rec', key], enabled: mine.isSuccess, staleTime: 30 * 60_000,
@@ -35,7 +47,7 @@ export function Recommend() {
         <h2 className="hrc-t">为你推荐</h2>
         {mine.isSuccess && <button type="button" className="hrc-pick" onClick={() => setPickOpen(true)}>换方向</button>}
       </div>
-      <div className="hrc-grid">
+      <div className="hrc-grid" ref={grid}>
         {items.map((x) => x.kind === 'doc' && x.docId ? (
           <button key={'d' + x.docId} type="button" className="hrc-card" onClick={() => setDoc(x)} title={`${x.title}\n${x.meta}`}>
             <span className="hrc-img"><Cover src={x.cover} doc /><span className="hrc-co">公司资料</span></span>
