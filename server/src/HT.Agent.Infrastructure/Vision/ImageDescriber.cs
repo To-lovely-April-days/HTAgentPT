@@ -38,6 +38,7 @@ public class ImageDescriber(IVisionClient vision, IRuntimeConfig config, IConfig
             try
             {
                 if (Volatile.Read(ref stopped) != 0) return;
+                using var slot = await Workers.BackgroundModelGate.EnterAsync(ct);
                 var reply = await vision.DescribeAsync(img.Bytes, img.ContentType, ImageNotes.Prompt, ct);
                 results[i] = ImageNotes.Parse(reply, img.Page, img.Caption, img.Index);
             }

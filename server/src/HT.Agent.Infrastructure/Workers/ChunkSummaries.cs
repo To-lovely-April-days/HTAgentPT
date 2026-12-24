@@ -23,13 +23,12 @@ public static class ChunkSummaries
         var chat = sp.GetService<IChatModelClient>();
         if (chat is null) return result;
 
-        // 一份文档同时写几段。每次调用很短（输出不到 40 个字），模型服务会把同时来的请求合在一起算
-        using var gate = new SemaphoreSlim(5);
+        // 同时写几段由 BackgroundModelGate 管：几份文档一起解析时合起来也不超过它的上限，问答始终有位置
         var failures = 0;
         var tasks = drafts.Select(async (d, i) =>
         {
             if (d.Text.Length < 40 || Volatile.Read(ref failures) >= 5) return;
-            await gate.WaitAsync(ct);
+            using var slot = await BackgroundModelGate.EnterAsync(ct);
             try
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -48,7 +47,6 @@ public static class ChunkSummaries
                 if (Interlocked.Increment(ref failures) == 5)
                     logger.LogWarning("分块说明连续失败，本文档后面的块不再写：{Error}", ex.Message);
             }
-            finally { gate.Release(); }
         });
         await Task.WhenAll(tasks);
         return result;
