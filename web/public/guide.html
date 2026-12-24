@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>资料夹使用教程</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" type="image/png">
 <!-- 字体和系统同一套（随网页发，内网不依赖外网） -->
 <link rel="stylesheet" href="/fonts/fonts.css">
 <style>
@@ -286,7 +286,8 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
   };
   const HOST = /^https?:$/.test(location.protocol) && location.host ? location.host : '内网地址:8080';
   const ic = (n, s = 16, sw = 1.9, c = 'currentColor') => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
-  const LOGO = (s) => `<svg width="${s}" height="${s}" viewBox="0 0 64 64" style="display:block;overflow:visible"><path d="M17 14 V50 M17 33 C25 22, 37 44, 46 31 M46 31 V50" fill="none" stroke="#141414" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="46" cy="16" r="5" fill="#C8102E"/></svg>`;
+  // 平台标志 RTQEN（和系统里用的是同一张图，原图 1552×292）；s 是高度
+  const LOGO = (s) => `<img src="/front/logo-rtqen.png" alt="RTQEN" width="${Math.round(s * 1552 / 292)}" height="${s}" style="display:block;flex-shrink:0">`;
   const EXT = { DOCX: ['#EEF2FA', '#2A4A85'], XLSX: ['#E9F4EE', '#1C6B45'], PDF: ['#FDECEE', '#A00D25'] };
   const ext = (n, s = 30) => { const e = n.split('.').pop().toUpperCase(); const [bg, fg] = EXT[e] || ['#f4f4f5', '#52525b']; return `<span class="u-ext" style="width:${s}px;height:${s}px;background:${bg};color:${fg};font-size:${s > 34 ? 11 : 9}px">${e}</span>`; };
   const STAGE = { pending: ['待审核', 'var(--u-amber)'], rejected: ['已驳回', 'var(--u-red)'], parsing: ['解析中', 'var(--u-blue)'], done: ['已入库', 'var(--u-green)'] };
@@ -323,7 +324,7 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
     const v = mask ? '•'.repeat(val) : val;
     return `<div class="u-in${st.focus === k ? ' focus' : ''}" data-k="${k}"><span class="v${mask ? ' mask' : ''}">${v}</span>${st.focus === k ? '<i class="caret"></i>' : ''}</div>`;
   }
-  function lockup(sub) { return `<div class="u-lock">${LOGO(40)}<div style="display:flex;flex-direction:column;line-height:1.2"><b>HTLAB</b><span>${sub}</span></div></div>`; }
+  function lockup(sub) { return `<div class="u-lock">${LOGO(26)}<span>${sub}</span></div>`; }
   function login(st) {
     return `<div class="u-auth"><div class="u-auth-in">${lockup('资料夹')}<div class="u-note">内部系统，账号由管理员开通</div>
       <div class="u-card"><span class="u-lab">账号</span>${input('u', st, st.u)}<span class="u-lab">口令</span>${input('p', st, st.p, true)}
@@ -435,7 +436,7 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; text-
   function drive(st) {
     const me = st.role === 'head' ? ['王', '王建国', '销售部 · 主管'] : ['张', '张伟', '员工'];
     const side = st.mode === 'queue' ? review(st) : st.sel ? detail(st) : '';
-    return `<div class="u-shell"><div class="u-top">${LOGO(24)}<b>HTLAB</b><span class="sub">资料夹</span>
+    return `<div class="u-shell"><div class="u-top">${LOGO(20)}<span class="sub">资料夹</span>
       <div class="u-top-r"><span class="u-me"><span class="u-ava">${me[0]}</span><div><b>${me[1]}</b><small>${me[2]}</small></div></span><span style="display:flex;align-items:center;gap:6px">${ic('logout', 15)}退出</span></div></div>
       <div class="u-main"><div class="u-head"><div><h2>资料夹</h2><p>${st.role === 'head' ? '自己的资料放这里；本部门交上来的资料也在这里审' : '自己的资料放这里：拖进来就上传，部门主管审核通过后入库'}</p></div>
       <div class="u-head-a"><span class="u-search" data-k="search">${ic('search', 15)}在资料夹里找文件</span><span class="u-tog"><span class="on">${ic('list', 15)}</span><span>${ic('grid', 15)}</span></span>

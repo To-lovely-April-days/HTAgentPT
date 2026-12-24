@@ -1864,30 +1864,11 @@ a:hover { color: var(--accent); }
 /* 文件图标（折角纸 + 色带） */
 .ft-doc { display: block; flex: 0 0 auto; filter: drop-shadow(0 1px 1px rgba(16, 24, 40, .08)); }
 
-/* 标志横排：后面的小字用一条竖线隔开；登录页（big）小字放到标志下面 */
+/* 标志横排：后面的小字用一条竖线隔开 */
 .brand-lockup.rt { gap: 10px; }
 .brand-lockup.rt > span { padding-left: 10px; border-left: 1px solid var(--line-strong); font-size: 12.5px; color: var(--ink-3); line-height: 16px; }
-.brand-lockup.rt.big { flex-direction: column; align-items: center; gap: 12px; }
-.brand-lockup.rt.big > span { padding-left: 0; border-left: none; font-size: 12px; letter-spacing: .14em; color: var(--ink-3); }
+.brand-img { display: block; flex-shrink: 0; user-select: none; -webkit-user-drag: none; }
 
-/* 首页标志：红泡在 t → C → h → e → m → E 上一个一个跳，落到哪个字母那个字母轻轻一压，再跳回 t */
-.rt-hopping .rt-hop { transform-box: fill-box; transform-origin: center; animation: rt-hop 7s linear infinite; }
-.rt-hopping .rt-b2 { transform-box: fill-box; transform-origin: center; animation: rt-drift 3.5s ease-in-out infinite alternate; }
-@keyframes rt-drift { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(1.5px, -3px); opacity: .55; } }
-@keyframes rt-hop { 0% { transform:translate(0,0) } 14% { transform:translate(0,-2.5px) } 30% { transform:translate(0,0); animation-timing-function:cubic-bezier(.3,0,.6,1) } 33.5% { transform:translate(44.8px,-18.0px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 37% { transform:translate(89.5px,28.6px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 40.5% { transform:translate(103.8px,10.6px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 44% { transform:translate(118.0px,28.6px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 47.5% { transform:translate(138.4px,10.6px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 51% { transform:translate(158.9px,44.4px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 54.5% { transform:translate(177.3px,26.4px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 58% { transform:translate(195.7px,44.4px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 61.5% { transform:translate(215.2px,10.6px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 65% { transform:translate(234.8px,28.6px) scale(1.12,.86); animation-timing-function:cubic-bezier(0,.4,.6,1) } 72% { transform:translate(117px,-30px); animation-timing-function:cubic-bezier(.4,0,1,.6) } 79% { transform:translate(0,0) scale(1.12,.86); animation-timing-function:ease-out } 83% { transform:translate(0,0) } 100% { transform:translate(0,0) } }
-.rt-hopping .rt-l0 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit0 7s linear infinite; }
-@keyframes rt-hit0 { 0%, 36%, 40%, 100% { transform: none; } 37.6% { transform: translateY(2.5px) scaleY(.93); } }
-.rt-hopping .rt-l1 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit1 7s linear infinite; }
-@keyframes rt-hit1 { 0%, 43%, 47%, 100% { transform: none; } 44.6% { transform: translateY(2.5px) scaleY(.93); } }
-.rt-hopping .rt-l2 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit2 7s linear infinite; }
-@keyframes rt-hit2 { 0%, 50%, 54%, 100% { transform: none; } 51.6% { transform: translateY(2.5px) scaleY(.93); } }
-.rt-hopping .rt-l3 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit3 7s linear infinite; }
-@keyframes rt-hit3 { 0%, 57%, 61%, 100% { transform: none; } 58.6% { transform: translateY(2.5px) scaleY(.93); } }
-.rt-hopping .rt-l4 { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-hit4 7s linear infinite; }
-@keyframes rt-hit4 { 0%, 64%, 68%, 100% { transform: none; } 65.6% { transform: translateY(2.5px) scaleY(.93); } }
-@media (prefers-reduced-motion: reduce) {
-  .rt-hopping .rt-hop, .rt-hopping .rt-b2, .rt-hopping [class^="rt-l"] { animation: none; }
-}
 
 /* 对话右侧「这次用到的」：只在对话里出现；窄屏不显示 */
 .used { flex: 0 0 272px; min-width: 0; height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel);
@@ -1921,27 +1902,49 @@ a:hover { color: var(--accent); }
 .side.min .side-new { width: 40px; align-self: center; }
 @media (prefers-reduced-motion: reduce) { .side, .side-collapse svg { transition: none; } }
 
-/* 进场动画（components/Splash.tsx）：灰底细网格上，rt ChemE 一笔一笔画出来，红泡弹出，再淡出 */
+/* 进场动画（components/Splash.tsx）：灰底细网格上，灰色的 RTQEN 先出来，一滴试剂落进 Q 里，
+   颜色从落点向外扩散到整个标志，烧瓶和字母里冒气泡，再淡出。图到了（.go）才开演 */
 .splash { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; cursor: pointer;
   background-color: var(--bg);
   background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size: 28px 28px; background-position: center; transition: opacity .5s ease .1s; }
 .splash.out { opacity: 0; pointer-events: none; }
-.splash-box { display: flex; flex-direction: column; align-items: center; gap: 20px; }
-.splash-sub { font-size: 13px; letter-spacing: .32em; margin-right: -.32em; color: var(--ink-3); opacity: 0; animation: splash-fade .5s ease 1.9s forwards; }
+.splash-box { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.splash-sub { font-size: 13px; letter-spacing: .32em; margin-right: -.32em; color: var(--ink-3); opacity: 0; }
+.splash-box.go .splash-sub { animation: splash-fade .5s ease 1.7s forwards; }
 .splash-skip { position: absolute; bottom: 28px; font-size: 11.5px; color: var(--ink-4); opacity: 0; animation: splash-fade .4s ease 1s forwards; }
 .splash.out .splash-sub, .splash.out .splash-skip { opacity: 0; animation: none; transition: opacity .2s; }
 @keyframes splash-fade { to { opacity: 1; } }
-.rt-draw .rt-pr, .rt-draw .rt-pt, .rt-draw .rt-div, .rt-draw [class^="rt-l"] { stroke-dasharray: 1; stroke-dashoffset: 1; animation: rt-drawln .6s cubic-bezier(.6,0,.3,1) forwards; }
-.rt-draw .rt-pr { animation-delay: .15s; }
-.rt-draw .rt-pt { animation-delay: .45s; animation-duration: .7s; }
-.rt-draw .rt-div { animation-delay: 1.2s; animation-duration: .4s; }
-.rt-draw [class^="rt-l"] { animation-delay: calc(1.3s + var(--i, 0) * .11s); animation-duration: .5s; }
-@keyframes rt-drawln { to { stroke-dashoffset: 0; } }
-.rt-draw .rt-b1 { transform-box: fill-box; transform-origin: center; animation: rt-pop .55s cubic-bezier(.3,1.7,.5,1) 1s both; }
-.rt-draw .rt-b2 { transform-box: fill-box; transform-origin: center; animation: rt-pop2 .6s ease-out 1.2s both; }
-@keyframes rt-pop { from { transform: translateY(14px) scale(0); } }
-@keyframes rt-pop2 { from { transform: translateY(10px) scale(.3); opacity: 0; } }
+/* 落点：Q 里的液面，在标志的 48.6% , 60% 处 */
+.sl { position: relative; width: min(420px, 76vw); aspect-ratio: 1552 / 292; --hx: 48.6%; --hy: 60%; }
+.sl img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+.sl-ghost { filter: grayscale(1) brightness(1.5); opacity: 0; }
+.sl-color { clip-path: circle(0% at var(--hx) var(--hy)); }
+.go .sl-ghost { animation: sl-ghost 1.9s ease both; }
+.go .sl-color { animation: sl-spread 1s cubic-bezier(.3, .6, .3, 1) .62s both, sl-settle .5s ease-out 1.5s; }
+@keyframes sl-ghost { 0% { opacity: 0; } 16%, 80% { opacity: .26; } 100% { opacity: 0; } }
+@keyframes sl-spread { from { clip-path: circle(0% at var(--hx) var(--hy)); } to { clip-path: circle(90% at var(--hx) var(--hy)); } }
+@keyframes sl-settle { 40% { transform: scale(1.025); } }
+/* 试剂：一滴从上面落下来，落到液面压扁、消失 */
+.sl-drop { position: absolute; left: var(--hx); top: var(--hy); width: 11px; height: 11px; margin: -11px 0 0 -5.5px; opacity: 0;
+  border-radius: 0 50% 50% 50%; background: linear-gradient(135deg, #1DB8F6, #2D43EA 55%, #8B3DF6); }
+.go .sl-drop { animation: sl-fall .5s cubic-bezier(.55, 0, .9, .5) .14s both; }
+@keyframes sl-fall { 0% { opacity: 0; transform: translateY(-150px) rotate(45deg); } 18% { opacity: 1; }
+  92% { opacity: 1; transform: translateY(0) rotate(45deg); } 100% { opacity: 0; transform: translateY(3px) scale(1.5, .3) rotate(45deg); } }
+/* 落下去的那一圈波纹 */
+.sl-ring { position: absolute; left: var(--hx); top: var(--hy); width: 92px; height: 34px; margin: -17px 0 0 -46px; opacity: 0;
+  border-radius: 50%; border: 1.6px solid #4B5BF0; }
+.go .sl-ring { animation: sl-ring .75s ease-out .62s both; }
+@keyframes sl-ring { 0% { opacity: .85; transform: scale(.12); } 100% { opacity: 0; transform: scale(1); } }
+/* 气泡：颜色扩散过去之后往上冒，一边升一边晃，升到头散掉；一直冒到动画结束 */
+.sl-bub { position: absolute; border-radius: 50%; opacity: 0; background: #2D43EA; }
+.sl-bub.c0 { background: #1DB8F6; } .sl-bub.c2 { background: #8B3DF6; }
+.sl-bub.hollow { background: none; border: 1.4px solid #2D43EA; }
+.sl-bub.hollow.c0 { border-color: #1DB8F6; } .sl-bub.hollow.c2 { border-color: #8B3DF6; }
+.go .sl-bub { animation: sl-bub 1.5s ease-in calc(1s + var(--d, 0s)) infinite; }
+@keyframes sl-bub { 0% { opacity: 0; transform: translate(0, 0) scale(.3); } 16% { opacity: .9; transform: translate(1.5px, calc(var(--rise) * .16)) scale(1); }
+  50% { transform: translate(-2px, calc(var(--rise) * .55)) scale(1); } 82% { opacity: .7; }
+  100% { opacity: 0; transform: translate(2px, var(--rise)) scale(1.3); } }
 /* 外框跟着进来：侧栏从左滑进，主区往上浮 */
 .splash.out ~ .side { animation: splash-l .6s cubic-bezier(.2,.8,.2,1) both; }
 .splash.out ~ .shell-main { animation: splash-up .6s cubic-bezier(.2,.8,.2,1) .08s both; }
@@ -2350,15 +2353,6 @@ section.st-sec { margin-bottom: 22px; }
 
 @media (max-width: 640px) { .lit-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lit-kv { grid-template-columns: 64px minmax(0, 1fr); } }
 
-/* 登录页标志（设计稿「登录页 · 标志动画」A）：一笔一笔写出来，写完红泡轻轻呼吸、小空心泡飘一飘；小字等标志写完再浮出来 */
-.rt-draw.rt-breathe .rt-b1 { animation: rt-pop .55s cubic-bezier(.3,1.7,.5,1) 1s both, rt-breath 3.2s ease-in-out 2.4s infinite; }
-.rt-draw.rt-breathe .rt-b2 { animation: rt-pop2 .6s ease-out 1.2s both, rt-drift 3.6s ease-in-out 2.6s infinite alternate; }
-@keyframes rt-breath { 0%, 100% { transform: none; } 50% { transform: translateY(-1px) scale(1.08); } }
-.auth-sub { opacity: 0; animation: splash-fade .5s ease 1.6s forwards; }
-@media (prefers-reduced-motion: reduce) {
-  .rt-draw .rt-pr, .rt-draw .rt-pt, .rt-draw .rt-div, .rt-draw [class^="rt-l"] { animation: none; stroke-dashoffset: 0; }
-  .rt-draw .rt-b1, .rt-draw .rt-b2, .auth-sub { animation: none; opacity: 1; }
-}
 
 /* 回答正文（设计稿「回答怎么展示」B 结论先行）：开头的「结论：」单独一块；「名称：值」清单排成名字 — 值两列 */
 .pconcl { margin: 2px 0 12px; padding: 10px 14px 11px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-bg); }

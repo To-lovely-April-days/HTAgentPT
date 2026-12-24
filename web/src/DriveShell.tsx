@@ -26,7 +26,7 @@ export default function DriveShell() {
     <div className="dshell">
       <Splash sub="资料夹" />
       <header className="dshell-top">
-        <NavLink to="/drive" end className="dshell-brand" aria-label="资料夹"><BrandLockup size={24} sub="资料夹" /></NavLink>
+        <NavLink to="/drive" end className="dshell-brand" aria-label="资料夹"><BrandLockup size={20} sub="资料夹" /></NavLink>
         <span className="dshell-r">
           <HelpButton />
           {ADMIN_PERMS.some(has) && <NavLink to="/admin" className="dshell-a"><Icon name="settings" size={15} />管理后台</NavLink>}

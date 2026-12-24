@@ -6,7 +6,7 @@ import type { ApprovalSummary, LitTaskRow } from './lib/types';
 import { adminNavFor, canEnterAdmin } from './pages/admin/AdminLayout';
 import { useAuth } from './lib/auth';
 import { ClsBadge } from './components/Common';
-import { BrandLockup } from './components/BrandLogo';
+import { BrandLockup, BrandLogo } from './components/BrandLogo';
 import { Icon } from './components/Icons';
 import { Splash } from './components/Splash';
 import { Perm } from './lib/types';
@@ -170,7 +170,7 @@ export default function Shell() {
         <MenuTourHost uid={profile.id} steps={tourSteps} ready={tourReady} />
         <aside className="fs" aria-label="导航">
           <div className="fs-top">
-            {!min && <NavLink to="/chat" className="fs-logo" aria-label="首页"><img src="/front/logo-rtqen.png" alt="RTQEN" width={90} height={16} /></NavLink>}
+            {!min && <NavLink to="/chat" className="fs-logo" aria-label="首页"><BrandLogo size={18} /></NavLink>}
             {!min && canChat && (
               <button type="button" className="fs-ic" title="找任务" aria-label="找任务"
                 onClick={() => nav('/chat', { state: { search: Date.now() } })}><Icon name="search" size={18} stroke={1.7} /></button>
@@ -270,7 +270,7 @@ export default function Shell() {
       {/* 顶栏（和设计稿一样）：左边标志，中间各功能入口（选中的图标变成靛蓝实心圆、字加粗），右边 ? 教程、管理后台和自己 */}
       <header className="app-top">
         <NavLink to={inAdmin ? '/admin' : (topNav[0]?.to ?? '/chat')} end className="app-brand" aria-label={inAdmin ? '后台首页' : '首页'}>
-          <BrandLockup size={22} sub={inAdmin ? '管理后台' : undefined} />
+          <BrandLockup size={20} sub={inAdmin ? '管理后台' : undefined} />
         </NavLink>
         {!inAdmin && (
           <nav className="app-nav" aria-label="功能">

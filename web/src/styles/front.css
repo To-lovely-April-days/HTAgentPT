@@ -10,10 +10,10 @@
 .fs-min .fs { flex-basis: 64px; width: 64px; padding-left: 10px; padding-right: 10px; align-items: center; }
 .fs button { font-family: inherit; }
 
-/* 标志（13,36 · 90×16）、放大镜、收起 */
+/* 标志（高 18）、放大镜、收起 */
 .fs-top { display: flex; align-items: center; height: 22px; margin-right: -7px; gap: 7px; flex-shrink: 0; }
 .fs-logo { display: block; margin: 0 auto 0 1px; line-height: 0; }
-.fs-logo img { display: block; width: 90px; height: 16px; }
+.fs-logo img { display: block; }
 .fs-ic { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px;
   background: none; color: #191918; cursor: pointer; padding: 0; }
 .fs-ic:hover { background: #E9EDF7; }
