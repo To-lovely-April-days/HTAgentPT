@@ -703,9 +703,14 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .dvx .dv-row:hover { background: #FAFAFB; }
 .dvx .dv-row.on, .dvx .dv-row.on:hover { background: #F4F2FF; }
 .dvx .dv-row.dv-hd { min-height: 28px; margin: 0; padding: 0 16px; border: 0; background: #F5F5F5; font-size: 15px; font-weight: 400; letter-spacing: 0; color: #303030; }
-.dvx .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 160px 92px 120px 196px; gap: 8px; }
-.dvx .dv-rt-b.side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 92px 120px; }
+.dvx .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 160px 108px 120px 196px; gap: 8px; }
+.dvx .dv-rt-b.side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 108px 120px; }
 .dvx .dv-rt-b.side .dvx-r > :nth-child(3), .dvx .dv-rt-b.side .dvx-r > :nth-child(6) { display: none; }
+/* 窗口窄的时候「谁能查到」那一列收起来（drive.css 里的规则），列也要跟着少一格，不然「操作」会挤到状态上 */
+@media (max-width: 1100px) {
+  .dvx .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 160px 108px 196px; }
+  .dvx .dv-rt-b.side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 108px; }
+}
 .dvx-ck { display: grid; place-items: center; }
 .dvx-ck input { width: 15px; height: 15px; margin: 0; accent-color: var(--fs-primary); cursor: pointer; }
 .dvx .dv-c-n { font-size: 15px; font-weight: 400; color: #303030; }
@@ -713,8 +718,7 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .dvx-date { font-size: 14.5px; color: #303030; font-variant-numeric: tabular-nums; text-align: center; }
 .dvx .dv-row.dv-hd.dvx-r > span:nth-child(3), .dvx .dv-row.dv-hd.dvx-r > span:nth-child(4), .dvx .dv-row.dv-hd.dvx-r > span:nth-child(6) { text-align: center; }
 .dvx .dvx-r > span:nth-child(4) { display: flex; justify-content: center; }
-.dvx .dv-pill { height: 20px; padding: 0 6px; gap: 5px; border-radius: 2px; background: #EDEDED; font-size: 13.5px; line-height: 20px; color: #444; }
-.dvx .dv-pill i { width: 6px; height: 6px; }
+.dvx .dv-pill { font-size: 13px; }
 .dvx-ops { display: flex; justify-content: center; gap: 12px; }
 .dvx-ops button { border: 0; padding: 0; background: none; font: inherit; font-size: 14.5px; color: #6F5BFF; cursor: pointer; white-space: nowrap; }
 .dvx-ops button:hover { color: var(--fs-primary); text-decoration: underline; }

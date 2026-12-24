@@ -71,7 +71,7 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 .dv-chips button b { font-weight: 600; }
 .dv-chips button.on { background: var(--accent-bg); color: var(--accent-ink); border-color: var(--accent-line); }
 .dv-list { flex: 1; min-height: 0; overflow-y: auto; }
-.dv-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 150px 72px 76px; gap: 12px; align-items: center; min-height: 52px; padding: 6px 14px;
+.dv-row { display: grid; grid-template-columns: minmax(0, 1fr) 108px 150px 72px 76px; gap: 12px; align-items: center; min-height: 52px; padding: 6px 14px;
   border-bottom: 1px solid #f1f1f3; cursor: pointer; }
 .dv-row:hover { background: #fafafa; }
 .dv-row.on { background: var(--accent-bg); }
@@ -92,8 +92,15 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 .dv-fold-a button { border: 0; background: none; color: var(--ink-3); padding: 4px; border-radius: 6px; cursor: pointer; display: inline-flex; }
 .dv-fold-a button:hover { color: var(--ink); background: #ececec; }
 .dv-trash-a { display: flex; justify-content: flex-end; gap: 6px; }
-.dv-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
-.dv-pill i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+/* 状态标签：浅色底、同色细边、深色字，左边一个线条图标。绿＝好了，黄＝等人，浅蓝＝正在做，浅橙＝有问题，灰＝不处理 */
+.dv-pill { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; box-sizing: border-box; border: 1px solid; border-radius: 6px;
+  font-size: 12.5px; font-weight: 500; line-height: 1; white-space: nowrap; flex-shrink: 0; }
+.dv-pill svg { flex-shrink: 0; }
+.dv-pill.ok { background: #C9F7D5; border-color: #9BE5B0; color: #14532D; }
+.dv-pill.wait { background: #FDF3B8; border-color: #EADB8C; color: #3F3606; }
+.dv-pill.go { background: #D9F5FB; border-color: #B2E1EC; color: #164E63; }
+.dv-pill.bad { background: #FDEBD8; border-color: #EBCBA2; color: #5A2E0A; }
+.dv-pill.mute { background: #F1F2F4; border-color: #DDE0E5; color: #4B5563; }
 .dv-grid { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start; }
 .dv-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
   font: inherit; font-size: 12.5px; cursor: pointer; text-align: center; min-width: 0; }
@@ -187,7 +194,7 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 @media (max-width: 1100px) {
   .dv-tree { width: 180px; }
   .dv-side, .dv-side.review { width: 270px; }
-  .dv-row:not(.trash) { grid-template-columns: minmax(0, 1fr) 92px 124px; }
+  .dv-row:not(.trash) { grid-template-columns: minmax(0, 1fr) 108px 124px; }
   .dv-row:not(.trash) > :nth-child(4), .dv-row:not(.trash) > :nth-child(5) { display: none; }
 }
 @media (max-width: 760px) {

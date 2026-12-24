@@ -25,10 +25,11 @@ function stageOf(r: { review: string; parseStatus: string }): Stage {
   if (r.parseStatus === 'StoredOnly') return 'stored';
   return 'parsing';
 }
-const STAGE: Record<Stage, [string, string]> = {
-  pending: ['待审核', '#D97706'], rejected: ['已驳回', 'var(--brand)'], parsing: ['解析中', '#2563EB'],
-  failed: ['解析没成功', 'var(--brand)'], done: ['已入库', '#15803D'],
-  stored: ['只存档', 'var(--ink-4)'],
+/** 每种状态：名字、标签的颜色（drive.css 的 .dv-pill.ok / wait / go / bad / mute）、左边的图标。 */
+const STAGE: Record<Stage, [label: string, tone: string, icon: string]> = {
+  pending: ['待审核', 'wait', 'clock'], rejected: ['已驳回', 'bad', 'undo'], parsing: ['解析中', 'go', 'refresh'],
+  failed: ['解析没成功', 'bad', 'warn'], done: ['已入库', 'ok', 'circleCheck'],
+  stored: ['只存档', 'mute', 'archive'],
 };
 const CHIPS: { key: 'all' | Stage; label: string }[] = [
   { key: 'all', label: '全部' }, { key: 'pending', label: '待审核' }, { key: 'rejected', label: '已驳回' },
@@ -66,9 +67,8 @@ function ExtBadge({ name, size = 30 }: { name: string; size?: number }) {
 }
 function StatusPill({ r }: { r: { review: string; parseStatus: string; parseError?: string | null } }) {
   const st = stageOf(r);
-  const dot = STAGE[st][1];
-  const label = st === 'failed' && isEncrypted(r) ? '文件加密了' : STAGE[st][0];
-  return <span className="dv-pill"><i style={{ background: dot }} />{label}</span>;
+  const locked = st === 'failed' && isEncrypted(r);
+  return <span className={'dv-pill ' + STAGE[st][1]}><Icon name={locked ? 'lock' : STAGE[st][2]} size={13} stroke={2} />{locked ? '文件加密了' : STAGE[st][0]}</span>;
 }
 
 /** 弹窗：标题、内容、按钮。Esc、点外面关。 */
