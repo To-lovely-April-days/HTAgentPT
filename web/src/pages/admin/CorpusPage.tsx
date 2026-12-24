@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 // FR-1.7 失败必须给出具体原因；10.3 「等待」与「失败」是两回事，分开呈现。
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { get, post, del, ApiError } from '../../lib/api';
+import { get, post, del, download, ApiError } from '../../lib/api';
 import { CLS_PILL, CLS_LABEL, PARSE_LABEL, isEncrypted } from '../../lib/types';
 import type { DocRow, KbRow, ParseJobRow, ParseStatus } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
@@ -140,6 +140,12 @@ export default function CorpusPage() {
     } catch (err) {
       setActError(err instanceof ApiError ? err.message : '重新解析失败');
     }
+  };
+
+  const saveOriginal = async (r: DocRow) => {
+    setActError(null);
+    try { await download(`/api/files/${r.id}`, r.fileName); }
+    catch (err) { setActError(err instanceof ApiError ? err.message : '下载失败'); }
   };
 
   const reparseAll = async () => {
@@ -323,6 +329,7 @@ export default function CorpusPage() {
                     <button className="gbtn cp-b" onClick={() => void reparse(cur.id)}>重新解析</button>
                   </>
                 )}
+                <button className="gbtn cp-b" onClick={() => void saveOriginal(cur)}><Icon name="download" size={14} />下载原件</button>
                 <button className="gbtn cp-b cp-del" onClick={() => void removeDocs([cur.id], cur.title)}>删除</button>
               </div>
               <p className="cp-tip">上传后不会自动解析：解析占算力，和在线问答共用一批资源，挑好再提交。</p>
