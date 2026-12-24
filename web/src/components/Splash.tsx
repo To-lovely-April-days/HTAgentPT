@@ -1,6 +1,7 @@
 // 进场动画：打开网页时播一次「滴一滴试剂，反应开始」——
 // 灰色的 RTQEN 先出来，一滴试剂落进 Q 里，颜色从落点向外扩散到整个标志，烧瓶和字母里冒出气泡；约 3 秒后淡出。
-// 同一个浏览器窗口只播一次（刷新、换页都不再播）；点一下或按任意键跳过；系统开了「减少动态效果」就不播。
+// 每次登录进来播一次；之后在同一个标签页里刷新、换页都不再播。点一下或按任意键跳过。
+// 系统开了「减少动态效果」：不落液滴、不冒泡，彩色标志淡出来停一下就走。
 // 样式在 global.css 的 .splash / .sl。
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { LOGO_SRC_LG } from './BrandLogo';
@@ -16,16 +17,23 @@ const BUBBLES: [x: number, y: number, size: number, delay: number, rise: number,
 ];
 
 function shouldPlay(): boolean {
-  try {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
-    return sessionStorage.getItem(KEY) !== '1';
-  } catch { return false; }
+  try { return sessionStorage.getItem(KEY) !== '1'; } catch { return false; }
+}
+
+function reducedMotion(): boolean {
+  try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+}
+
+/** 登录成功时叫一下：这次进来要播开场动画（退出再登录、换个账号登录都算）。 */
+export function armSplash() {
+  try { sessionStorage.removeItem(KEY); } catch { /* 存不了就算了 */ }
 }
 
 export function Splash({ sub }: { sub: string }) {
   const [stage, setStage] = useState<'on' | 'out' | 'gone'>(() => (shouldPlay() ? 'on' : 'gone'));
   // 图到了才开演，不然动画放完了标志还没出来；等 1.2 秒还没到也开演，不卡在这里
   const [ready, setReady] = useState(false);
+  const [calm] = useState(reducedMotion);
   const img = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
@@ -40,9 +48,9 @@ export function Splash({ sub }: { sub: string }) {
 
   useEffect(() => {
     if (stage !== 'on' || !ready) return;
-    const t = setTimeout(() => setStage('out'), 3000);
+    const t = setTimeout(() => setStage('out'), calm ? 1800 : 3000);
     return () => clearTimeout(t);
-  }, [stage, ready]);
+  }, [stage, ready, calm]);
 
   useEffect(() => {
     if (stage !== 'out') return;
@@ -53,7 +61,7 @@ export function Splash({ sub }: { sub: string }) {
   if (stage === 'gone') return null;
   return (
     <div className={'splash' + (stage === 'out' ? ' out' : '')} onClick={() => setStage('out')} aria-hidden="true">
-      <div className={'splash-box' + (ready ? ' go' : '')}>
+      <div className={'splash-box' + (ready ? ' go' : '') + (calm ? ' calm' : '')}>
         <div className="sl">
           <img className="sl-ghost" src={LOGO_SRC_LG} alt="" draggable={false} />
           <img className="sl-color" src={LOGO_SRC_LG} alt="" draggable={false}

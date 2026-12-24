@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { get, post, setToken, getToken, setSessionEndHandler, terminalId } from './api';
 import type { LoginResponse, UserProfile } from './types';
+import { armSplash } from '../components/Splash';
 
 interface AuthState {
   profile: UserProfile | null;
@@ -45,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       username, password, terminalId: terminalId(), terminalName: navigator.userAgent.slice(0, 60),
     });
     setToken(resp.token);
+    armSplash(); // 每次登录进来都播一次开场动画
     setProfile(resp.profile);
     setEndedReason(null);
     return resp;
