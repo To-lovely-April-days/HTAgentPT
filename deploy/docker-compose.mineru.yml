@@ -16,8 +16,13 @@ services:
       args:
         MINERU_BASE_IMAGE: ${MINERU_IMAGE:-mineru:latest}
     image: htagent-mineru:latest
-    entrypoint: mineru-api
-    command: ["--host", "0.0.0.0", "--port", "8000"]
+    # 每次启动先清空收到的文件。MinerU 按文件指纹认旧文件，不看内容是不是完整：2026-12-24 服务器突然重启，
+    # 正在存的一份 PDF 只剩 0 字节，之后每次重新解析都拿到这份空的（Unsupported file type: empty）。
+    # 任务记录只在内存里，重启后旧文件本来就用不上；原件在我们自己的文件目录，清掉不丢东西。
+    # 目录要写明：不写的话 4.0.11 / 4.0.12 会存到容器的工作目录 /vllm-workspace 里，重启也不清。
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - rm -rf /tmp/mineru-uploads && exec mineru-api --host 0.0.0.0 --port 8000 --upload-dir /tmp/mineru-uploads
     environment:
       # 国内网络用 modelscope 拉模型更稳；海外可改 huggingface
       MINERU_MODEL_SOURCE: ${MINERU_MODEL_SOURCE:-modelscope}
