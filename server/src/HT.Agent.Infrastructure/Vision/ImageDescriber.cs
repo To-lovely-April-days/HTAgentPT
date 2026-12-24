@@ -28,28 +28,37 @@ public class ImageDescriber(IVisionClient vision, IRuntimeConfig config, IConfig
         var picked = ImageNotes.Select(
             images.Select((i, k) => (i, k)).Where(x => IsSupported(x.i.ContentType))
                 .Select(x => new ImageNotes.Candidate(x.i.Bytes, x.i.ContentType, x.i.Caption, x.i.PageNo, x.k + 1)), max);
-        var notes = new List<ImageNotes.Note>();
-        foreach (var img in picked)
+        // 几张图同时看（原来一张看完再看下一张，30 张图要排很久）；结果按原来的顺序放回去
+        var results = new ImageNotes.Note?[picked.Count];
+        var stopped = 0;
+        using var gate = new SemaphoreSlim(AtOnce);
+        await Task.WhenAll(picked.Select(async (img, i) =>
         {
-            ct.ThrowIfCancellationRequested();
+            await gate.WaitAsync(ct);
             try
             {
+                if (Volatile.Read(ref stopped) != 0) return;
                 var reply = await vision.DescribeAsync(img.Bytes, img.ContentType, ImageNotes.Prompt, ct);
-                if (ImageNotes.Parse(reply, img.Page, img.Caption, img.Index) is { } note) notes.Add(note);
+                results[i] = ImageNotes.Parse(reply, img.Page, img.Caption, img.Index);
             }
             catch (VisionUnavailableException ex)
             {
-                logger.LogWarning("看图不可用，《{Doc}》剩余图片跳过：{Reason}", docName, ex.Message);
-                break;
+                // 模型不收图：还没开始看的都不看了（已经发出去的那一两张会各自回来）
+                if (Interlocked.Exchange(ref stopped, 1) == 0)
+                    logger.LogWarning("看图不可用，《{Doc}》剩余图片跳过：{Reason}", docName, ex.Message);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
-                // 单张超时或接口抖一下：跳过这张，接着看下一张
+                // 单张超时或接口抖一下：跳过这张，别的照常看
                 logger.LogWarning("《{Doc}》一张图片没看成：{Reason}", docName, ex.Message);
             }
-        }
-        return notes;
+            finally { gate.Release(); }
+        }));
+        return results.Where(n => n is not null).Select(n => n!).ToList();
     }
+
+    /// <summary>一份文档同时看几张图。</summary>
+    private const int AtOnce = 3;
 
     /// <summary>看图模型收的格式（SVG 是矢量文本，模型不认，跳过）。</summary>
     private static bool IsSupported(string contentType)

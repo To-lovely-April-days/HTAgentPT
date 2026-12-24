@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using HT.Agent.Application.Abstractions;
 using HT.Agent.Application.Dtos;
 using HT.Agent.Application.Logic;
@@ -22,14 +23,25 @@ public class ParseWorker(
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan WaitingRetryBase = TimeSpan.FromSeconds(30);
 
+    /// <summary>读文档（MinerU）这一步一次只做一份：它本身很快（几十页十来秒），占的是显卡内存，几份一起读可能把显存挤爆。
+    /// 真正花时间的是后面的看图、写说明、算向量，那些才几份同时做。</summary>
+    private static readonly SemaphoreSlim ParseGate = new(1, 1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // 同时做几份（parser.concurrency）。哪一份先做完就马上补下一份，不等同一批的都做完——
+        // 不然一份大文档会让另外几个空位一直闲着。
+        var running = new List<Task>();
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                var worked = await RunOnceAsync(stoppingToken);
-                if (!worked) await Task.Delay(PollInterval, stoppingToken);
+                running.RemoveAll(t => t.IsCompleted);
+                var ids = await ClaimAsync(running.Count, stoppingToken);
+                foreach (var id in ids) running.Add(RunJobAsync(id, stoppingToken));
+                // 没有新任务可领（队列空了，或位置满了）：等到有一份做完，或过几秒再看
+                if (ids.Count == 0)
+                    await Task.WhenAny(running.Append(Task.Delay(PollInterval, stoppingToken)));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             catch (Exception ex)
@@ -38,15 +50,24 @@ public class ParseWorker(
                 await Task.Delay(PollInterval, stoppingToken);
             }
         }
+        await Task.WhenAll(running);
     }
 
-    /// <summary>取一批任务并处理。返回是否处理了任务。</summary>
-    internal async Task<bool> RunOnceAsync(CancellationToken ct)
+    /// <summary>做一份，出什么错都只记日志——它在后台跑，错了不能把整个工作器带停。</summary>
+    private async Task RunJobAsync(Guid jobId, CancellationToken ct)
+    {
+        try { await ProcessAsync(jobId, ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { logger.LogError(ex, "解析任务 {JobId} 处理时出错", jobId); }
+    }
+
+    /// <summary>领任务：标成「进行中」并返回它们的编号。<paramref name="inFlight"/> 是这个进程里正在做的份数，领到的不会让总数超过并发上限。</summary>
+    internal async Task<List<Guid>> ClaimAsync(int inFlight, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var config = scope.ServiceProvider.GetRequiredService<IRuntimeConfig>();
-        var concurrency = Math.Max(1, await config.GetIntAsync(ConfigKeys.ParserConcurrency, 1, ct));
+        var concurrency = Math.Max(1, await config.GetIntAsync(ConfigKeys.ParserConcurrency, 3, ct));
 
         var now = DateTimeOffset.UtcNow;
 
@@ -60,18 +81,26 @@ public class ParseWorker(
                 .SetProperty(j => j.Status, JobStatus.Queued)
                 .SetProperty(j => j.LastError, "进程中断，任务已自动重新入队"), ct);
 
+        var free = concurrency - inFlight;
+        if (free <= 0) return [];
+
+        // 同一份文档的两个任务不同时做（比如刚排了解析又点了重新解析）：两边会同时删、同时写这份文档的分块
+        var busyDocs = await db.ParseJobs.Where(j => j.Status == JobStatus.Running)
+            .Select(j => j.DocId).Distinct().ToListAsync(ct);
+
         // Queued 优先；Waiting 按尝试次数退避后重试（30s、60s、120s…封顶 10 分钟）
         var jobs = await db.ParseJobs
-            .Where(j => j.Status == JobStatus.Queued || j.Status == JobStatus.Waiting)
+            .Where(j => (j.Status == JobStatus.Queued || j.Status == JobStatus.Waiting) && !busyDocs.Contains(j.DocId))
             .OrderBy(j => j.Status == JobStatus.Queued ? 0 : 1).ThenBy(j => j.QueuedAt)
-            .Take(concurrency * 4)
+            .Take(free * 4 + 8)
             .ToListAsync(ct);
         var runnable = jobs.Where(j =>
                 j.Status == JobStatus.Queued ||
                 (j.StartedAt ?? j.QueuedAt) + Backoff(j.Attempts) <= now)
-            .Take(concurrency)
+            .DistinctBy(j => j.DocId)
+            .Take(free)
             .ToList();
-        if (runnable.Count == 0) return false;
+        if (runnable.Count == 0) return [];
 
         foreach (var job in runnable)
         {
@@ -80,10 +109,7 @@ public class ParseWorker(
             job.Attempts++;
         }
         await db.SaveChangesAsync(ct);
-
-        foreach (var job in runnable)
-            await ProcessAsync(job.Id, ct);
-        return true;
+        return runnable.Select(j => j.Id).ToList();
     }
 
     private static TimeSpan Backoff(int attempts)
@@ -136,9 +162,20 @@ public class ParseWorker(
                 await db.Chunks.Where(c => c.DocId == doc.Id)
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsActive, false), ct);
 
+            // 每一步花了几秒都记下来（日志和审计里都有），以后说「解析慢」能直接看出慢在哪一步
+            var sw = Stopwatch.StartNew();
+            double Lap() { var s = Math.Round(sw.Elapsed.TotalSeconds, 1); sw.Restart(); return s; }
+
             ParsedDocument parsed;
-            await using (var file = await storage.OpenAsync(doc.FileKey, ct))
+            await ParseGate.WaitAsync(ct);
+            var secWait = Lap();
+            try
+            {
+                await using var file = await storage.OpenAsync(doc.FileKey, ct);
                 parsed = await parser.ParseAsync(file, doc.FileName, doc.ContentType, ct);
+            }
+            finally { ParseGate.Release(); }
+            var secParse = Lap();
 
             // 切法：文档单独指定了就用指定的；库的默认是「通用」时按文档的样子自动选（Excel 按行、合同按条款、有标题按章节）
             var kbDefault = doc.Kb!.DefaultChunkStrategy;
@@ -150,7 +187,9 @@ public class ParseWorker(
             var drafts = Chunker.Chunk(strategy, parsed.Blocks, opt);
             // 图片理解（开关打开时）：文档里的图（PID、图纸、照片）由模型写成文字，作为分块一起入库，
             // 和正文一样能检索、能引用；开头标明是模型看图写的
+            sw.Restart();
             var imageNotes = await describer.DescribeAsync(parsed.Images, doc.FileName, ct);
+            var secVision = Lap();
             if (imageNotes.Count > 0)
             {
                 var next = drafts.Count == 0 ? 0 : drafts.Max(d => d.Seq) + 1;
@@ -162,7 +201,9 @@ public class ParseWorker(
 
             // 每块的「身份」：文件、客户、项目、设备、章节 + 一句这段讲什么（模型写，失败就不写）
             var meta = await db.DocMetadatas.AsNoTracking().FirstOrDefaultAsync(m => m.DocumentId == doc.Id, ct);
+            sw.Restart();
             var summaries = await ChunkSummaries.WriteAsync(scope.ServiceProvider, config, doc.Title, drafts, logger, ct);
+            var secSummary = Lap();
             var contexts = drafts.Select((d, i) => ChunkContext.Header(doc.Title, meta?.CustomerName, meta?.ProjectNo, meta?.DeviceType,
                 meta?.DocCategory, d.SectionPath, summaries[i])).ToList();
 
@@ -179,6 +220,8 @@ public class ParseWorker(
                 // 向量化服务不可用与解析引擎不可用同类处理（10.3）
                 throw new ParserUnavailableException($"向量化服务不可用：{ex.Message}", ex);
             }
+
+            var secEmbed = Lap();
 
             var newVersion = doc.ParseVersion + 1;
             // 原分块作废并重建（FR-1.6）：物理删除旧版本，原文件仍在对象存储（FR-1.8）
@@ -231,10 +274,19 @@ public class ParseWorker(
             job.Status = JobStatus.Succeeded;
             job.FinishedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
+            var secSave = Lap();
+            logger.LogInformation(
+                "《{Doc}》解析完成，共 {Total} 秒：等前一份读完 {Wait}，读文档 {Parse}，看图 {Vision}（{Images} 张图，写出 {Notes} 条），写说明 {Summary}（{Chunks} 段），算向量 {Embed}，入库 {Save}",
+                doc.FileName, Math.Round(secWait + secParse + secVision + secSummary + secEmbed + secSave, 1),
+                secWait, secParse, secVision, images.Count, imageNotes.Count, secSummary, drafts.Count, secEmbed, secSave);
             await audit.WriteAsync(new AuditEntry("doc.parsed", AuditResult.Success,
                 UserId: job.QueuedBy, Username: "-",
                 TargetType: "document", TargetId: doc.Id.ToString(),
-                Detail: new { chunks = drafts.Count, images = images.Count, strategy = strategy.ToString(), modelTag }), ct);
+                Detail: new
+                {
+                    chunks = drafts.Count, images = images.Count, strategy = strategy.ToString(), modelTag,
+                    seconds = new { wait = secWait, parse = secParse, vision = secVision, summary = secSummary, embed = secEmbed, save = secSave },
+                }), ct);
         }
         catch (ParserUnavailableException ex)
         {

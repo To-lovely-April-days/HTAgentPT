@@ -23,7 +23,8 @@ public static class ChunkSummaries
         var chat = sp.GetService<IChatModelClient>();
         if (chat is null) return result;
 
-        using var gate = new SemaphoreSlim(3);
+        // 一份文档同时写几段。每次调用很短（输出不到 40 个字），模型服务会把同时来的请求合在一起算
+        using var gate = new SemaphoreSlim(5);
         var failures = 0;
         var tasks = drafts.Select(async (d, i) =>
         {

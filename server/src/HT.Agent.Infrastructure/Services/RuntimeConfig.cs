@@ -49,7 +49,7 @@ public class RuntimeConfig(IServiceScopeFactory scopeFactory, IMemoryCache cache
         [ConfigKeys.ParserBackend] = "pipeline",
         [ConfigKeys.ParserTimeoutSeconds] = "1800",   // 大 PDF（上千页）本地 MinerU 要十来分钟，5 分钟不够
         [ConfigKeys.ParserMaxRetries] = "3",
-        [ConfigKeys.ParserConcurrency] = "1",
+        [ConfigKeys.ParserConcurrency] = "3",   // 同时做几份；读文档（MinerU）那一步仍然一次一份，见 ParseWorker
         [ConfigKeys.RecallTopK] = "50",
         [ConfigKeys.RerankTopN] = "8",
         // 重排分值非标定值，初值由测试集确定，试运行期以真实问题集标定（FR-4.7）
