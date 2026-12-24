@@ -52,6 +52,9 @@ services:
       Seed__AdminPassword: ${ADMIN_PASSWORD:-Admin@12345}
       # 首启种子：公司节点指向总部节点并持令牌（仅数据库首次初始化时写入；之后改走「系统设置」）
       Seed__Config__sync.hq_url: "http://server-hq:8080"
+      # 和钉钉同步组织架构：钉钉企业内部应用的 Client ID / Client Secret（只写在服务器的 compose.env 里）。不填就是没接钉钉
+      DINGTALK_APP_KEY: ${DINGTALK_APP_KEY:-}
+      DINGTALK_APP_SECRET: ${DINGTALK_APP_SECRET:-}
       Seed__Config__sync.token: ${SYNC_TOKEN:-htagent-sync-token-compose-default}
     volumes:
       - company-files:/app/data

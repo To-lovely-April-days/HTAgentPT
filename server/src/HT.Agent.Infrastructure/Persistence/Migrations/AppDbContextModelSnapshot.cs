@@ -150,6 +150,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("department_id");
 
+                    b.Property<string>("DingUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("ding_user_id");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1002,6 +1006,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<string>("DingDeptId")
+                        .HasColumnType("text")
+                        .HasColumnName("ding_dept_id");
 
                     b.Property<Guid?>("HeadUserId")
                         .HasColumnType("uuid")

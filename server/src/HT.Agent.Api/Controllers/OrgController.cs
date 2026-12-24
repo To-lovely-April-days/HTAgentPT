@@ -2,6 +2,7 @@ using HT.Agent.Api.Security;
 using HT.Agent.Application.Abstractions;
 using HT.Agent.Domain;
 using HT.Agent.Infrastructure.Persistence;
+using HT.Agent.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,15 @@ public class DepartmentsController(IOrgService org) : ControllerBase
     public record ImportBody(OrgImportData Data, string Password);
     [HttpPost("import")]
     public async Task<IActionResult> Import([FromBody] ImportBody b, [FromQuery] bool dryRun, [FromServices] IOrgImportService import, CancellationToken ct)
-        => Ok(await import.ImportAsync(b.Data, b.Password, dryRun, ct));
+        => Ok(await import.ImportAsync(b.Data with { Source = null, Binds = null }, b.Password, dryRun, ct));
+
+    /// <summary>和钉钉同步组织架构（deploy/org-import/sync_dingtalk.py 调）：后端直接调钉钉接口拉部门和人。
+    /// 已有账号的口令、账号名、角色不动，只对上部门和职位；新同事建账号，用 Password 当默认口令、登录后必须先改。
+    /// Binds：重名分不清时人工指定「账号名 → 钉钉人员编号」。dryRun=true 只算不存。</summary>
+    public record SyncBody(string Password, Dictionary<string, string>? Binds);
+    [HttpPost("sync-dingtalk")]
+    public async Task<IActionResult> SyncDingTalk([FromBody] SyncBody b, [FromQuery] bool dryRun, [FromServices] DingTalkSyncService sync, CancellationToken ct)
+        => Ok(await sync.SyncAsync(b.Password, b.Binds, dryRun, ct));
 
     public record CreateBody(string Name, Guid? ParentId);
     [HttpPost]

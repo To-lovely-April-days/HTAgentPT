@@ -69,6 +69,43 @@ public class OrgMatchTests
         Assert.Equal((Kind.Same, B), (r[1].Kind, r[1].UserId!.Value));
     }
 
+    // ── 接口同步：账号名是按姓名现算的（都不带数字）──
+
+    [Fact]
+    public void 接口同步_同音的人各认各的账号()
+    {
+        // 两个人现算出来都是 zhangwei；系统里 zhangwei 是张伟，zhangwei2 是章炜
+        var r = Match(
+            [new("d1", "zhangwei", "章炜"), new("d2", "zhangwei", "张伟")],
+            [new(A, "zhangwei", "张伟"), new(B, "zhangwei2", "章炜")], guessed: true);
+        Assert.Equal((Kind.SameByName, B), (r[0].Kind, r[0].UserId!.Value));
+        Assert.Equal((Kind.Same, A), (r[1].Kind, r[1].UserId!.Value));
+    }
+
+    [Fact]
+    public void 接口同步_新同事和别人同音_照样新建()
+    {
+        var r = Match([new("d1", "zhangwei", "张维")], [new(A, "zhangwei", "张伟")], guessed: true);
+        Assert.Equal(Kind.New, r[0].Kind);                // 账号名另外挑（zhangwei2），不算冲突
+    }
+
+    [Fact]
+    public void 接口同步_重名的不自动认_等人指定()
+    {
+        var r = Match(
+            [new("d1", "chenmo", "陈默"), new("d2", "chenmo", "陈默")],
+            [new(A, "chenmo", "陈默"), new(B, "chenmo2", "陈默")], guessed: true);
+        Assert.All(r, x => Assert.Equal(Kind.Conflict, x.Kind));
+        Assert.Contains("chenmo2", r[0].Why);
+    }
+
+    [Fact]
+    public void 接口同步_两个重名的新同事_都新建()
+    {
+        var r = Match([new("d1", "chenmo", "陈默"), new("d2", "chenmo", "陈默")], [], guessed: true);
+        Assert.All(r, x => Assert.Equal(Kind.New, x.Kind));
+    }
+
     [Fact]
     public void 一个已有账号只会认给一个人()
     {

@@ -58,8 +58,16 @@ public record OrgImportDept(string Key, string Name, string? ParentKey, string? 
 /// Title：职位名，名单里没有就不填、不动。</summary>
 public record OrgImportUser(string Key, string Username, string DisplayName, string? DeptKey,
     IReadOnlyList<string>? DeptKeys = null, string? Title = null);
-public record OrgImportData(string? Company, IReadOnlyList<OrgImportDept> Departments, IReadOnlyList<OrgImportUser> Users);
-/// <summary>UsersMoved：换了部门的已有账号（「谁：原部门 → 新部门」）。NotInSource：系统里在用、名单里没有的员工账号（没动）。</summary>
+/// <summary>Source = DingTalk：名单是从钉钉接口拉的，Key 是钉钉里的编号（部门 dept_id、人员 userid），认上了记在部门和账号上，
+/// 以后按编号认；账号名是按姓名现算的，新建时挑一个没被占的。Binds：人工指定的「账号名 → 钉钉人员编号」（重名分不清时用）。</summary>
+public record OrgImportData(string? Company, IReadOnlyList<OrgImportDept> Departments, IReadOnlyList<OrgImportUser> Users,
+    string? Source = null, IReadOnlyDictionary<string, string>? Binds = null)
+{
+    public const string DingTalk = "dingtalk";
+}
+/// <summary>UsersMoved：换了部门的已有账号（「谁：原部门 → 新部门」）。NotInSource：系统里在用、名单里没有的员工账号（没动）。
+/// UsersNew：新建的账号（「账号名（姓名）」）。DeptChanges：部门改名、挪位置、钉钉里已经没有的部门。</summary>
 public record OrgImportReport(bool DryRun, int DeptsCreated, int DeptsExisting, int UsersCreated, IReadOnlyList<string> UsersExisting,
     int HeadsSet, string RoleName, bool RoleCreated, IReadOnlyList<string> Problems,
-    IReadOnlyList<string> UsersMoved, int PositionsCreated, int TitlesSet, IReadOnlyList<string> NotInSource);
+    IReadOnlyList<string> UsersMoved, int PositionsCreated, int TitlesSet, IReadOnlyList<string> NotInSource,
+    IReadOnlyList<string> UsersNew, IReadOnlyList<string> DeptChanges);

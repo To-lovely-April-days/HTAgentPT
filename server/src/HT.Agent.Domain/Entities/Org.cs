@@ -10,6 +10,8 @@ public class Department
     public required string Name { get; set; }
     public Guid? ParentId { get; set; }
     public Guid? HeadUserId { get; set; }
+    /// <summary>这个部门在钉钉里的编号（dept_id）。和钉钉同步时按它认部门：钉钉里改名、挪位置，这里跟着改。手动建的为空。</summary>
+    public string? DingDeptId { get; set; }
     public int SortOrder { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

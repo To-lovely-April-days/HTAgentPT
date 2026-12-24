@@ -41,21 +41,24 @@ def call(url, method, body=None, token=None):
         sys.exit(f'出错（HTTP {e.code}）：{msg or e.reason}')
 
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
-    if not args:
-        sys.exit(__doc__)
-    apply = '--apply' in sys.argv
-    base = os.environ.get('HT_URL', 'http://localhost:8080').rstrip('/')
+def login(base):
+    """用环境变量里的管理员账号登录，返回（令牌, 默认口令）。"""
     user, pwd, default = os.environ.get('HT_USER'), os.environ.get('HT_PASS'), os.environ.get('DEFAULT_PASS')
     if not (user and pwd and default):
         sys.exit('先设 HT_USER、HT_PASS（管理员）和 DEFAULT_PASS（默认口令），见文件开头的用法')
-    data = json.load(open(args[0], encoding='utf-8'))
-    login = call(f'{base}/api/auth/login', 'POST', {'username': user, 'password': pwd, 'terminalId': f'org-import-{uuid.uuid4().hex[:8]}'})
-    token = login['token']
-    r = call(f'{base}/api/departments/import?dryRun={"false" if apply else "true"}', 'POST', {'data': data, 'password': default}, token)
-    print(('已导入' if apply else '预览（没落库）') + f"：新建部门 {r['deptsCreated']} 个（已有 {r['deptsExisting']} 个），新建账号 {r['usersCreated']} 个，设主管 {r['headsSet']} 个")
+    r = call(f'{base}/api/auth/login', 'POST', {'username': user, 'password': pwd, 'terminalId': f'org-import-{uuid.uuid4().hex[:8]}'})
+    return r['token'], default
+
+
+def show(r, apply, verb='导入'):
+    """把后端回的结果打印出来（导入文件和钉钉同步共用）。"""
+    print((f'已{verb}' if apply else '预览（没落库）') + f"：新建部门 {r['deptsCreated']} 个（已有 {r['deptsExisting']} 个），新建账号 {r['usersCreated']} 个，设主管 {r['headsSet']} 个")
     print(f"新账号的角色：{r['roleName']}" + ('（这次新建的）' if r['roleCreated'] else ''))
+    for line in r.get('deptChanges') or []:
+        print('  · ' + line)
+    new = r.get('usersNew') or []
+    if new:
+        print(f"新建的账号 {len(new)} 个（默认口令，登录后要先改）：" + '、'.join(new))
     if r['usersExisting']:
         print(f"已有的账号（没重建、口令没动）{len(r['usersExisting'])} 个：" + '、'.join(r['usersExisting']))
     moved = r.get('usersMoved') or []
@@ -73,6 +76,18 @@ def main():
         print('  · ' + p)
     if not apply:
         print('\n没问题的话加 --apply 再跑一次。')
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if not args:
+        sys.exit(__doc__)
+    apply = '--apply' in sys.argv
+    base = os.environ.get('HT_URL', 'http://localhost:8080').rstrip('/')
+    data = json.load(open(args[0], encoding='utf-8'))
+    token, default = login(base)
+    r = call(f'{base}/api/departments/import?dryRun={"false" if apply else "true"}', 'POST', {'data': data, 'password': default}, token)
+    show(r, apply)
 
 
 if __name__ == '__main__':

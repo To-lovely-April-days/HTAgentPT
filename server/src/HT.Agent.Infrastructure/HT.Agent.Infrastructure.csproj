@@ -31,6 +31,9 @@
     <EmbeddedResource Include="Skills\*.md" LogicalName="skills/%(Filename)%(Extension)" />
     <!-- 国家公布的目录：重点监管危险化工工艺、危险化学品目录 + 分类信息表、易制爆、易制毒（来源见各文件的 source / basis） -->
     <EmbeddedResource Include="HazardData\*.json" LogicalName="hazard/%(Filename)%(Extension)" />
+    <!-- 汉字 → 拼音（不带声调）对照表：和钉钉同步时给新同事起账号名用。每行「拼音 这个读音的字…」，
+         由 macOS 自带的汉字转拼音逐字生成（规则来自 Unicode CLDR，Unicode 许可允许使用和再分发），和当初批量开账号用的是同一套 -->
+    <EmbeddedResource Include="OrgData\pinyin.txt" LogicalName="org/pinyin.txt" />
   </ItemGroup>
 
 </Project>

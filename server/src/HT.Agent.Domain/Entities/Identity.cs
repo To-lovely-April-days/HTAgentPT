@@ -39,6 +39,8 @@ public class AppUser
     public Guid? DepartmentId { get; set; }
     /// <summary>职位（职位表里的一项）。自己注册的按选的职位定；管理员手动建的可以不填。</summary>
     public Guid? PositionId { get; set; }
+    /// <summary>这个人在钉钉里的编号（userid）。和钉钉同步时按它认人：改名、同音、重名都不会认错。没同步过的为空。</summary>
+    public string? DingUserId { get; set; }
     /// <summary>本人关掉了助手的长期记忆。</summary>
     public bool MemoryOff { get; set; }
     /// <summary>首页「为你推荐」按这些方向推文献（JSON 字符串数组，存方向的名字）。为空 = 还没选过；"[]" = 选过、点了跳过。</summary>

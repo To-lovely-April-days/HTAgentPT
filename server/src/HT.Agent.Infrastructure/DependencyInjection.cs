@@ -74,6 +74,10 @@ public static class DependencyInjection
         services.AddScoped<ISignupService, SignupService>();
         services.AddScoped<IPositionService, PositionService>();
         services.AddScoped<IOrgImportService, OrgImportService>();
+        // 钉钉通讯录：单独一个客户端，不记请求日志（凭证带在地址上，不能进日志）
+        services.AddHttpClient("dingtalk", c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
+        services.AddSingleton<DingTalkClient>();
+        services.AddScoped<DingTalkSyncService>();
         services.AddScoped<IOrgService, OrgService>();
         services.AddScoped<IMemoryService, MemoryService>();
         services.AddScoped<IPriceService, PriceService>();
