@@ -31,7 +31,7 @@ public class DingTalkClient(IHttpClientFactory http, IConfiguration appConfig)
         if (!Configured)
             throw new DomainRuleException("DINGTALK_NOT_CONFIGURED",
                 "还没配钉钉应用：在服务器的 compose.env 里填上 DINGTALK_APP_KEY 和 DINGTALK_APP_SECRET，再重启后端");
-        var token = await TokenAsync(ct);
+        var token = await WorkingTokenAsync(ct);
 
         var depts = new List<Dept>();
         var people = new Dictionary<string, Person>();
@@ -173,6 +173,34 @@ public class DingTalkClient(IHttpClientFactory http, IConfiguration appConfig)
         throw new DomainRuleException("DINGTALK_AUTH",
             $"钉钉不认这对 AppKey / AppSecret（HTTP {status}：{Str(root, "message") ?? Str(root, "code") ?? "没给原因"}）。" +
             "请核对 compose.env 里的 DINGTALK_APP_KEY、DINGTALK_APP_SECRET 是不是这个应用的 Client ID / Client Secret");
+    }
+
+    /// <summary>拿一个通讯录接口认的凭证：先用新版接口取（钉钉现在推荐的），拿它查一下根部门试试；
+    /// 通讯录接口是老接口，万一不认新版凭证，就换老办法（gettoken）取一次再试，还不行就把这次的报错交出去。</summary>
+    private async Task<string> WorkingTokenAsync(CancellationToken ct)
+    {
+        var token = await TokenAsync(ct);
+        try
+        {
+            await CallAsync(token, "department/get", new() { ["dept_id"] = RootDeptId }, ct);
+            return token;
+        }
+        catch (DomainRuleException ex) when (ex.Code == "DINGTALK_ERROR")
+        {
+            var legacy = await LegacyTokenAsync(ct);
+            if (legacy is null || legacy == token) throw;
+            await CallAsync(legacy, "department/get", new() { ["dept_id"] = RootDeptId }, ct);
+            return legacy;
+        }
+    }
+
+    /// <summary>老办法取凭证（gettoken）。密钥在地址上，所以这个客户端不记请求日志（见 DependencyInjection）。取不到返回 null。</summary>
+    private async Task<string?> LegacyTokenAsync(CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get,
+            $"https://oapi.dingtalk.com/gettoken?appkey={Uri.EscapeDataString(AppKey)}&appsecret={Uri.EscapeDataString(AppSecret)}");
+        var (_, text) = await SendAsync(req, ct);
+        return Json(text) is { } root && Str(root, "access_token") is { Length: > 0 } token ? token : null;
     }
 
     /// <summary>调通讯录接口（oapi.dingtalk.com/topapi/v2/…），返回 result 那一段；钉钉报错时把它的原话带出来。</summary>
