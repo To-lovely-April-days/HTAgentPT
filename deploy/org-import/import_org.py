@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""把 org.json（from_dingtalk.py 转出来的）导进系统：部门树、主管、每个人的账号。
+"""把 org.json（from_dingtalk.py 转出来的）导进系统：部门树、主管、每个人的账号。可以反复跑，钉钉里变了就再导一次。
 
 新账号：账号名 = 姓名拼音，角色「员工」（没有就自动建），口令是你给的默认口令，登录后必须先改。
-同一上级下同名的部门、已有的账号名照旧用，不重复建；可以重跑。
+已有的账号：口令、账号名、角色都不动（改过口令的照旧用自己的，没登录过的还是原来的默认口令），只把部门和职位对上钉钉。
+  认人看账号名和姓名两样；账号名对不上但姓名只有一个人叫的，也认作同一个人；拿不准的不建也不改，列出来请你核对。
+系统里有、钉钉名单里没有的账号：只列出来，不停用也不删。
+同一上级下同名的部门照旧用，不重复建。
 
 用法（在服务器上，项目目录里；要用有「用户管理」权限的账号）：
     export HT_URL=http://localhost:8080 HT_USER=admin
     read -s HT_PASS && export HT_PASS            # 管理员口令，不回显
     read -s DEFAULT_PASS && export DEFAULT_PASS  # 给大家的默认口令，不回显
-    python3 deploy/org-import/import_org.py ~/org.json          # 先预览：建几个部门、几个账号、有没有问题（不落库）
+    python3 deploy/org-import/import_org.py ~/org.json          # 先预览：建几个部门、几个账号、谁换部门、有没有问题（不落库）
     python3 deploy/org-import/import_org.py ~/org.json --apply  # 确认没问题再真导
 登录会把这个管理员账号在浏览器上的登录挤掉，跑完重新登录即可。只用 Python 标准库。
 """
@@ -55,6 +58,17 @@ def main():
     print(f"新账号的角色：{r['roleName']}" + ('（这次新建的）' if r['roleCreated'] else ''))
     if r['usersExisting']:
         print(f"已有的账号（没重建、口令没动）{len(r['usersExisting'])} 个：" + '、'.join(r['usersExisting']))
+    moved = r.get('usersMoved') or []
+    print(f"换部门的已有账号 {len(moved)} 个" + ('：' if moved else ''))
+    for line in moved:
+        print('  · ' + line)
+    if 'titlesSet' in r:
+        print(f"设了职位 {r['titlesSet']} 个账号（新建职位 {r['positionsCreated']} 个）")
+    gone = r.get('notInSource') or []
+    if gone:
+        print(f"系统里在用、这次名单里没对上的员工账号 {len(gone)} 个（没动，离职的请到「用户管理」里停用）：" + '、'.join(gone))
+    if r['problems']:
+        print(f"要核对的 {len(r['problems'])} 条：")
     for p in r['problems']:
         print('  · ' + p)
     if not apply:

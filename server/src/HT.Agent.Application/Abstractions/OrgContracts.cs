@@ -46,14 +46,20 @@ public record CustomerRequestRow(Guid Id, string Name, string? Reason, Guid Requ
     IReadOnlyList<string> Similar);
 
 /// <summary>整批导入组织架构（钉钉导出转成的 org.json）：部门树、主管、每个人的账号（默认口令，登录后必须先改）。
-/// 同名同上级的部门、已有的账号名照旧用，不重复建；dryRun 只算不存，先看一眼再导。</summary>
+/// 可以反复跑（同步）：同名同上级的部门照旧用；已有的账号口令、账号名、角色都不动，只把部门和职位对上名单；
+/// 名单里没有的账号只列出来、不动。dryRun 只算不存，先看一眼再导。</summary>
 public interface IOrgImportService
 {
     Task<OrgImportReport> ImportAsync(OrgImportData data, string defaultPassword, bool dryRun, CancellationToken ct = default);
 }
 
 public record OrgImportDept(string Key, string Name, string? ParentKey, string? HeadKey);
-public record OrgImportUser(string Key, string Username, string DisplayName, string? DeptKey);
+/// <summary>DeptKeys：这个人在名单里挂的全部部门（DeptKey 是其中选定的那个）。已有账号现在的部门在这里面就不挪。
+/// Title：职位名，名单里没有就不填、不动。</summary>
+public record OrgImportUser(string Key, string Username, string DisplayName, string? DeptKey,
+    IReadOnlyList<string>? DeptKeys = null, string? Title = null);
 public record OrgImportData(string? Company, IReadOnlyList<OrgImportDept> Departments, IReadOnlyList<OrgImportUser> Users);
+/// <summary>UsersMoved：换了部门的已有账号（「谁：原部门 → 新部门」）。NotInSource：系统里在用、名单里没有的员工账号（没动）。</summary>
 public record OrgImportReport(bool DryRun, int DeptsCreated, int DeptsExisting, int UsersCreated, IReadOnlyList<string> UsersExisting,
-    int HeadsSet, string RoleName, bool RoleCreated, IReadOnlyList<string> Problems);
+    int HeadsSet, string RoleName, bool RoleCreated, IReadOnlyList<string> Problems,
+    IReadOnlyList<string> UsersMoved, int PositionsCreated, int TitlesSet, IReadOnlyList<string> NotInSource);

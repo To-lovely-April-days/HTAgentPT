@@ -4,14 +4,15 @@
 只能在 Mac 上跑（拼音用系统自带的汉字转拼音，不用装包）。用法：
     python3 deploy/org-import/from_dingtalk.py ~/Desktop/Project/组织架构全览.html out/
 产出（含员工姓名，别提交到仓库）：
-    out/org.json      部门树（含主管）、每个人的账号名、所在部门 → 交给 import_org.py 导入
+    out/org.json      部门树（含主管）、每个人的账号名、所在部门、职位（导出里有才带）→ 交给 import_org.py 导入
     out/accounts.csv  姓名、账号名、部门、备注（姓名整理过的、同音加了数字的、跳过的都写在备注里）
 
 规则：
 - 账号名 = 姓名拼音（小写、连写），姓是多音字的按姓氏读音（单 shan、查 zha、翟 zhai……）；同音的后面加 2、3；
 - 名字里带的手机号、公司前缀去掉（「广州霍桐张三」→ 张三）；括号里的说明留在显示名里（同名的两个人靠它区分）；
 - 名字里带「测试」的当测试账号跳过；
-- 一个人在几个部门：他当主管的那个部门优先，否则取第一个；
+- 一个人在几个部门：他当主管的那个部门优先，否则取第一个；全部部门也一起带上，系统里已有的账号现在的部门是其中之一就不挪；
+- 职位：导出里这个人有职位才带上（2026-12-08 那份导出里所有人都没有职位）；
 - 每个部门的主管取钉钉里标的第一个主管；公司本身是最上面一层部门，各分公司挂在它下面。
 """
 import csv
@@ -68,7 +69,8 @@ def main(src, outdir):
         dept = next((k for k in p['depts'] if k in managed.get(pid, [])), p['depts'][0] if p['depts'] else None)
         if len(p['depts']) > 1:
             note = (note + '；' if note else '') + f"在 {len(p['depts'])} 个部门，归到「{next(x['name'] for x in depts if x['id'] == dept)}」"
-        people.append({'key': pid, 'displayName': disp, 'base': base, 'deptKey': dept, 'note': note})
+        title = (p.get('title') or p.get('job') or '').strip() or None
+        people.append({'key': pid, 'displayName': disp, 'base': base, 'deptKey': dept, 'deptKeys': list(p['depts']), 'title': title, 'note': note})
 
     pys = pinyin_all([x['base'] for x in people])
     taken = {}
@@ -93,16 +95,17 @@ def main(src, outdir):
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, 'org.json'), 'w', encoding='utf-8') as f:
         json.dump({'company': d['meta']['org'], 'departments': out_depts,
-                   'users': [{k: x[k] for k in ('key', 'username', 'displayName', 'deptKey')} for x in people]}, f, ensure_ascii=False, indent=1)
+                   'users': [{k: x[k] for k in ('key', 'username', 'displayName', 'deptKey', 'deptKeys', 'title')} for x in people]}, f, ensure_ascii=False, indent=1)
     path = {x['id']: x['path'].split(' / ', 1)[-1] for x in depts}
     with open(os.path.join(outdir, 'accounts.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
-        w.writerow(['姓名', '账号名', '部门', '备注'])
+        w.writerow(['姓名', '账号名', '部门', '职位', '备注'])
         for x in sorted(people, key=lambda x: path.get(x['deptKey'], '')):
-            w.writerow([x['displayName'], x['username'], path.get(x['deptKey'], ''), x['note']])
+            w.writerow([x['displayName'], x['username'], path.get(x['deptKey'], ''), x['title'] or '', x['note']])
         for n, why in skipped:
-            w.writerow([n, '', '', why])
-    print(f"部门 {len(out_depts)} 个，账号 {len(people)} 个，跳过 {len(skipped)} 个 → {outdir}")
+            w.writerow([n, '', '', '', why])
+    titled = sum(1 for x in people if x['title'])
+    print(f"部门 {len(out_depts)} 个，账号 {len(people)} 个（带职位的 {titled} 个），跳过 {len(skipped)} 个 → {outdir}")
 
 
 if __name__ == '__main__':
