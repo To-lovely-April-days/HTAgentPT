@@ -168,8 +168,16 @@ public class RemoteKeyService(AppDbContext db, RemoteGateCache cache, IAuditWrit
             .Select(k => new { k.Address, k.IsDoor, k.UserId, k.RevokedAt }).ToListAsync(ct);
         var gate = new RemoteGate(
             rows.Where(k => k.IsDoor).Select(k => k.Address).ToHashSet(),
-            rows.Where(k => !k.IsDoor && (k.UserId == null || k.RevokedAt != null)).Select(k => k.Address).ToHashSet());
+            rows.Where(k => !k.IsDoor && (k.UserId == null || k.RevokedAt != null)).Select(k => k.Address).ToHashSet(),
+            rows.Select(k => NetOf(k.Address)).Where(n => n.Length > 0).ToHashSet());
         cache.Set(gate);
         return gate;
+    }
+
+    /// <summary>通道的网段：钥匙地址的前三段带上点（10.8.0.5 → "10.8.0."）。</summary>
+    private static string NetOf(string address)
+    {
+        var dot = address.LastIndexOf('.');
+        return dot > 0 ? address[..(dot + 1)] : "";
     }
 }

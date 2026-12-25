@@ -157,6 +157,7 @@ ul.rules li { margin-bottom: 3px; }
     st.appendChild(el('b', '', s.text));
     if (s.phase === 'ok' && s.lastOk) st.appendChild(document.createTextNode(' · ' + when(s.lastOk)));
     if (s.user) st.appendChild(document.createTextNode(' · ' + s.user));
+    if (s.enabled && !s.paused && s.phase !== 'need_login') st.appendChild(document.createTextNode(d.direct ? ' · 内网直连' : ' · 经中转'));
     if (s.detail && !$('msg').textContent) { $('msg').textContent = s.detail; $('msg').className = 'msg warn'; }
     else if (!s.detail && $('msg').className === 'msg warn') say('');
 

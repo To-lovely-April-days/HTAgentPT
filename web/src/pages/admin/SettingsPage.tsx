@@ -628,6 +628,50 @@ function RemoteKeysView() {
           {!k.revokedAt && <button className="gbtn" style={{ flexShrink: 0 }} onClick={() => void revoke(k)}>收回</button>}
         </div>
       ))}
+      <LanUrlRow />
+    </>
+  );
+}
+
+/** 公司服务器在内网的地址：填了以后，客户端在公司里同步资料夹直接连内网，不绕中转。 */
+function LanUrlRow() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['remote-lan'], queryFn: () => get<{ url: string }>('/api/ops/remote-keys/lan') });
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const saved = q.data?.url ?? '';
+  const value = text ?? saved;
+  // 管理员现在就是从公司内网打开的后台时，地址栏里的就是内网地址；在客户端里（127.0.0.1）打开的不是
+  const here = window.location.protocol === 'http:' && !['127.0.0.1', 'localhost'].includes(window.location.hostname) ? window.location.origin : '';
+  const save = async (url: string) => {
+    setBusy(true); setMsg(null); setErr(null);
+    try {
+      const r = await put<{ url: string }>('/api/ops/remote-keys/lan', { url });
+      setText(null);
+      setMsg(r.url ? `存好了。客户端在公司里同步资料夹会直接连 ${r.url}` : '清掉了。客户端同步资料夹一直走中转');
+      void qc.invalidateQueries({ queryKey: ['remote-lan'] });
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : '没存成');
+    } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <div style={{ fontSize: 13, fontWeight: 600, margin: '22px 0 8px' }}>在公司里直连内网</div>
+      <div className="hint" style={{ lineHeight: 1.7, marginBottom: 10 }}>
+        客户端同步资料夹平时经中转走，比较慢。把这台服务器在公司内网的地址填在这里，同事人在公司时客户端就直接连内网；在外面照旧走中转，不用他们自己切换。客户端会先确认对面确实是这台服务器，才把登录状态交过去。空着就是一直走中转。
+      </div>
+      {q.error && <ErrorBox message={q.error instanceof Error ? q.error.message : '读不出来'} />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <input className="m" style={{ flexGrow: 1, maxWidth: 360, height: 30, padding: '0 10px', border: '1px solid var(--line)', borderRadius: 6, fontSize: 12.5 }}
+          placeholder="http://192.168.1.20:8080" value={value} disabled={busy || q.isLoading}
+          onChange={(e) => setText(e.target.value)} />
+        <button className="pbtn" style={{ height: 30, padding: '0 16px', flexShrink: 0 }} disabled={busy || q.isLoading || value.trim() === saved} onClick={() => void save(value.trim())}>保存</button>
+        {here && here !== saved && <button className="gbtn" style={{ flexShrink: 0 }} disabled={busy} onClick={() => void save(here)}>用现在这个地址（{here}）</button>}
+      </div>
+      {msg && <InfoBox>{msg}</InfoBox>}
+      {err && <div className="hint" style={{ color: 'var(--cls-conf)', marginBottom: 8 }}>{err}</div>}
     </>
   );
 }

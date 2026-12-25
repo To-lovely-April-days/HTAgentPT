@@ -279,4 +279,8 @@ public static class ConfigKeys
     public const string SyncToken = "sync.token";
     /// <summary>接受的拉取令牌（总部节点侧配置）。</summary>
     public const string SyncAcceptToken = "sync.accept_token";
+
+    // ── 桌面客户端 ──────────────────────────────────
+    /// <summary>公司服务器在内网的地址（如 http://192.168.1.20:8080）。填了以后，桌面客户端在公司里同步资料夹时直接连这个地址，不绕中转。空着就一直走中转。</summary>
+    public const string RemoteLanUrl = "remote.lan_url";
 }

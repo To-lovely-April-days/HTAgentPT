@@ -27,4 +27,9 @@ public record RemoteKeyRow(Guid Id, string Name, string Address, string? Usernam
 /// <summary>后台看的：门铃几把、备用钥匙一共几把、还剩几把没发、发出去的清单。</summary>
 public record RemoteKeyOverview(int Doors, int Total, int Free, int Issued, int Revoked, IReadOnlyList<RemoteKeyRow> Items);
 
-public record RemoteGate(IReadOnlySet<string> Doors, IReadOnlySet<string> Blocked);
+/// <summary>Nets 是通道用的网段（地址的前三段加一个点，如 "10.8.0."）：来源地址落在里面的就是经中转进来的。</summary>
+public record RemoteGate(IReadOnlySet<string> Doors, IReadOnlySet<string> Blocked, IReadOnlySet<string>? Nets = null)
+{
+    /// <summary>这个来源地址是不是经中转进来的（不是公司内网直接来的）。</summary>
+    public bool FromTunnel(string ip) => Nets is not null && Nets.Any(n => ip.StartsWith(n, StringComparison.Ordinal));
+}

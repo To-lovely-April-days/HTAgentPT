@@ -1,8 +1,12 @@
+using System.Security.Cryptography;
+using System.Text;
 using HT.Agent.Api.Security;
 using HT.Agent.Application.Abstractions;
 using HT.Agent.Domain;
+using HT.Agent.Infrastructure.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace HT.Agent.Api.Controllers;
 
@@ -12,7 +16,8 @@ namespace HT.Agent.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/remote")]
-public class RemoteController(IAuthService auth, IRemoteKeyService keys, LoginThrottle throttle) : ControllerBase
+public class RemoteController(IAuthService auth, IRemoteKeyService keys, LoginThrottle throttle,
+    IRuntimeConfig config, ICurrentUser me, IOptions<JwtOptions> jwt) : ControllerBase
 {
     public record EnrollBody(string? Username, string? Password, string? TerminalId, string? TerminalName, string? DeviceId, string? DeviceName);
 
@@ -46,6 +51,54 @@ public class RemoteController(IAuthService auth, IRemoteKeyService keys, LoginTh
         var conf = await keys.IssueAsync(result.Profile.Id, result.Profile.Username, body.DeviceId ?? "", body.DeviceName, ip, ct);
         return Ok(new { token = result.Token, profile = result.Profile, supersededOther = result.SupersededOther, conf });
     }
+
+    // ── 在公司里直连内网 ──────────────────────────────
+    // 客户端在外面走中转（慢）；人在公司时同步资料夹可以直接连内网的这台服务器。难处是客户端怎么知道内网里那个地址上的
+    // 真是公司服务器（在外面的网络里，可能恰好有别的电脑用着同一个内网地址），不能把登录状态交给认错的机器。办法是对暗号：
+    // 客户端登录后经中转来问（中转这条路是加密的、认得准的），拿到内网地址和一个只属于这个账号的暗号；
+    // 再去连内网地址，出一道题（一串随机数），对方用暗号算出答案才算数。暗号本身不在内网上传。
+
+    /// <summary>这个账号的暗号：由服务器自己的密钥和账号编号算出来，不用存。</summary>
+    private byte[] LanKey(Guid userId)
+        => HMACSHA256.HashData(Encoding.UTF8.GetBytes(jwt.Value.SigningKey), Encoding.UTF8.GetBytes("rtqen-lan:" + userId.ToString("D")));
+
+    /// <summary>登录后问：内网地址是什么、我的暗号是什么。没填内网地址时 urls 是空的，客户端就一直走中转。</summary>
+    [HttpGet("lan")]
+    [Authorize]
+    public async Task<IActionResult> Lan(CancellationToken ct)
+    {
+        var url = (await config.GetStringAsync(ConfigKeys.RemoteLanUrl, "", ct)).Trim();
+        return Ok(new
+        {
+            urls = url.Length == 0 ? Array.Empty<string>() : new[] { url },
+            uid = me.UserId.ToString("D"),
+            key = Convert.ToHexString(LanKey(me.UserId)).ToLowerInvariant()
+        });
+    }
+
+    public record LanProofBody(string? Uid, string? Nonce);
+
+    /// <summary>
+    /// 答题：证明自己是公司服务器。不用登录（客户端要先确认是真服务器，才肯把登录状态交出来）。
+    /// 只答从内网直接来的；经中转进来的一律不答。不然有人可以在外面的网络里冒充公司服务器的内网地址，
+    /// 把收到的题经自己的通道转给真服务器来答，再把答案转回去。
+    /// </summary>
+    [HttpPost("lan-proof")]
+    [AllowAnonymous]
+    public async Task<IActionResult> LanProof([FromBody] LanProofBody body, CancellationToken ct)
+    {
+        var ip = Request.Headers["X-Real-IP"].FirstOrDefault();
+        var gate = await keys.GateAsync(ct);
+        // 没导入过钥匙的节点不答：没有钥匙就没有客户端，用不着答题；而且它不知道通道是哪个网段，分不清请求是不是经中转来的。
+        // （总部节点和公司节点用同一个密钥、算出的暗号一样，可它没有钥匙表，不能让它替人答。）
+        if (string.IsNullOrEmpty(ip) || gate.Nets is null || gate.Nets.Count == 0 || gate.FromTunnel(ip))
+            return StatusCode(StatusCodes.Status403Forbidden, new { code = "NOT_ON_LAN", message = "只答从公司内网直接来的" });
+        var nonce = body.Nonce ?? "";
+        if (!Guid.TryParse(body.Uid, out var uid) || nonce.Length < 32 || nonce.Length > 128 || !nonce.All(Uri.IsHexDigit))
+            return BadRequest(new { code = "BAD_REQUEST", message = "题目不对" });
+        var proof = HMACSHA256.HashData(LanKey(uid), Encoding.UTF8.GetBytes(nonce));
+        return Ok(new { proof = Convert.ToHexString(proof).ToLowerInvariant() });
+    }
 }
 
 /// <summary>后台「备份与远程接入」里管客户端钥匙：看还剩几把、发给了谁、导入、收回。</summary>
@@ -53,8 +106,33 @@ public class RemoteController(IAuthService auth, IRemoteKeyService keys, LoginTh
 [Route("api/ops/remote-keys")]
 [Authorize]
 [RequirePermission(PermissionKeys.SystemConfig)]
-public class RemoteKeysController(IRemoteKeyService keys) : ControllerBase
+public class RemoteKeysController(IRemoteKeyService keys, IRuntimeConfig config, ICurrentUser me, IAuditWriter audit) : ControllerBase
 {
+    /// <summary>公司服务器在内网的地址（客户端在公司里直连用）。</summary>
+    [HttpGet("lan")]
+    public async Task<IActionResult> GetLan(CancellationToken ct)
+        => Ok(new { url = (await config.GetStringAsync(ConfigKeys.RemoteLanUrl, "", ct)).Trim() });
+
+    public record LanBody(string? Url);
+
+    /// <summary>填内网地址：只收 http://主机:端口 这个样子（不带后面的路径）；空的就是不直连。</summary>
+    [HttpPut("lan")]
+    public async Task<IActionResult> SetLan([FromBody] LanBody body, CancellationToken ct)
+    {
+        var url = (body.Url ?? "").Trim().TrimEnd('/');
+        if (url.Length > 0)
+        {
+            if (url.Length > 200 || !Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttp
+                || u.AbsolutePath != "/" || u.Query.Length > 0 || u.UserInfo.Length > 0 || u.IsLoopback)
+                return BadRequest(new { code = "BAD_LAN_URL", message = "地址要写成 http://192.168.1.20:8080 这个样子：http 开头，后面是内网地址和端口，不带别的" });
+            url = u.GetLeftPart(UriPartial.Authority);
+        }
+        await config.SetAsync(ConfigKeys.RemoteLanUrl, url, me.UserId, ct);
+        await audit.WriteAsync(new AuditEntry("remote.lan_url", AuditResult.Success, UserId: me.UserId, Username: me.Username,
+            CompanyId: me.CompanyId, Detail: new { url }, Ip: me.Ip, TerminalId: me.TerminalId), ct);
+        return Ok(new { url });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Overview(CancellationToken ct) => Ok(await keys.OverviewAsync(ct));
 

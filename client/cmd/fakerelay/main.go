@@ -7,7 +7,9 @@
 package main
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -107,6 +109,64 @@ func main() {
 	}
 	mux := http.NewServeMux()
 	registerDrive(mux)
+	// FAKE_LAN=127.0.0.1:18080：另外在本机真的开一个入口，当作「公司内网」；客户端在这个入口上对得上暗号就改走直连
+	lanAddr := os.Getenv("FAKE_LAN")
+	lanKey := func(uid string) []byte {
+		m := hmac.New(sha256.New, []byte("fake-signing-key"))
+		m.Write([]byte("rtqen-lan:" + uid))
+		return m.Sum(nil)
+	}
+	mux.HandleFunc("GET /api/remote/lan", func(w http.ResponseWriter, r *http.Request) {
+		urls := []string{}
+		if lanAddr != "" {
+			urls = append(urls, "http://"+lanAddr)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"urls": urls, "uid": driveUser, "key": hex.EncodeToString(lanKey(driveUser))})
+	})
+	mux.HandleFunc("POST /api/remote/lan-proof", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ UID, Nonce string }
+		json.NewDecoder(r.Body).Decode(&b)
+		w.Header().Set("Content-Type", "application/json")
+		// 和真服务器一样：经通道来的不答
+		if r.Header.Get("X-Fake-Via") != "lan" {
+			w.WriteHeader(403)
+			io.WriteString(w, `{"code":"NOT_ON_LAN","message":"只答从公司内网直接来的"}`)
+			return
+		}
+		m := hmac.New(sha256.New, lanKey(b.UID))
+		m.Write([]byte(b.Nonce))
+		json.NewEncoder(w).Encode(map[string]string{"proof": hex.EncodeToString(m.Sum(nil))})
+	})
+	if lanAddr != "" {
+		go func() {
+			log.Printf("假的公司内网入口：http://%s", lanAddr)
+			// 在客户端配置旁边建一个叫 lan-swapped 的空文件：模拟「这个地址上换成了别的机器」（人离开公司、到了别的网络）。
+			// 那台机器答不对暗号；要是它居然收到了带登录状态的请求，记一行「泄露」。
+			swapped := filepath.Join(filepath.Dir(os.Args[1]), "lan-swapped")
+			log.Fatal(http.ListenAndServe(lanAddr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if _, err := os.Stat(swapped); err == nil {
+					if r.URL.Path == "/api/remote/lan-proof" {
+						w.Header().Set("Content-Type", "application/json")
+						io.WriteString(w, `{"proof":"00"}`)
+						return
+					}
+					if r.Header.Get("Authorization") != "" {
+						log.Printf("泄露：别的机器收到了带登录状态的请求 %s %s", r.Method, r.URL.Path)
+					}
+					if hj, ok := w.(http.Hijacker); ok {
+						if c, _, err := hj.Hijack(); err == nil {
+							c.Close() // 换了网络，原来的连接是断的
+						}
+					}
+					return
+				}
+				r.Header.Set("X-Fake-Via", "lan")
+				log.Printf("内网直连：%s %s", r.Method, r.URL.Path)
+				mux.ServeHTTP(w, r)
+			})))
+		}()
+	}
 	mux.HandleFunc("/api/remote/enroll", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Username, Password, DeviceId, DeviceName, TerminalId string }
 		json.NewDecoder(r.Body).Decode(&body)
@@ -160,6 +220,7 @@ func main() {
 	})
 	// 把关：门铃地址只能碰登录换钥匙；「收回」以后个人钥匙的地址什么都碰不了（和公司服务器上的做法一样）
 	gate := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del("X-Fake-Via") // 经通道来的不能自称是内网来的
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
 		if host == "10.8.0.250" && r.URL.Path != "/api/remote/enroll" {
 			w.WriteHeader(403)

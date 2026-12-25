@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"rtqen/client/internal/filesync"
+	"rtqen/client/internal/lan"
 	"rtqen/client/internal/local"
 	"rtqen/client/internal/shell"
 	"rtqen/client/internal/store"
@@ -55,22 +57,49 @@ func (a *app) newSync() *filesync.Engine {
 		ResponseHeaderTimeout: 3 * time.Minute, // 大文件传完以后服务器还要存一会儿
 		DisableCompression:    true,
 	}}
+	// 人在公司时直连内网的公司服务器（验明正身以后），不在公司走通道
+	a.direct = lan.New()
+	a.direct.Logf = log.Printf
 	remote := &filesync.HTTPRemote{Link: func() (filesync.Link, error) {
 		token, terminal := a.auth.get()
 		if token == "" {
 			return filesync.Link{}, filesync.ErrAuth
 		}
-		if a.mgr.Status().Phase != tunnel.OK {
+		up := a.mgr.Status().Phase == tunnel.OK
+		base := "http://" + a.mgr.Target().String()
+		if up && a.direct.NeedInfo() {
+			// 内网地址和暗号要经通道问（这条路认得准）；问的时候不耽误这次请求
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				info, err := lan.Fetch(ctx, client, base, token, terminal)
+				if err != nil {
+					log.Printf("同步：%v", err)
+				} else if now, _ := a.auth.get(); now == token {
+					a.direct.Set(info)
+				}
+				a.direct.Asked(err == nil)
+			}()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		if c, lanBase, ok := a.direct.Ready(ctx); ok {
+			return filesync.Link{Client: c, Base: lanBase, Token: token, Terminal: terminal}, nil
+		}
+		if !up {
 			return filesync.Link{}, errors.New("和公司的连接没通")
 		}
-		return filesync.Link{Client: client, Base: "http://" + a.mgr.Target().String(), Token: token, Terminal: terminal}, nil
+		return filesync.Link{Client: client, Base: base, Token: token, Terminal: terminal}, nil
 	}}
 	e := filesync.New(store.Dir())
 	e.Who = remote.Me
 	e.Open = func(userID string) filesync.Remote { return &filesync.UserRemote{HTTPRemote: remote, UserID: userID} }
 	e.Trash = filesync.SystemTrash
 	e.Logf = log.Printf
-	a.auth.onChange = e.AuthChanged
+	a.auth.onChange = func() {
+		a.direct.Forget() // 换了账号，暗号也换了：重新问
+		e.AuthChanged()
+	}
 	// 登录状态不能用了（过期、在别处登录了）：先放下，等页面重新登录、带着新的来
 	e.AuthLost = func() { a.auth.seen("", "") }
 	return e
@@ -100,7 +129,7 @@ func (a *app) syncHTTP(w http.ResponseWriter, r *http.Request, name string) {
 	if r.Method == http.MethodGet && name == "status" {
 		parent := filesync.DefaultParent()
 		local.WriteJSON(w, 200, map[string]any{"sync": e.Status(), "defaultParent": parent,
-			"defaultRoot": filepath.Join(parent, filesync.RootName), "copyTag": filesync.CopyTag, "trashName": filesync.TrashName})
+			"defaultRoot": filepath.Join(parent, filesync.RootName), "copyTag": filesync.CopyTag, "trashName": filesync.TrashName, "direct": a.direct.Active()})
 		return
 	}
 	if r.Method != http.MethodPost {

@@ -126,6 +126,7 @@ public class RuntimeConfig(IServiceScopeFactory scopeFactory, IMemoryCache cache
         [ConfigKeys.SyncHqUrl] = "",
         [ConfigKeys.SyncToken] = "",
         [ConfigKeys.SyncAcceptToken] = "",
+        [ConfigKeys.RemoteLanUrl] = "",
         [ConfigKeys.PdfConverterUrl] = "",
         [ConfigKeys.BackupDir] = "data/backup",
         [ConfigKeys.BackupRemoteDir] = "",

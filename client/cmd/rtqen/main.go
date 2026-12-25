@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"rtqen/client/internal/filesync"
+	"rtqen/client/internal/lan"
 	"rtqen/client/internal/local"
 	"rtqen/client/internal/shell"
 	"rtqen/client/internal/store"
@@ -49,8 +50,9 @@ type app struct {
 	mgr  *tunnel.Manager
 	srv  *local.Server
 	cfg  store.Config
-	auth authBox
-	sync *filesync.Engine
+	auth   authBox
+	sync   *filesync.Engine
+	direct *lan.Direct
 
 	revoking atomic.Bool
 	noticeMu sync.Mutex
