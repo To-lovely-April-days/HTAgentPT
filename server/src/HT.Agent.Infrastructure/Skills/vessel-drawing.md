@@ -1,44 +1,87 @@
 ---
 name: vessel-drawing
-title: 外形图和三维模型
+title: 三维模型和外形图
 category: 图纸与文档
 status: enabled
 source: own
-description: 要出设备外形图（DXF，CAD 能打开）、三维模型（STEP）、管口方位图和管口表时用。管道仪表图、工艺流程图不归这里，用「工艺流程图与管道仪表图」。
+description: 要出三维模型（STEP，右边能直接转着看）时用：反应釜、换热器、储罐、撬装、机架、管路、零件、支架……什么都可以建，不限于釜。普通立式容器还能同时出外形图（DXF）。管道仪表图、工艺流程图不归这里，用「工艺流程图与管道仪表图」。
 ---
 
-# 外形图和三维模型
+# 三维模型和外形图
 
-## 先确认
-- 设备：内径、直边段长度、封头（第一版按 2:1 椭圆封头画）
-- 夹套：有没有、夹套间隙、覆盖的高度范围
-- 管口：每个管口的位号、用途、外径、方位角（顶部）或底部，离中心多远
-- 支腿高度
-- 尺寸从哪来：先用 query_projects、search_documents 查同类产品和以往项目；查不到的按同容积的常见规格估、管口按常规比例估，标「估」并在回答里列出来请用户核对（和「示意图与图表」技能同一个做法）
+用户要什么就建什么：整台设备、一套撬、一个零件都行。做法是自己用 cadquery 写代码把每个零件建出来、摆到位，交给 htcad.build 检查和导出。不要把所有东西都套成「筒体 + 椭圆封头 + 三条腿」。
+
+## 先想清楚再写代码
+1. 这个东西实际长什么样、由哪些零件组成。例：桌面反应釜是筒体 + 下封头 + 筒体法兰 + 平盖 + 盖上的接管和搅拌电机 + 夹套 + 机架，不是上下两个椭圆封头加三条腿；卧式换热器是横放的筒体 + 两头管箱 + 鞍座；泵撬是底座 + 泵 + 电机 + 管线 + 阀门。
+2. 尺寸从哪来：用户给的照用；没给的先用 query_projects、search_documents 查同类产品和以往项目；查不到的按常规比例估，回答里列出来标「估」请用户核对。
+3. 每个零件多大、放在哪（底面高度、离中心多远、朝哪边）。零件之间要贴上或插进去一小段，不能悬空。
 
 ## 怎么做
-1. 用 run_python 调代码解释器里的 htcad：
+用 run_python，一段代码里做完。单位 mm，Z 朝上。
+```python
+import cadquery as cq, htcad
+from htcad import place
+
+D, L = 160, 130                      # 筒体外径、高
+parts = {
+    '筒体': htcad.shell(D, L, 5),
+    '下封头': htcad.head(D, 'ellip', up=False),
+    '筒体法兰': place(htcad.flange(D, od=D + 60, t=14, bolts=8), z=L - 14),
+    '平盖': place(htcad.head(D + 60, 'flat', t=16), z=L),
+    '夹套': place(htcad.jacket(D, 100, gap=15, t=3), z=10),
+    '搅拌电机': place(htcad.motor(60), z=L + 16),
+    '搅拌': place(htcad.agitator(10, 120, 70, 'pitched'), z=L),
+    '进气口': place(htcad.nozzle(12, 40), x=50, z=L + 16),
+    '测温口': place(htcad.nozzle(12, 40), x=-50, z=L + 16),
+    '底部放料': place(htcad.nozzle(16, 40), z=-D / 4 + 4, rx=180),
+    '机架': place(htcad.frame(300, 300, 260), z=-250),
+    '托板': place(cq.Workplane('XY').rect(260, 260).circle(D / 2 + 18).extrude(8), z=2),
+}
+print(htcad.build('2L桌面反应釜', parts))
+```
+- parts 是 {零件名: 零件}，零件名写中文、写用途（「进气口」「左鞍座」），一个零件一项，不要全并成一个
+- htcad.build 会检查并打印：总尺寸、每个零件的尺寸和高度、发现的问题（零件坏了、悬空、大半埋在别的零件里）。**检查通过才导出** out/名称三维模型.step
+- 有问题：照它说的把整段代码改好重跑。改了两次还有、又确认不影响的，写 build(…, force=True) 导出，并在回答里告诉用户还有哪些问题
+- 没问题也要对照打印出来的尺寸看一眼比例：接管不该比筒体还粗，支腿不该比设备还高，电机不该比釜还大
+
+## 现成的零件（htcad，轴线沿 Z、底面在 z=0，建好用 place 摆）
+- shell(od, h, t) 筒体（空心）· head(od, kind, up) 封头：ellip 椭圆、dish 碟形、hemi 半球、cone 锥形、flat 平盖；up=False 朝下
+- flange(pipe_od, od, t, bolts) 法兰 · nozzle(od, h) 带法兰的接管 · jacket(vessel_od, h, gap) 夹套
+- legs(n, r, h) 支腿（顶在 z=0 往下）· frame(w, d, h, tube, shelves) 方管机架（中心在原点、底在 z=0）
+- motor(d, h) 立式电机带减速机 · agitator(shaft_d, length, blade_d, kind) 搅拌（轴顶在 z=0 往下；paddle、pitched、anchor、turbine）
+- pipe([(x, y, z), …], od) 管线
+- place(零件, x, y, z, rx, ry, rz)：先绕原点转再平移。横放：ry=90（轴线转到 X 方向）；倒过来：rx=180
+- ring(零件, n, r, z, start)：在半径 r 的圆上均布 n 个
+没有现成的就用 cadquery 自己建，常用的几句：
+```python
+cq.Workplane('XY').box(长, 宽, 高)                          # 方块，中心在原点
+cq.Workplane('XY').circle(r).extrude(h)                     # 圆柱，底在 z=0
+cq.Workplane('XY').circle(R).circle(r).extrude(h)           # 圆管
+cq.Workplane('XY').rect(a, b).extrude(h)                    # 方柱
+cq.Workplane('XY').polyline([(0, 0), (60, 0), (60, 8), (8, 8), (8, 50), (0, 50)]).close().extrude(40)   # 型材（角钢）
+cq.Workplane('XZ').polyline([(0, 0), (50, 0), (30, 40), (0, 40)]).close().revolve(360, (0, 0, 0), (0, 1, 0))   # 回转体（绕 Z 轴）
+a.union(b)   a.cut(b)   a.translate((x, y, z))   a.rotate((0, 0, 0), (0, 0, 1), 角度)
+a.faces('>Z').workplane().hole(直径)   a.edges('|Z').fillet(半径)
+```
+
+## 普通立式容器要外形图（DXF）
+用户要 CAD 外形图、管口方位图，而且设备就是「筒体 + 上下椭圆封头」的立式容器时，用 htcad.vessel，一次出 DXF 外形图和 STEP：
 ```python
 import htcad
-r = htcad.vessel('30L加氢釜', D=300, L=420, jacket=(30, 60, 420),
-    nozzles=[('N1', 0, 0, 60, '搅拌轴'), ('N2', 45, 90, 22, '进气口'), ('N3', 135, 90, 22, '压力表'),
-             ('N4', 225, 90, 32, '安全阀'), ('N5', 315, 90, 22, '测温口'), ('N6', None, 0, 32, '底部放料')],
-    leg_h=180)
-print(r)
+print(htcad.vessel('30L加氢釜', D=300, L=420, jacket=(30, 60, 420),
+    nozzles=[('N1', 0, 0, 60, '搅拌轴'), ('N2', 45, 90, 22, '进气口'), ('N6', None, 0, 32, '底部放料')], leg_h=180))
 ```
-   - jacket=(间隙, 起始高度, 结束高度)，高度从下切线算；没有夹套写 None
-   - nozzles 每项：(位号, 方位角°, 离中心 mm, 外径 mm, 用途)；方位角写 None 的画在底部中心
-2. 生成两个文件：out/名称外形图.dxf（主视图 + 管口方位图 + 管口表 + 主要尺寸）、out/名称三维模型.step，系统检查后交给用户下载
-3. 同时用 show_block 的 equipment 在回答里显示简图和管口表，方便直接看。管口和上面 htcad 的参数对应着写：顶部的管口 position 写 top，方位角写进 service（如「进气口 · 45°」）；方位角为 None 的底部中心管口 position 写 bottom；位号、外径两边要一致
-4. 改：用户说「N4 换成 DN32」「支腿改高 50」就改参数重新生成，文件名不变
+jacket=(间隙, 起始高度, 结束高度)；nozzles 每项 (位号, 方位角°, 离中心 mm, 外径 mm, 用途)，方位角 None 的在底部中心。别的形状目前只出三维模型，没有 DXF，要如实告诉用户。
 
 ## 常见的坑
-- 编造没有依据的尺寸
-- 管口方位重叠（两个管口同一方位、离中心又一样）
-- 把外形图当制造图：壁厚、法兰、支座、焊缝都不在这里
+- 没想清楚实物长什么样就套模板
+- 零件摆错高度：封头朝下时它的顶面在 z=0；倒过来的接管（rx=180）是从 z=0 往下长
+- 零件放在机架中间的空当上（机架只有四周的梁）：要加托板、底板
+- 一段代码里没做完：每次运行都是全新的环境，改就整段重跑
+- 编造没有依据的尺寸；把外形模型当制造图（壁厚、焊缝、强度都不在这里）
 
 ## 该查什么
-run_python · query_projects、search_documents（同类产品的尺寸、管口）· show_block（equipment）
+run_python · query_projects、search_documents（同类产品的尺寸、结构）
 
 ## 回答怎么写
-一句话说明生成了什么 → 关键尺寸（外形、内径、直边）→ 管口表 → 哪些尺寸是查到的、哪些是用户给的 → 提醒「外形示意，正式图纸以设计出图为准；壁厚按压力容器设计另算」
+一句话说明建了什么（三维模型在右边能直接转着看，也能下载 STEP）→ 由哪些零件组成 → 关键尺寸 → 哪些尺寸是查到的、用户给的、估的 → 提醒「外形示意，正式图纸以设计出图为准；壁厚按强度计算另算」。管口多的列一张管口表（位号、用途、规格、位置）。
