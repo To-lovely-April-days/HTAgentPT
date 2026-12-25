@@ -1,8 +1,9 @@
 // 菜单指引（设计稿「第一次进来的菜单指引」）：第一次进首页时自动出来一次。先是正中一张欢迎卡，
-// 开始后页面压暗，顶栏菜单从左到右一项一项圈出来（靛蓝圈 + 淡紫晕），下面一个小气泡说这项是干什么的，最后停在 ? 上。
+// 开始后页面压暗，菜单一项一项圈出来（靛蓝圈 + 淡紫晕），旁边一个小气泡说这项是干什么的，最后停在 ? 上。
+// 气泡默认在圈的下面；圈在页面底部（左下角自己的名字）、下面放不下时，气泡改到圈的上面。
 // 只讲这个人能看到的菜单（页面上找不到的那项不出现）。每一步都能跳过，Esc 也是跳过；← → 上一步、下一步。
 // 跳过和看完都按账号记在这台电脑上，不再自己出来；教程窗口顶上「重看菜单指引」能再看。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { guide, useGuide } from './guideStore';
 
 export interface TourStep { sel: string; title: string; text: string }
@@ -50,6 +51,10 @@ function MenuTour({ steps, onEnd }: { steps: TourStep[]; onEnd: () => void }) {
     setRect(el ? el.getBoundingClientRect() : null);
   }, [step]);
   useLayoutEffect(() => { measure(); }, [measure]);
+  // 气泡自己有多高：画出来以后量一下，用来判断下面放不放得下（每一步的字数不一样，高度不一样）
+  const bubble = useRef<HTMLDivElement>(null);
+  const [bubbleH, setBubbleH] = useState(0);
+  useLayoutEffect(() => { setBubbleH(bubble.current?.offsetHeight ?? 0); }, [i, rect]);
   useEffect(() => {
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
@@ -97,14 +102,17 @@ function MenuTour({ steps, onEnd }: { steps: TourStep[]; onEnd: () => void }) {
     : { left: r.left - 6, top: r.top - 4, width: r.width + 12, height: r.height + 8, borderRadius: 10 });
   const cx = r ? r.left + r.width / 2 : window.innerWidth / 2;
   const left = Math.max(16, Math.min(window.innerWidth - 316, cx - 40));
-  const top = r ? r.bottom + 16 : 80;
+  const below = r ? r.bottom + 16 : 80;
+  // 下面放不下、上面放得下：放到圈的上面，小箭头朝下
+  const up = !!r && bubbleH > 0 && below + bubbleH > window.innerHeight - 12 && r.top - 16 - bubbleH >= 12;
+  const top = up && r ? r.top - 16 - bubbleH : below;
   return (
     <div className="mt-layer" role="dialog" aria-modal="true" aria-label={`菜单指引：${step.title}`}>
       {/* 压暗用圈的大阴影做（圈外整屏压暗、圈里透出原样）；挡住点击，免得点穿到下面 */}
       <div className="mt-block" />
       {ring && <i className="mt-ring" style={ring} />}
-      <div className="mt-card mt-bubble" style={{ left, top }} key={i}>
-        <i className="mt-arrow" style={{ left: cx - left - 6 }} />
+      <div className="mt-card mt-bubble" style={{ left, top }} key={i} ref={bubble}>
+        <i className={'mt-arrow' + (up ? ' dn' : '')} style={{ left: cx - left - 6 }} />
         <span className="mt-n">{i + 1} / {n}</span>
         <b className="mt-t">{step.title}</b>
         {step.text && <span className="mt-x">{step.text}</span>}

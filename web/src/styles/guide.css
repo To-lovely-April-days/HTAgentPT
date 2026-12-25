@@ -114,6 +114,8 @@
 .mt-welcome { width: min(340px, 100%); animation: gd-pop .3s cubic-bezier(.2, .8, .2, 1) both; }
 .mt-bubble { position: fixed; z-index: 2; width: 300px; animation: gd-pop .3s cubic-bezier(.2, .8, .2, 1) both; }
 .mt-arrow { position: absolute; top: -6px; width: 12px; height: 12px; background: var(--panel); transform: rotate(45deg); box-shadow: -1px -1px 0 rgba(16, 24, 40, .06); }
+/* 气泡在圈上面时：小箭头在气泡底边，朝下 */
+.mt-arrow.dn { top: auto; bottom: -6px; box-shadow: 1px 1px 0 rgba(16, 24, 40, .06); }
 .mt-n { font-family: var(--mono); font-size: 11px; color: var(--ink-4); }
 .mt-t { font-size: 14px; font-weight: 600; color: var(--ink); }
 .mt-x { font-size: 12.5px; line-height: 1.65; color: var(--ink-2); }
