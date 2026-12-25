@@ -16,3 +16,6 @@ func Navigate(url string)      {}
 func Alert(title, text string) { log.Printf("%s：%s", title, text) }
 
 func ActivateExisting() bool { return false }
+
+// ChooseFolder 没有窗口就没法选。
+func ChooseFolder(start string) string { return "" }

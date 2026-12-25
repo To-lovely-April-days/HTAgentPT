@@ -48,6 +48,8 @@ const page = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>假
 <p><button id="api">调一次接口</button> <span id="apir"></span></p>
 <p><textarea id="ta" placeholder="试试复制粘贴"></textarea></p>
 <script>
+// 学真的网页：带着登录状态发请求（本地同步靠这个知道现在登录的是谁）
+fetch('/api/drive/people',{headers:{Authorization:'Bearer '+(localStorage.getItem('ht.token')||'test-token'),'X-Terminal-Id':'fake-terminal'}});
 document.getElementById('t').textContent='登录令牌 ht.token = '+localStorage.getItem('ht.token')+'；'+'localStorage 里的 n = '+(localStorage.n=(+localStorage.n||0)+1)+'（每次打开加 1，说明登录状态存得住）';
 document.getElementById('blob').onclick=function(e){e.preventDefault();var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['网页生成的内容'],{type:'text/plain'}));a.download='网页生成.txt';a.click()};
 document.getElementById('up').onchange=function(){var f=new FormData();for(var i=0;i<this.files.length;i++)f.append('file',this.files[i]);fetch('/upload',{method:'POST',body:f}).then(function(r){return r.text()}).then(function(t){document.getElementById('upr').textContent=t})};
@@ -104,6 +106,7 @@ func main() {
 		log.Fatal(err)
 	}
 	mux := http.NewServeMux()
+	registerDrive(mux)
 	mux.HandleFunc("/api/remote/enroll", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Username, Password, DeviceId, DeviceName, TerminalId string }
 		json.NewDecoder(r.Body).Decode(&body)

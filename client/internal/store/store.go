@@ -14,6 +14,11 @@ const AppName = "RTQEN"
 
 // Dir 是这个软件自己的文件夹（放设置、日志、网页的缓存）。
 func Dir() string {
+	// 开发时可以另指一个地方，不碰正在用的那份
+	if dir := os.Getenv("RTQEN_DIR"); dir != "" {
+		os.MkdirAll(dir, 0o700)
+		return dir
+	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		base = os.TempDir()

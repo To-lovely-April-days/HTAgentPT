@@ -5,4 +5,5 @@ void rtqen_eval(const char *js);
 void rtqen_set_title(const char *title);
 void rtqen_navigate(const char *url);
 void rtqen_alert(const char *title, const char *text);
+char *rtqen_choose_folder(const char *start);
 #endif

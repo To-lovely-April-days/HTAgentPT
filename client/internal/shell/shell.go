@@ -9,6 +9,6 @@ type Options struct {
 	Origin  string // 本机入口的地址；这个地址以外的链接交给系统的浏览器打开
 	DataDir string // 网页的缓存、登录状态放哪（Windows 用）
 	Debug   bool
-	// OnMenu 用户点了菜单里软件自己的项：retry（重新连接）、forget（退出这台电脑的登录）、about（关于）
+	// OnMenu 用户点了菜单里软件自己的项：retry（重新连接）、forget（退出这台电脑的登录）、about（关于）、sync（本地同步）
 	OnMenu func(id string)
 }

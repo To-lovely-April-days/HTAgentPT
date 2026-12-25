@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"rtqen/client/internal/filesync"
 	"rtqen/client/internal/local"
 	"rtqen/client/internal/shell"
 	"rtqen/client/internal/store"
@@ -45,9 +46,11 @@ type saved struct {
 }
 
 type app struct {
-	mgr *tunnel.Manager
-	srv *local.Server
-	cfg store.Config
+	mgr  *tunnel.Manager
+	srv  *local.Server
+	cfg  store.Config
+	auth authBox
+	sync *filesync.Engine
 
 	revoking atomic.Bool
 	noticeMu sync.Mutex
@@ -135,6 +138,7 @@ func (a *app) activate(code string) error {
 
 func (a *app) forget() error {
 	store.DeleteSecret()
+	a.auth.seen("", "")
 	a.mgr.Use(nil, netip.AddrPort{})
 	a.srv.DropIdle()
 	log.Printf("退出了这台电脑的登录")
@@ -182,6 +186,7 @@ func main() {
 
 	a := &app{mgr: tunnel.NewManager(), cfg: cfg}
 	a.mgr.OnChange = a.onChange
+	a.sync = a.newSync()
 	srv, err := local.Listen(a.mgr, local.Hooks{
 		Activate:  a.activate,
 		Forget:    a.forget,
@@ -190,6 +195,8 @@ func main() {
 		CanEnroll: func() bool { return len(parseDoors(doors)) > 0 },
 		Revoked:   func() { go a.revoked() },
 		Notice:    a.getNotice,
+		SeenAuth:  a.auth.seen,
+		Sync:      a.syncHTTP,
 	}, cfg.Secret, port)
 	if err != nil {
 		shell.Alert(appTitle+" 打不开", "本机的端口被占了："+err.Error())
@@ -217,12 +224,18 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go a.mgr.Run(ctx)
+	go a.sync.Run(ctx)
 	go func() {
 		if err := srv.Serve(); err != nil {
 			log.Printf("本机入口停了：%v", err)
 		}
 	}()
 
+	// 开发时可以不开窗口（自动测试用，免得在屏幕上弹窗口）：只把本机入口和同步开着
+	if os.Getenv("RTQEN_HEADLESS") != "" {
+		log.Printf("不开窗口")
+		select {}
+	}
 	shell.Run(shell.Options{
 		Title:   appTitle,
 		URL:     srv.StartURL(),
@@ -235,6 +248,8 @@ func main() {
 				a.mgr.Reconnect()
 			case "forget":
 				a.forget()
+			case "sync":
+				shell.Eval(`window.open("/__rtqen/ui/sync.html","rtqen_sync","width=560,height=720")`)
 			case "about":
 				shell.Eval(`window.open("/__rtqen/ui/about.html","rtqen_about","width=460,height=560")`)
 			}

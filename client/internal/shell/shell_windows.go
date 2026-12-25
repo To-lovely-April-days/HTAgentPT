@@ -44,6 +44,13 @@ var (
 	pSystemParametersInfo = user32.NewProc("SystemParametersInfoW")
 	pGetDpiForSystem      = user32.NewProc("GetDpiForSystem")
 	pShellExecute         = shell32.NewProc("ShellExecuteW")
+	pSHBrowseForFolder    = shell32.NewProc("SHBrowseForFolderW")
+	pSHGetPathFromIDList  = shell32.NewProc("SHGetPathFromIDListW")
+
+	ole32             = windows.NewLazySystemDLL("ole32.dll")
+	pCoInitializeEx   = ole32.NewProc("CoInitializeEx")
+	pCoUninitialize   = ole32.NewProc("CoUninitialize")
+	pCoTaskMemFree    = ole32.NewProc("CoTaskMemFree")
 )
 
 const (
@@ -73,6 +80,7 @@ const (
 	cmdRetry  = 0x1000
 	cmdForget = 0x1010
 	cmdAbout  = 0x1020
+	cmdSync   = 0x1030
 
 	spiGetWorkArea = 0x0030
 )
@@ -186,6 +194,11 @@ func wndProc(h, m, wp, lp uintptr) uintptr {
 				go opts.OnMenu("about")
 			}
 			return 0
+		case cmdSync:
+			if opts.OnMenu != nil {
+				go opts.OnMenu("sync")
+			}
+			return 0
 		case cmdForget:
 			if messageBox(h, "退出这台电脑的登录？", "这台电脑上存的钥匙会删掉。下次打开要重新用账号和口令登录。", mbOKCancel|mbIconWarning) == idOK && opts.OnMenu != nil {
 				go opts.OnMenu("forget")
@@ -272,6 +285,7 @@ func Run(o Options) {
 	}
 	if menu, _, _ := pGetSystemMenu.Call(hwnd, 0); menu != 0 {
 		pAppendMenu.Call(menu, mfSeparator, 0, 0)
+		pAppendMenu.Call(menu, mfString, cmdSync, uintptr(unsafe.Pointer(u16("本地同步…"))))
 		pAppendMenu.Call(menu, mfString, cmdRetry, uintptr(unsafe.Pointer(u16("重新连接"))))
 		pAppendMenu.Call(menu, mfString, cmdForget, uintptr(unsafe.Pointer(u16("退出这台电脑的登录…"))))
 		pAppendMenu.Call(menu, mfString, cmdAbout, uintptr(unsafe.Pointer(u16("关于 "+o.Title))))
@@ -361,4 +375,42 @@ func Navigate(u string) {
 // Alert 弹一个系统的提示框（窗口还没开出来时用）。
 func Alert(title, text string) {
 	messageBox(0, title, text, mbOK|mbIconInfo)
+}
+
+// BROWSEINFOW
+type browseInfo struct {
+	owner   uintptr
+	root    uintptr
+	display *uint16
+	title   *uint16
+	flags   uint32
+	fn      uintptr
+	lparam  uintptr
+	image   int32
+}
+
+// ChooseFolder 让用户选一个文件夹；没选返回空。在自己的线程上弹，不占窗口的线程。
+func ChooseFolder(start string) string {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if r, _, _ := pCoInitializeEx.Call(0, 2); r == 0 || r == 1 { // 单线程套间；S_OK 或 S_FALSE 都要配一次反初始化
+		defer pCoUninitialize.Call()
+	}
+	var display [260]uint16
+	bi := browseInfo{
+		owner:   hwnd,
+		display: &display[0],
+		title:   u16("同步文件夹放在哪"),
+		flags:   0x0001 | 0x0040, // 只能选真的文件夹 | 新样式（能新建文件夹）
+	}
+	pidl, _, _ := pSHBrowseForFolder.Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return ""
+	}
+	defer pCoTaskMemFree.Call(pidl)
+	var path [1024]uint16
+	if ok, _, _ := pSHGetPathFromIDList.Call(pidl, uintptr(unsafe.Pointer(&path[0]))); ok == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(path[:])
 }

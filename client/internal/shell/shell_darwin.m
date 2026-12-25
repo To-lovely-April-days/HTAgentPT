@@ -71,6 +71,7 @@ static NSString *str(const char *s) { return s ? [NSString stringWithUTF8String:
 // ---------- 菜单 ----------
 - (void)menuRetry:(id)sender { rtqenMenu("retry"); }
 - (void)menuAbout:(id)sender { rtqenMenu("about"); }
+- (void)menuSync:(id)sender { rtqenMenu("sync"); }
 - (void)menuForget:(id)sender {
     NSAlert *a = [NSAlert new];
     a.messageText = @"退出这台电脑的登录？";
@@ -100,6 +101,7 @@ static NSString *str(const char *s) { return s ? [NSString stringWithUTF8String:
     NSMenu *appMenu = [NSMenu new];
     [appMenu addItem:[self item:[@"关于 " stringByAppendingString:self.title] action:@selector(menuAbout:) key:@"" target:self]];
     [appMenu addItem:[NSMenuItem separatorItem]];
+    [appMenu addItem:[self item:@"本地同步…" action:@selector(menuSync:) key:@"" target:self]];
     [appMenu addItem:[self item:@"重新连接" action:@selector(menuRetry:) key:@"" target:self]];
     [appMenu addItem:[self item:@"退出这台电脑的登录…" action:@selector(menuForget:) key:@"" target:self]];
     [appMenu addItem:[NSMenuItem separatorItem]];
@@ -350,4 +352,22 @@ void rtqen_alert(const char *title, const char *text) {
         [a addButtonWithTitle:@"好"];
         [a runModal];
     }
+}
+
+// 让用户选一个文件夹。不能在窗口的线程上调（会等不到自己）。返回的字符串要调用的人释放；没选返回 NULL。
+char *rtqen_choose_folder(const char *start) {
+    __block NSString *result = nil;
+    NSString *s = start ? str(start) : nil;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        NSOpenPanel *p = [NSOpenPanel openPanel];
+        p.canChooseFiles = NO;
+        p.canChooseDirectories = YES;
+        p.canCreateDirectories = YES;
+        p.allowsMultipleSelection = NO;
+        p.prompt = @"放在这里";
+        p.message = @"同步文件夹放在哪";
+        if (s.length) p.directoryURL = [NSURL fileURLWithPath:s];
+        if ([p runModal] == NSModalResponseOK) result = p.URL.path;
+    });
+    return result ? strdup(result.UTF8String) : NULL;
 }

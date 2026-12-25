@@ -44,6 +44,11 @@ type Hooks struct {
 	Revoked func()
 	// Notice 登录页上要说的话（没有就是空的）。
 	Notice func() string
+	// SeenAuth 页面发给公司服务器的请求里带着的登录状态（同步文件要用同一个，不然会把页面顶下线）。
+	// 每个请求都会叫一次，要快。退出登录时两个都是空的。
+	SeenAuth func(token, terminal string)
+	// Sync 本地同步的那几个地址（/__rtqen/sync/ 后面的部分）。
+	Sync func(w http.ResponseWriter, r *http.Request, name string)
 }
 
 // Server 是本机入口。
@@ -107,6 +112,11 @@ func Listen(mgr *tunnel.Manager, hooks Hooks, secret string, port int) (*Server,
 			pr.Out.URL.Host = mgr.Target().String()
 			pr.Out.Host = pr.In.Host // 公司服务器要是回一个跳转，地址还是本机这个入口
 			stripCookie(pr.Out)
+			if hooks.SeenAuth != nil {
+				if t, ok := strings.CutPrefix(pr.In.Header.Get("Authorization"), "Bearer "); ok && t != "" && pr.In.URL.Path != "/api/auth/logout" {
+					hooks.SeenAuth(t, pr.In.Header.Get("X-Terminal-Id"))
+				}
+			}
 		},
 		Transport:     s.tr,
 		FlushInterval: -1, // 问答是一个字一个字出来的，收到就马上转给页面
@@ -114,6 +124,9 @@ func Listen(mgr *tunnel.Manager, hooks Hooks, secret string, port int) (*Server,
 			mgr.ReportOK()
 			if resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-Rtqen-Key") == "revoked" && hooks.Revoked != nil {
 				hooks.Revoked()
+			}
+			if hooks.SeenAuth != nil && resp.Request != nil && resp.Request.URL.Path == "/api/auth/logout" {
+				hooks.SeenAuth("", "")
 			}
 			return nil
 		},
@@ -232,6 +245,9 @@ func (s *Server) down(w http.ResponseWriter, r *http.Request, code int) {
 	writeJSON(w, code, map[string]any{"code": "TUNNEL_DOWN", "message": "和公司的连接断了：" + title})
 }
 
+// WriteJSON 回一段 JSON。
+func WriteJSON(w http.ResponseWriter, code int, v any) { writeJSON(w, code, v) }
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -300,6 +316,8 @@ func (s *Server) own(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]any{})
+	case strings.HasPrefix(name, "sync/") && s.hooks.Sync != nil:
+		s.hooks.Sync(w, r, strings.TrimPrefix(name, "sync/"))
 	case strings.HasPrefix(name, "ui/") && r.Method == http.MethodGet:
 		w.Header().Set("Cache-Control", "no-cache")
 		http.StripPrefix(prefix+"ui/", s.ui).ServeHTTP(w, r)

@@ -63,3 +63,15 @@ func Alert(title, text string) {
 
 // ActivateExisting 这个软件已经开着的话，把它的窗口拿到前面来。macOS 自己会这么做（同一个 .app 不会开两次），这里不用管。
 func ActivateExisting() bool { return false }
+
+// ChooseFolder 让用户选一个文件夹；没选返回空。不能在窗口的线程上调。
+func ChooseFolder(start string) string {
+	c := C.CString(start)
+	defer C.free(unsafe.Pointer(c))
+	r := C.rtqen_choose_folder(c)
+	if r == nil {
+		return ""
+	}
+	defer C.free(unsafe.Pointer(r))
+	return C.GoString(r)
+}
