@@ -652,27 +652,49 @@ python3 deploy/kb-import/import_folder.py ~/kb-import
 
 ### 19.1 云服务器（一次性）
 
-1. 买一台国内云的轻量服务器，Ubuntu 24.04，1 核 1G 就够，带宽按远程上传文件的需要选。安全组/防火墙放行 **UDP 51820**（只放这一个；管理页面不对公网开）。
-2. 装 Docker 后，建 `/srv/wg-easy/docker-compose.yml`：
+1. 买一台国内云的轻量服务器（选大陆机房：香港和海外机房要跨境，WireGuard 的 UDP 容易时通时断），Ubuntu 24.04，1 核 1G 就够，带宽按远程上传文件的需要选。安全组/防火墙放行 **UDP 51820**（只放这一个；管理页面不对公网开）。
+2. 装 Docker（`sudo apt update && sudo apt install -y docker.io docker-compose-v2`），建 `/srv/wg-easy/docker-compose.yml`。内容照 wg-easy 官方的 docker-compose.yml（v15，AGPL-3.0），只改两处：打开 `INSECURE`，管理页面只绑本机：
 
 ```yaml
+volumes:
+  etc_wireguard:
+
 services:
   wg-easy:
+    environment:
+      - INSECURE=true          # 管理页面只绑本机，经 SSH 隧道访问，所以用 http
     image: ghcr.io/wg-easy/wg-easy:15
     container_name: wg-easy
-    environment:
-      INSECURE: "true"          # 管理页面只绑本机，经 SSH 隧道访问，所以用 http
+    networks:
+      wg:
+        ipv4_address: 10.42.42.42
+        ipv6_address: fdcc:ad94:bacf:61a3::2a
     volumes:
-      - ./data:/etc/wireguard
+      - etc_wireguard:/etc/wireguard
       - /lib/modules:/lib/modules:ro
     ports:
       - "51820:51820/udp"
       - "127.0.0.1:51821:51821/tcp"
-    cap_add: [NET_ADMIN, SYS_MODULE]
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
     sysctls:
       - net.ipv4.ip_forward=1
       - net.ipv4.conf.all.src_valid_mark=1
-    restart: unless-stopped
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.all.forwarding=1
+      - net.ipv6.conf.default.forwarding=1
+
+networks:
+  wg:
+    driver: bridge
+    enable_ipv6: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.42.42.0/24
+        - subnet: fdcc:ad94:bacf:61a3::/64
 ```
 
 ```bash
