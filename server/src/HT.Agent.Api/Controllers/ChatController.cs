@@ -73,6 +73,21 @@ public class ChatController(IQaService qa, ICurrentUser me, IAuditWriter audit, 
         return File(st, type, f.FileName);
     }
 
+    /// <summary>助手做的三维模型（STEP）转成网页上能看的网格：第一次看时在代码解释器里转，之后直接取存好的。只有做这个文件的人能看。</summary>
+    [HttpGet("made-files/{id:guid}/mesh")]
+    public async Task<IActionResult> MadeFileMesh(Guid id, [FromServices] HT.Agent.Infrastructure.Services.ModelMeshService meshes, CancellationToken ct)
+    {
+        var f = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+            db.MadeFiles, x => x.Id == id && x.UserId == me.UserId && x.CompanyId == me.CompanyId && x.Ok, ct);
+        if (f is null || f.Kind != "step") return NotFound(new { code = "NOT_FOUND", message = "找不到这个三维模型" });
+        if (f.FileKey is null || f.ExpiresAt < DateTimeOffset.UtcNow)
+            return StatusCode(410, new { code = "EXPIRED", message = "这个文件已经过了保留期，删掉了。可以让助手再做一份。" });
+        var (mesh, error, unavailable) = await meshes.GetAsync(f.Id, f.FileKey, ct);
+        if (mesh is null) return StatusCode(unavailable ? 503 : 422, new { code = unavailable ? "SANDBOX_UNAVAILABLE" : "MESH_FAILED", message = error });
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(mesh, "application/json");
+    }
+
     /// <summary>助手做的 PPT 每页的预览图（文件卡上那一排）。</summary>
     [HttpGet("made-files/{id:guid}/pages/{n:int}")]
     public async Task<IActionResult> MadeFilePage(Guid id, int n, CancellationToken ct)

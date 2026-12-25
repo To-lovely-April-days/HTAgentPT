@@ -6,7 +6,12 @@ export type PreviewItem =
   | { kind: 'html'; code: string }
   | { kind: 'web'; url: string; title?: string; label?: string; quotes?: string[]; live?: string }
   | { kind: 'doc'; title: string; markdown: string }
-  | { kind: 'file'; src: string; fileName: string };
+  | { kind: 'file'; src: string; fileName: string }
+  /** 助手做的三维模型（STEP）：src 是文件的下载地址，后面接 /mesh 取转好的网格 */
+  | { kind: 'model'; src: string; fileName: string };
+
+/** 是不是三维模型文件（STEP）。 */
+export const isModelFile = (name: string) => /\.(step|stp)$/i.test(name);
 
 export const PreviewCtx = createContext<((item: PreviewItem) => void) | null>(null);
 export const usePreview = () => useContext(PreviewCtx);

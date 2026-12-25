@@ -117,7 +117,7 @@ public static class MadeFiles
             case "dxf":
                 return "AutoCAD、中望、浩辰等 CAD 软件能打开";
             case "step":
-                return "SolidWorks、FreeCAD 等三维软件能打开";
+                return "可以在右边转着看；下载后 SolidWorks、FreeCAD 等三维软件能打开";
         }
         parts.Add(!fullCheck ? "检查服务没连上，只确认了文件能打开"
             : kind == "xlsx" && I("formulas") is > 0 ? "已检查：能打开，公式没有错误" : "已检查：能打开");

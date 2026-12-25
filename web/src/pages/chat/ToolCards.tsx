@@ -9,7 +9,7 @@ import { BlockCard, blockMeta } from './blocks/BlockCard';
 import { LitOfferCard, LitResultCard } from './LitCards';
 import { SimCard } from './SimCard';
 import { PptPages, Restyle } from './PptTemplates';
-import { usePreview } from '../../components/code/preview';
+import { isModelFile, usePreview } from '../../components/code/preview';
 import { Icon } from '../../components/Icons';
 import { Btn, FootNote, KvList, ResultCard, Tag } from '../../components/Kit';
 import type { Tone } from '../../components/Kit';
@@ -380,7 +380,8 @@ function FileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>; o
   const [msg, setMsg] = useState<string | null>(null);
   const open = usePreview();
   const ext = (a.title.split('.').pop() ?? '').toUpperCase().slice(0, 4) || 'DOCX';
-  // CAD 文件（DXF、STEP）浏览器里看不了，只给下载
+  // 三维模型（STEP）在右侧开三维预览；DXF 图纸浏览器里看不了，只给下载
+  const is3d = isModelFile(a.title) && a.url.startsWith('/api/chat/made-files/');
   const canPreview = !!open && !['DXF', 'STEP', 'STP'].includes(ext);
   if (a.pages?.length || a.template) return <PptFileCard a={a} onSend={onSend} />;
   return (
@@ -389,6 +390,7 @@ function FileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>; o
       sub={msg ?? a.detail}
       right={<>
         {canPreview && <Btn icon="eye" onClick={() => open!({ kind: 'file', src: a.url, fileName: a.title })}>预览</Btn>}
+        {is3d && open && <Btn icon="box" onClick={() => open({ kind: 'model', src: a.url, fileName: a.title })}>三维预览</Btn>}
         <Btn kind="pri" icon="download" onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</Btn>
       </>} />
   );

@@ -57,7 +57,7 @@ import { PidEditor } from './blocks/pid/PidEditor';
 import { PidEditCtx } from './blocks/pid/pidEdit';
 import type { Panel } from './preview/PreviewPanel';
 import type { WebTab } from './preview/WebBrowser';
-import { PreviewCtx, htmlBlocks } from '../../components/code/preview';
+import { PreviewCtx, htmlBlocks, isModelFile } from '../../components/code/preview';
 import { PlusMenu } from './PlusMenu';
 import { PptPicker } from './PptTemplates';
 import { usePptTemplates } from './pptUtil';
@@ -419,6 +419,10 @@ export default function ChatPage() {
               setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(typeof p.replaces === 'string' ? (m.artifacts ?? []).filter((a) => draftOf(a) !== p.replaces) : m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
               // 助手读了网页：右侧跟着打开（阅读模式）
               if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
+              // 助手做好了三维模型：右侧直接打开三维预览（窗口太窄放不下就不自动开，卡片上有按钮）
+              if (p.kind === 'file' && typeof p.url === 'string' && typeof p.title === 'string' && isModelFile(p.title)
+                && p.url.startsWith('/api/chat/made-files/') && window.innerWidth >= 1100)
+                openPreview({ kind: 'model', src: p.url, fileName: p.title });
               autoPid(p);
               break;
             case 'websearch':

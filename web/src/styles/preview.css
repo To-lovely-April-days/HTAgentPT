@@ -446,3 +446,14 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .pide-cursor svg { fill: #340FF7; stroke: #fff; flex: none; }
 .pide-cursor span { margin-top: 16px; padding: 3px 8px; border-radius: 6px; background: #340FF7; color: #fff; font-size: 12px; line-height: 18px; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pide-cursor { transition: none; } }
+/* 三维模型预览：上面一条工具，中间画布，下面一行外形尺寸和操作说明 */
+.m3 { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.m3-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.m3-seg { display: flex; gap: 4px; }
+.m3-bar .cb-btn:disabled { opacity: .5; cursor: default; }
+.m3-dl { display: inline-flex; align-items: center; gap: 5px; }
+.m3-stage { flex: 1; min-height: 0; position: relative; background: #f4f5f7; }
+.m3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.m3-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.m3-ft { display: flex; align-items: center; gap: 10px; }
+.m3-ft span:first-child { font-variant-numeric: tabular-nums; color: var(--ink-2); }

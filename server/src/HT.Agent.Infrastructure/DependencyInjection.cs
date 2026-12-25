@@ -120,6 +120,7 @@ public static class DependencyInjection
         services.AddHttpClient("litfetch", c => c.Timeout = TimeSpan.FromSeconds(90))
             .ConfigurePrimaryHttpMessageHandler(WebFetcher.CreateHandler);
         services.AddSingleton<SandboxClient>();
+        services.AddSingleton<ModelMeshService>();   // 三维模型（STEP）转成网页上能看的网格
         services.AddSingleton<OfficeCheckClient>();
         services.AddSingleton<PaperCoverService>();
         services.AddSingleton<JournalCoverService>();

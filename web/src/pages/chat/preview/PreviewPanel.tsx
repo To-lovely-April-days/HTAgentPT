@@ -1,8 +1,9 @@
-// 对话页右侧的预览面板：网页代码、网页浏览、长文档、文件，同一个位置轮流显示。
+// 对话页右侧的预览面板：网页代码、网页浏览、长文档、文件、三维模型，同一个位置轮流显示。
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, postDownload } from '../../../lib/api';
 import { Prose } from '../../../components/Prose';
 import { FileView } from '../../../components/FileView';
+import { ModelView } from '../../../components/model/ModelView';
 import { HtmlPreview } from './HtmlPreview';
 import { WebBrowser } from './WebBrowser';
 import type { WebTab } from './WebBrowser';
@@ -12,7 +13,8 @@ export type Panel =
   | { kind: 'html'; code: string }
   | { kind: 'web' }
   | { kind: 'doc'; title: string; markdown: string }
-  | { kind: 'file'; src: string; fileName: string };
+  | { kind: 'file'; src: string; fileName: string }
+  | { kind: 'model'; src: string; fileName: string };
 
 /** 长文档：按文档排版看，左边目录，可导出 Word / PDF。 */
 function DocPanel({ title, markdown, onClose }: { title: string; markdown: string; onClose: () => void }) {
@@ -80,6 +82,17 @@ export function PreviewPanel({ panel, htmlVersions, webTabs, webActive, sessionI
             <button type="button" className="refs-x" aria-label="关闭文件预览" onClick={onClose}><Icon name="x" size={14} style={{ display: 'block' }} /></button>
           </div>
           <div className="pv-file sc"><FileView key={panel.src} src={panel.src} fileName={panel.fileName} /></div>
+        </div>
+      )}
+      {panel.kind === 'model' && (
+        <div className="pv-inner">
+          <div className="pv-hd">
+            <Icon name="box" size={15} className="pv-ic" />
+            <b className="pv-t" title={panel.fileName}>{panel.fileName}</b>
+            <span className="cb-sp" />
+            <button type="button" className="refs-x" aria-label="关闭三维预览" onClick={onClose}><Icon name="x" size={14} style={{ display: 'block' }} /></button>
+          </div>
+          <ModelView key={panel.src} src={panel.src} fileName={panel.fileName} />
         </div>
       )}
     </aside>
