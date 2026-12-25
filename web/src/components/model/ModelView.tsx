@@ -68,7 +68,7 @@ export function ModelView({ src, fileName }: { src: string; fileName: string }) 
         {msg && <span className="cb-msg">{msg}</span>}
         <button type="button" className="cb-btn m3-dl" onClick={save}><Icon name="download" size={13} />下载 STEP</button>
       </div>
-      <div className="m3-stage">
+      <div className={'m3-stage' + (data && !noGl ? ' live' : '')}>
         {data && !noGl && <canvas ref={canvas} className="m3-canvas" aria-label={`${fileName} 的三维预览`} />}
         {!data && !error && (
           <div className="m3-wait">

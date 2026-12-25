@@ -1,6 +1,7 @@
 // 三维模型查看器：把服务器转好的三角网格用 WebGL 画出来，能转、能缩放、能平移。
 // 自己写的，不依赖第三方三维库（模型只有一种材质、一种显示方式，用不着整套引擎）。
 // 画法和 CAD 软件里常见的一样：浅色的面 + 深色的棱线，平行投影（没有近大远小，尺寸比例看得准）；模型里 Z 朝上。
+// 场景：深色底，模型脚下一张地面网格（细灰线），过模型中心的两条主线用主题紫色、每格一个小刻度；网格越远越淡。
 
 /** 服务器给的网格：v 顶点坐标（每 3 个数一个点，毫米），t 三角形（每 3 个数是 3 个顶点号），
  *  e 棱线（每条是一串点的坐标），box 外包尺寸 [xmin, ymin, zmin, xmax, ymax, zmax]。 */
@@ -43,6 +44,42 @@ void main() { gl_Position = uM * vec4(aP, 1.0); }`;
 const LINE_FS = `
 precision mediump float; uniform vec4 uColor;
 void main() { gl_FragColor = uColor; }`;
+
+// 地面网格：位置按网格半宽折成 ±1 以内传给片元（离中心越远越淡，到边上淡没）
+const GRID_VS = `
+attribute vec3 aP; uniform mat4 uM; uniform float uHalf; uniform vec2 uOff;
+varying vec2 vXY;
+void main() { vXY = aP.xy / uHalf; gl_Position = uM * vec4(aP, 1.0); gl_Position.xy += uOff; }`;
+const GRID_FS = `
+precision mediump float; uniform vec4 uColor; varying vec2 vXY;
+void main() { gl_FragColor = vec4(uColor.rgb, uColor.a * (1.0 - smoothstep(0.22, 0.96, length(vXY)))); }`;
+
+/** 场景底色（和 preview.css 的 .m3-stage 一致）、主题紫色在深色底上用的那一档。 */
+const BG: [number, number, number] = [0.047, 0.047, 0.059];
+const THEME: [number, number, number] = [0.482, 0.388, 1.0];
+
+/** 网格一格多大：取模型大小的三分之一上下，凑成 1、2、5 开头的整数（毫米）。 */
+export function gridStep(radius: number): number {
+  const raw = Math.max(radius / 3, 1e-6);
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  const k = raw / pow;
+  return (k < 1.5 ? 1 : k < 3.5 ? 2 : k < 7.5 ? 5 : 10) * pow;
+}
+
+/** 地面网格的线：minor 细灰线，axis 过中心的两条主线和上面的小刻度。half 是网格半宽。都在 z = floor 这个平面上。 */
+export function buildGrid(step: number, floor: number, count = 30): { minor: Float32Array; axis: Float32Array; half: number } {
+  const half = step * count, tick = step * 0.07;
+  const minor: number[] = [], axis: number[] = [];
+  for (let i = -count; i <= count; i++) {
+    const d = i * step;
+    if (i !== 0) {
+      minor.push(d, -half, floor, d, half, floor, -half, d, floor, half, d, floor);
+      axis.push(d, -tick, floor, d, tick, floor, -tick, d, floor, tick, d, floor);
+    }
+  }
+  axis.push(-half, 0, floor, half, 0, floor, 0, -half, floor, 0, half, floor);
+  return { minor: new Float32Array(minor), axis: new Float32Array(axis), half };
+}
 
 function program(gl: WebGLRenderingContext, vs: string, fs: string): WebGLProgram | null {
   const p = gl.createProgram();
@@ -114,14 +151,20 @@ export function rotation(yaw: number, pitch: number): number[] {
 
 /** 在画布上建一个查看器。浏览器不支持 WebGL 时返回 null。 */
 export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshView | null {
-  const gl = canvas.getContext('webgl', { antialias: true, alpha: true });
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false });
   if (!gl) return null;
-  const mesh = program(gl, MESH_VS, MESH_FS), line = program(gl, LINE_VS, LINE_FS);
-  if (!mesh || !line) return null;
+  const mesh = program(gl, MESH_VS, MESH_FS), line = program(gl, LINE_VS, LINE_FS), gridProg = program(gl, GRID_VS, GRID_FS);
+  if (!mesh || !line || !gridProg) return null;
   const arr = buildArrays(data);
+  // 地面放在模型最低处再往下一点点（免得和模型的底面贴在一起闪）
+  const zLow = data.box.length === 6 ? data.box[2] - arr.center[2] : -arr.radius;
+  const grid = buildGrid(gridStep(arr.radius), zLow - arr.radius * 0.004);
   const buffer = (a: Float32Array) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; };
   const posBuf = buffer(arr.pos), norBuf = buffer(arr.nor), lineBuf = buffer(arr.lines);
+  const minorBuf = buffer(grid.minor), axisBuf = buffer(grid.axis);
   const triVerts = arr.pos.length / 3, lineVerts = arr.lines.length / 3;
+  // 前后要装得下整张地面网格（比模型大得多）
+  const depth = Math.max(arr.radius, grid.half) * 1.6;
 
   let [yaw, pitch] = VIEWS.iso;
   let scale = 1;            // 一毫米占几个画布像素
@@ -139,7 +182,7 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
     const w = canvas.width, h = canvas.height;
     if (w < 2 || h < 2) return;
     const r = rotation(yaw, pitch);
-    const sx = scale / (w / 2), sy = scale / (h / 2), sz = -1 / (2.2 * arr.radius);
+    const sx = scale / (w / 2), sy = scale / (h / 2), sz = -1 / depth;
     // 列优先的 4×4：前三列是 x、y、z 各自的系数，第四列是平移
     const m = new Float32Array([
       r[0] * sx, r[3] * sy, r[6] * sz, 0,
@@ -148,7 +191,7 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
       panX / (w / 2), panY / (h / 2), 0, 1,
     ]);
     gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 0);
+    gl.clearColor(BG[0], BG[1], BG[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -175,6 +218,30 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
       gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.enableVertexAttribArray(lP); gl.vertexAttribPointer(lP, 3, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.LINES, 0, lineVerts);
     }
+
+    // 地面网格最后画：半透明，被模型挡住的地方不画，自己不占深度
+    gl.useProgram(gridProg);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.uniformMatrix4fv(gl.getUniformLocation(gridProg, 'uM'), false, m);
+    gl.uniform1f(gl.getUniformLocation(gridProg, 'uHalf'), grid.half);
+    const gP = gl.getAttribLocation(gridProg, 'aP'), gC = gl.getUniformLocation(gridProg, 'uColor'), gO = gl.getUniformLocation(gridProg, 'uOff');
+    gl.uniform2f(gO, 0, 0);
+    gl.enableVertexAttribArray(gP);
+    gl.bindBuffer(gl.ARRAY_BUFFER, minorBuf); gl.vertexAttribPointer(gP, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform4f(gC, 1, 1, 1, 0.15);
+    gl.drawArrays(gl.LINES, 0, grid.minor.length / 3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, axisBuf); gl.vertexAttribPointer(gP, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform4f(gC, THEME[0], THEME[1], THEME[2], 0.95);
+    gl.drawArrays(gl.LINES, 0, grid.axis.length / 3);
+    // 高分屏上一个像素的线太细：主线错开一个像素再画一遍，看起来和普通屏上一样粗
+    if (w / Math.max(1, canvas.clientWidth) >= 1.5) {
+      gl.uniform2f(gO, 2 / w, 2 / h);
+      gl.drawArrays(gl.LINES, 0, grid.axis.length / 3);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   };
   const ask = () => { if (!raf && !dead) raf = requestAnimationFrame(draw); };
 
@@ -253,8 +320,8 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
       canvas.removeEventListener('dblclick', dbl);
       canvas.removeEventListener('contextmenu', menu);
       // 只收自己建的东西，不把画布的 WebGL 整个关掉：同一块画布再建查看器时还要用
-      for (const b of [posBuf, norBuf, lineBuf]) gl.deleteBuffer(b);
-      gl.deleteProgram(mesh); gl.deleteProgram(line);
+      for (const b of [posBuf, norBuf, lineBuf, minorBuf, axisBuf]) gl.deleteBuffer(b);
+      gl.deleteProgram(mesh); gl.deleteProgram(line); gl.deleteProgram(gridProg);
     },
   };
 }
