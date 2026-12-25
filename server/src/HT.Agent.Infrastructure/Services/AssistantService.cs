@@ -144,6 +144,14 @@ public sealed class AssistantService(
         public readonly Dictionary<string, int> FileFails = new();
         /// <summary>流程模拟这一轮没算成的次数：到 3 次就让模型停下来问人。</summary>
         public int SimFails;
+        /// <summary>回答卡片（show_block）画了几次：按类型、按「类型|标题」各记一个数。管道仪表图、工艺流程图一画就是一整张，同一张最多画两次（画一次、改一次）。</summary>
+        public readonly Dictionary<string, int> BlockDraws = new();
+        /// <summary>每种卡片因为系统核对有问题而重画过几次：用完了就不再叫模型重画。</summary>
+        public readonly Dictionary<string, int> BlockFixes = new();
+        /// <summary>每种卡片最近显示的那张：改过重画时换掉它，不在回答里留两张。Flagged：系统核对有问题、等着改。</summary>
+        public readonly Dictionary<string, (string Draft, object Card, bool Flagged, string TitleKey)> BlockLast = new();
+        /// <summary>显示过的卡片内容：一模一样的不再显示第二遍。</summary>
+        public readonly HashSet<string> BlockSeen = [];
         /// <summary>能选的 PPT 模板（编号、名字、风格标签）和用户在输入框选的那一套。</summary>
         public List<(Guid Id, string Name, string Tags)> PptTemplates = [];
         public Guid? PptChosen;
@@ -1721,6 +1729,15 @@ public sealed class AssistantService(
                 if (a["data"] is not JsonObject data) return new ToolOutcome("data 要是一个对象，按 kind 对应的格式给。", "格式不对", label, kind, "格式不对");
                 var raw = data.ToJsonString();
                 if (raw.Length > 40_000) return new ToolOutcome("组件内容太长，拆成几个或精简一下。", "太长", label, kind, "太长");
+                // 不让一张图画了又画：一模一样的不再显示；管道仪表图、工艺流程图同一张最多画两次（画一次、改一次），一次回答里最多三张
+                var bigDrawing = kind is "pid" or "pfd";
+                var titleKey = kind + "|" + Regex.Replace(S("title") ?? "", @"[\s\p{P}\p{S}]+", "");
+                var blockDetail = $"{kind} {S("title")}".Trim();
+                if (run.BlockSeen.Contains(kind + raw))
+                    return new ToolOutcome("这个组件和刚才显示的一模一样，用户已经看到了，不要再显示。现在直接写回答。", "（和刚才的一样，没有重复显示）", label, blockDetail, "和刚才的一样，没有重画", Empty: true);
+                if (bigDrawing && (run.BlockDraws.GetValueOrDefault(kind) >= 3 || run.BlockDraws.GetValueOrDefault(titleKey) >= 2))
+                    return new ToolOutcome("这张图这次已经画过、也改过了，不再重画（用户看到的是最后显示的那张）。还想调整的地方写进回答里，请用户在图上直接改，或者下一句再提。现在直接写回答。",
+                        "（已经画过，没有再重画）", label, blockDetail, "已经画过，不再重画", Empty: true);
                 var checks = new List<string>();
                 // 逐字引用：核对原文是否真在引用的依据里
                 if (kind is "quote" or "clause")
@@ -1754,11 +1771,31 @@ public sealed class AssistantService(
                     }
                 }
                 ChemChecks(kind, data, checks);
-                var card = new { kind = "block", block = kind, title = Clip(S("title") ?? "", 60), note = Clip(S("note") ?? "", 160), data = JsonNode.Parse(data.ToJsonString()), draft = call.Id };
+                run.BlockSeen.Add(kind + raw);
+                run.BlockDraws[kind] = run.BlockDraws.GetValueOrDefault(kind) + 1;
+                run.BlockDraws[titleKey] = run.BlockDraws.GetValueOrDefault(titleKey) + 1;
+                // 上一张同类、同名的卡核对有问题，这张是改过的（或者同一张大图又画了一遍）：换掉上一张，回答里只留一张。
+                // 名字不一样的不换（一次出两张不同的图、两段不同的引用，都要留着）；改图时名字后面加了「修订」之类的也算同一张
+                bool SameBlock(string one, string other) => one == other || one.Length > kind.Length + 1 && other.Length > kind.Length + 1 && (one.Contains(other) || other.Contains(one));
+                string? replaces = null;
+                if (run.BlockLast.TryGetValue(kind, out var prevBlock) && SameBlock(prevBlock.TitleKey, titleKey) && (prevBlock.Flagged || bigDrawing))
+                {
+                    run.Artifacts.Remove(prevBlock.Card);
+                    replaces = prevBlock.Draft;
+                    if (prevBlock.Flagged) run.BlockFixes[kind] = run.BlockFixes.GetValueOrDefault(kind) + 1;
+                }
+                var card = new { kind = "block", block = kind, title = Clip(S("title") ?? "", 60), note = Clip(S("note") ?? "", 160), data = JsonNode.Parse(data.ToJsonString()), draft = call.Id, replaces };
                 run.Artifacts.Add(card);
                 await emit(new QaEvent("artifact", card));
-                var msg = $"组件已显示给用户。" + (checks.Count > 0 ? $"系统核对发现：{string.Join("；", checks)}。请改正后重新显示，或在回答里说明。" : "回答里不用再把这部分内容写一遍。");
-                return new ToolOutcome(msg, $"（已显示组件：{kind} {S("title")}）", label, $"{kind} {S("title")}".Trim(), checks.Count > 0 ? "核对有问题" : "已显示");
+                // 核对有问题：只叫模型改一次（小组件两次）；改过还有问题就写进回答，不再重画
+                var canFix = checks.Count > 0 && run.BlockFixes.GetValueOrDefault(kind) < (bigDrawing ? 1 : 2);
+                run.BlockLast[kind] = (call.Id, card, canFix, titleKey);
+                var found = string.Join("；", checks);
+                var msg = "组件已显示给用户。" + (checks.Count == 0 ? "回答里不用再把这部分内容写一遍。"
+                    : canFix ? $"系统核对发现：{found}。只改这几处、其余内容原样带上，重新显示一次（新的会换掉这一张）；改不了的不要再画，在回答里说明。"
+                    : $"系统核对还有：{found}。不要再重画了：把这几点在回答里列出来，告诉用户这些还要确认。");
+                return new ToolOutcome(msg, $"（已显示组件：{kind} {S("title")}）", label, blockDetail,
+                    checks.Count > 0 ? "核对有问题" : replaces is not null ? "已改好，换掉上一张" : "已显示");
             }
             case "show_table":
             {

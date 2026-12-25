@@ -415,8 +415,8 @@ export default function ChatPage() {
               setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: (m.artifacts ?? []).filter((a) => !(isDraft(a) && draftOf(a) === p.draft)) } : m)));
               break;
             case 'artifact':
-              // 正式卡片：有同一个调用的草稿就原地换掉，不跳位置
-              setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
+              // 正式卡片：有同一个调用的草稿就原地换掉，不跳位置；改过重画的那种，把它换掉的上一张收掉，回答里只留一张
+              setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(typeof p.replaces === 'string' ? (m.artifacts ?? []).filter((a) => draftOf(a) !== p.replaces) : m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
               // 助手读了网页：右侧跟着打开（阅读模式）
               if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
               autoPid(p);
@@ -795,6 +795,13 @@ export default function ChatPage() {
     for (const m of msgs) for (const a of m.artifacts ?? []) if (a.kind === 'block' && a.draft === pidEdit.draft) { if (!a.partial) return a; live = a; }
     return live;
   }, [msgs, pidEdit]);
+  // 画图栏跟着的那张没了（助手想重画、系统没让它再画，草稿收掉了）：回到最后画好的那一张
+  useEffect(() => {
+    if (!busy || !pidEdit || pidArt) return;
+    let last: { draft: string; title: string } | null = null;
+    for (const m of msgs) for (const a of m.artifacts ?? []) if (a.kind === 'block' && a.block === 'pid' && !a.partial && typeof a.draft === 'string') last = { draft: a.draft, title: a.title };
+    if (last && !pidClosed.current.has(last.draft)) setPidEdit(last); else setPidEdit(null);
+  }, [busy, msgs, pidEdit, pidArt]);
   const pidCtx = useMemo(() => ({
     open: (draft: string, title: string) => { pidClosed.current.delete(draft); setPanel(null); setRefs(null); setPidEdit({ draft, title }); },
     active: pidEdit?.draft ?? null,
