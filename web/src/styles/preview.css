@@ -459,3 +459,22 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .m3-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .m3-ft { display: flex; align-items: center; gap: 10px; }
 .m3-ft span:first-child { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+/* 拆开的滑杆 */
+.m3-pull { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.m3-pull input { width: 92px; accent-color: #340FF7; cursor: pointer; }
+/* 零件清单：浮在画布左上角，半透明深色，不挡太多 */
+.m3-parts { position: absolute; left: 10px; top: 10px; width: 168px; max-height: calc(100% - 20px); overflow: auto; padding: 6px;
+  background: rgba(20, 20, 26, .82); border: 1px solid rgba(255, 255, 255, .10); border-radius: 10px; backdrop-filter: blur(6px); color: #d9d9e0; font-size: 12px; }
+.m3-parts-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; color: #9a9ca8; }
+.m3-parts-h b { font-weight: 500; }
+.m3-parts-h button { border: none; background: none; padding: 0; font: inherit; color: #9c8cff; cursor: pointer; }
+.m3-part { display: flex; align-items: center; border-radius: 6px; }
+.m3-part:hover { background: rgba(255, 255, 255, .06); }
+.m3-part.on { background: rgba(124, 99, 255, .22); }
+.m3-part-n { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 5px 6px; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.m3-part-n i { flex: 0 0 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .25); }
+.m3-part-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m3-part-eye { flex: 0 0 auto; display: grid; place-items: center; width: 24px; height: 24px; border: none; background: none; color: #9a9ca8; border-radius: 5px; cursor: pointer; }
+.m3-part-eye:hover { color: #fff; }
+.m3-part.off .m3-part-n { opacity: .4; }
+.m3-part.off .m3-part-eye { opacity: .35; }

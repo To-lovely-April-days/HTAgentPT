@@ -313,13 +313,52 @@ def _gap(a, b):
     return math.sqrt(sum(x * x for x in d))
 
 
-_COLORS = [(0.72, 0.76, 0.82), (0.55, 0.62, 0.72), (0.80, 0.70, 0.52), (0.60, 0.72, 0.62), (0.75, 0.60, 0.60), (0.62, 0.62, 0.78), (0.82, 0.80, 0.62)]
+# 零件的颜色按用途定（看名字）：一眼分得出本体、接口、支撑、动力、管线。认不出用途的轮着用后面那组
+_COLOR_BY_USE = [
+    (('阀',), (0.80, 0.24, 0.20)),                                             # 阀门：红
+    (('电机', '减速', '马达', '驱动'), (0.16, 0.40, 0.80)),                      # 电机：蓝
+    (('泵', '风机', '压缩机'), (0.12, 0.56, 0.52)),                             # 泵、风机：青绿
+    (('盘管', '换热管', '加热', '冷凝'), (0.82, 0.50, 0.26)),                    # 换热件：铜
+    (('法兰', '接管', '管口', '人孔', '手孔', '视镜', '放料', '进料', '出料', '排气', '排液', '放空'), (0.58, 0.64, 0.73)),       # 接口：深一点的钢色
+    (('仪表', '压力表', '温度计', '控制', '电箱', '电柜', '显示', '面板', '仪表盘'), (0.92, 0.91, 0.86)),   # 仪表电控：米白
+    (('夹套', '保温', '外壳', '罩'), (0.30, 0.62, 0.74)),                        # 夹套、外壳：蓝灰
+    (('机架', '支腿', '底座', '鞍座', '支架', '托板', '底板', '支座', '框架', '撬', '立柱', '平台'), (0.25, 0.28, 0.34)),   # 支撑：深灰
+    (('搅拌', '桨', '轴'), (0.88, 0.89, 0.91)),                                 # 搅拌、轴：亮银
+    (('管箱', '筒体', '封头', '壳体', '罐', '釜', '盖', '本体', '塔', '容器'), (0.78, 0.81, 0.86)),   # 本体：不锈钢
+    (('管线', '管道', '管路', '管'), (0.85, 0.66, 0.22)),                        # 管线：黄
+]
+_COLORS = [(0.72, 0.76, 0.82), (0.62, 0.55, 0.78), (0.80, 0.70, 0.52), (0.50, 0.72, 0.62), (0.78, 0.58, 0.62), (0.55, 0.68, 0.82), (0.82, 0.80, 0.62)]
 
 
-def build(name, parts, out='out', force=False):
+def _rgb(c):
+    """'#RRGGBB' 或 (r, g, b)（0–1 或 0–255）→ (r, g, b)，0–1。"""
+    if isinstance(c, str):
+        h = c.lstrip('#')
+        return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    c = tuple(float(x) for x in c)[:3]
+    return tuple(x / 255 for x in c) if max(c) > 1 else c
+
+
+def _color_for(name, i, colors=None):
+    if colors and name in colors:
+        try:
+            return _rgb(colors[name])
+        except Exception:
+            pass
+    if name.endswith('口'):
+        return _COLOR_BY_USE[4][1]
+    for words, c in _COLOR_BY_USE:
+        if any(w in name for w in words):
+            return c
+    return _COLORS[i % len(_COLORS)]
+
+
+def build(name, parts, out='out', force=False, colors=None):
     """检查并导出一个三维模型。parts：{零件名: 零件}（零件是 cadquery 的 Workplane / Shape / Assembly），按装好的位置放好。
     返回一段文字：总尺寸、每个零件的尺寸、发现的问题。检查通过才导出 out/名称三维模型.step（零件名带在文件里）；
-    有问题不导出，改好再运行。改了两次还有、又确认不影响的，加 force=True 照样导出，并在回答里告诉用户还有哪些问题。"""
+    有问题不导出，改好再运行。改了两次还有、又确认不影响的，加 force=True 照样导出，并在回答里告诉用户还有哪些问题。
+    颜色按零件名里的用途自动配（本体银色、接口钢色、支撑深灰、电机蓝、阀门红、管线黄……）；要指定就给 colors={零件名: '#RRGGBB'}。
+    预览里能按零件上色、点零件清单、拆开看，所以零件要分开给、名字写清楚。"""
     os.makedirs(out, exist_ok=True)
     if not isinstance(parts, dict):
         parts = {'主体': parts}
@@ -413,7 +452,7 @@ def build(name, parts, out='out', force=False):
             while nm in used:
                 nm += '_'
             used.add(nm)
-            assy.add(s, name=nm, color=cq.Color(*_COLORS[i % len(_COLORS)]))
+            assy.add(s, name=nm, color=cq.Color(*_color_for(key, i, colors)))
         (getattr(assy, 'export', None) or assy.save)(path)
     except Exception:
         if exported:
