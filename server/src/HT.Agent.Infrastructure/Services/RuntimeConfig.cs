@@ -80,6 +80,7 @@ public class RuntimeConfig(IServiceScopeFactory scopeFactory, IMemoryCache cache
         [ConfigKeys.ToolWebSearch] = "on",    // 没部署 SearXNG 时调用会提示「这次没搜到」，不影响其它工具
         [ConfigKeys.ToolFetchUrl] = "on",
         [ConfigKeys.ToolCompare] = "on",
+        [ConfigKeys.ToolErp] = "off",         // ERP 现在接的是演示数据：演示时在后台「工具」里打开
         [ConfigKeys.SandboxUrl] = "http://sandbox:8000",
         [ConfigKeys.DwsimUrl] = "http://dwsim:5901",
         [ConfigKeys.DwsimFilesDir] = "/dwsim-files",

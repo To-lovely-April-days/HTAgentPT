@@ -163,6 +163,18 @@ public static class ConfigKeys
     public const string ToolFetchUrlRoles = "assistant.tool.fetch_url.roles";
     public const string ToolCompare = "assistant.tool.compare_documents";
     public const string ToolCompareRoles = "assistant.tool.compare_documents.roles";
+    public const string ToolPlan = "assistant.tool.plan";
+    public const string ToolPlanRoles = "assistant.tool.plan.roles";
+    public const string ToolHazard = "assistant.tool.hazard_lookup";
+    public const string ToolHazardRoles = "assistant.tool.hazard_lookup.roles";
+    public const string ToolProcessSim = "assistant.tool.process_sim";
+    public const string ToolProcessSimRoles = "assistant.tool.process_sim.roles";
+    /// <summary>通过 MCP 读钉钉通讯录里的岗位。</summary>
+    public const string ToolDingTalk = "assistant.tool.dingtalk_org";
+    public const string ToolDingTalkRoles = "assistant.tool.dingtalk_org.roles";
+    /// <summary>通过 MCP 查 ERP 物料价格。现在接的是演示数据，默认关。</summary>
+    public const string ToolErp = "assistant.tool.erp_materials";
+    public const string ToolErpRoles = "assistant.tool.erp_materials.roles";
     /// <summary>代码解释器服务地址（deploy/docker-compose.tools.yml 里的 sandbox 容器）。</summary>
     public const string SandboxUrl = "assistant.sandbox_url";
     /// <summary>流程模拟（DWSIM 官方无界面服务 dwsim-mcp）的地址；访问口令走环境变量 DWSIM_TOKEN，不进数据库。</summary>
@@ -171,6 +183,8 @@ public static class ConfigKeys
     public const string DwsimFilesDir = "assistant.dwsim_files_dir";
     /// <summary>外部系统接入的 MCP 服务地址，后面接服务名（dingtalk、erp）。空 = 用后端自带的；公司有了真的 ERP，把它的 MCP 地址填到 assistant.mcp.url.erp。</summary>
     public const string McpUrlPrefix = "assistant.mcp.url.";
+    public const string McpUrlDingTalk = "assistant.mcp.url.dingtalk";
+    public const string McpUrlErp = "assistant.mcp.url.erp";
     /// <summary>每次运行最长秒数。</summary>
     public const string SandboxTimeout = "assistant.sandbox_timeout";
     /// <summary>只开资料夹（on/off，默认 on）：员工登录后只有资料夹，对话等功能先不开放（接口也拦）；系统管理员、客户门户不受影响。</summary>
