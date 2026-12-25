@@ -777,6 +777,20 @@ wg --version
 
 香港和海外机房的云服务器也能装，但通道要跨境，容易时通时断，先用几天看稳不稳。
 
+### 19.6 公司服务器上收紧：从通道进来的人只能访问网页
+
+接上通道以后，连着通道的人除了 8080 的网页，还够得着公司服务器上别的端口（数据库、模型接口、SSH）。给同事发配置之前，在公司服务器上用 [wg-lockdown.sh](wg-relay/wg-lockdown.sh) 收紧，只放行网页的端口：
+
+```bash
+wget -O /tmp/wg-lockdown.sh https://raw.githubusercontent.com/To-lovely-April-days/HTAgentPT/claude/fervent-tesla-pf2u1d/deploy/wg-relay/wg-lockdown.sh
+sudo bash /tmp/wg-lockdown.sh on                       # 只放行 8080
+sudo bash /tmp/wg-lockdown.sh on --ssh 10.8.0.5 8080   # 另外允许 10.8.0.5 这一个通道地址用 SSH 登录服务器（给管理员自己）
+sudo bash /tmp/wg-lockdown.sh status                   # 现在放行了什么
+sudo bash /tmp/wg-lockdown.sh off                      # 放开
+```
+
+它在 `/etc/wireguard/wg0.conf` 里加几条随通道开关的防火墙规则，然后把通道重启一下（断几秒）；通道要是因此起不来，自动把配置改回去。只管从通道进来的流量，公司内网的访问不受影响。云服务器上开着 firewalld 时，通道里的人 ping 不通云服务器本身（10.8.0.1）是正常的，测通不通看 `wg show` 的握手时间，或者在云服务器上 `curl -I http://公司服务器的通道地址:8080`。
+
 ## 排错所需信息
 
 出现问题时，提供 GPU 型号/驱动版本、失败命令、错误日志尾部即可。不要发送 compose.env、管理员密码或 API key。
