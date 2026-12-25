@@ -699,6 +699,13 @@ export default function FilesPage() {
   const people = useQuery({ queryKey: ['drive-people'], queryFn: () => get<DrivePeople>('/api/drive/people') });
   const meId = people.data?.me.id ?? null;
   const [view, setView] = useState<View>({ kind: 'drive', owner: null, folder: null });
+  // 在 RTQEN 桌面客户端里打开时，左边多一项「本地同步」（客户端自己的设置窗口）；浏览器里问不到这个地址，就不显示
+  const [inClient, setInClient] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch('/__rtqen/ping').then(r => (r.ok ? r.text() : '')).then(t => { if (alive && t === 'rtqen') setInClient(true); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const owner = view.kind === 'drive' ? view.owner ?? meId : meId;
   const viewingMine = view.kind === 'drive' && owner === meId;
   const [search, setSearch] = useState('');
@@ -962,6 +969,14 @@ export default function FilesPage() {
         <span className="dv-caret" />
         <button type="button" className="dv-tr-b" data-guide="trash" onClick={() => go({ kind: 'trash' })}><Icon name="trash" size={15} /><span className="dv-ell">最近删除</span></button>
       </div>
+      {inClient && (
+        <div className="dv-tr">
+          <span className="dv-caret" />
+          <button type="button" className="dv-tr-b" onClick={() => window.open('/__rtqen/ui/sync.html', 'rtqen_sync', 'width=560,height=720')}>
+            <Icon name="refresh" size={15} /><span className="dv-ell">本地同步</span>
+          </button>
+        </div>
+      )}
       <div className="dv-hint">
         <b><Icon name="lock" size={13} />谁能查到</b>
         {p?.autoApprove
