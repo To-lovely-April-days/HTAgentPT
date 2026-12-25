@@ -52,6 +52,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<UserTerminal> UserTerminals => Set<UserTerminal>();
+    public DbSet<RemoteKey> RemoteKeys => Set<RemoteKey>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SyncLog> SyncLogs => Set<SyncLog>();
     public DbSet<SysConfig> SysConfigs => Set<SysConfig>();
@@ -137,6 +138,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<Persi
         b.Entity<UserTerminal>(e =>
         {
             e.HasIndex(x => new { x.UserId, x.TerminalId }).IsUnique();
+        });
+        b.Entity<RemoteKey>(e =>
+        {
+            e.HasIndex(x => x.Address).IsUnique();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.DeviceId });
         });
 
         // 审计：只写不改（FR-9.1）。分区键须入主键，按月分区在专用迁移里以原生 SQL 落地（7.2）。

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN" data-rtqen>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTQEN</title>
+<link rel="stylesheet" href="/__rtqen/ui/style.css">
+</head>
+<body>
+<div class="card">
+  <img class="logo" src="/__rtqen/ui/logo.png" alt="RTQEN">
+  <h1><span class="dot" id="dot"></span><span id="title">正在连接…</span></h1>
+  <p class="detail" id="detail"></p>
+  <button class="btn ghost" id="retry" hidden>现在再试一次</button>
+</div>
+<script>
+(function () {
+  var title = document.getElementById('title'), detail = document.getElementById('detail');
+  var dot = document.getElementById('dot'), retry = document.getElementById('retry');
+  function poll() {
+    fetch('/__rtqen/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+      // 连上了，或者钥匙没了（要重新登录）：重新打开当前地址
+      if (s.phase === 'ok' || s.phase === 'need_key') { location.reload(); return; }
+      title.textContent = s.title;
+      detail.textContent = s.detail || '';
+      var down = s.phase === 'relay_down' || s.phase === 'server_down';
+      dot.className = down ? 'dot bad' : 'dot';
+      retry.hidden = !down;
+    }).catch(function () {}).then(function () { setTimeout(poll, 1500); });
+  }
+  retry.onclick = function () {
+    retry.disabled = true;
+    fetch('/__rtqen/retry', { method: 'POST' }).catch(function () {}).then(function () { setTimeout(function () { retry.disabled = false; }, 3000); });
+  };
+  poll();
+})();
+</script>
+</body>
+</html>

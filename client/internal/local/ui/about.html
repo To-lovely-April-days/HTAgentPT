@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" data-rtqen>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>关于 RTQEN</title>
+<link rel="stylesheet" href="/__rtqen/ui/style.css">
+</head>
+<body>
+<div class="card">
+  <img class="logo" src="/__rtqen/ui/logo.png" alt="RTQEN">
+  <h1 id="title">…</h1>
+  <p class="detail" id="detail"></p>
+  <p class="sub" id="ver"></p>
+  <button class="btn ghost" id="retry">重新连接</button>
+  <button class="btn ghost" id="forget" style="margin-top:10px">退出这台电脑的登录</button>
+  <div class="row"><a class="link" href="/__rtqen/ui/licenses.txt">用到的开源组件和许可</a></div>
+</div>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function poll() {
+    fetch('/__rtqen/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+      $('title').textContent = s.title;
+      $('detail').textContent = s.detail || '';
+      $('ver').textContent = '版本 ' + s.version;
+      $('forget').hidden = s.phase === 'need_key';
+      $('retry').hidden = s.phase === 'need_key';
+    }).catch(function () {}).then(function () { setTimeout(poll, 2000); });
+  }
+  $('retry').onclick = function () { fetch('/__rtqen/retry', { method: 'POST' }); };
+  $('forget').onclick = function () {
+    if (!confirm('退出这台电脑的登录？\n这台电脑上存的钥匙会删掉，下次打开要重新用账号和口令登录。')) return;
+    fetch('/__rtqen/forget', { method: 'POST' }).then(function () { window.close(); });
+  };
+  poll();
+})();
+</script>
+</body>
+</html>

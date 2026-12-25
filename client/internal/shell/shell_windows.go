@@ -1,0 +1,364 @@
+package shell
+
+// Windows 的窗口：一个普通窗口里放系统的 WebView2（就是 Edge 的内核，Windows 11 自带，Windows 10 一般也已经随 Edge 装上）。
+// 下载、选文件、页面的提示框 WebView2 自己都管；这里只管窗口、标题栏右键菜单里的几项，和把外面的链接交给系统浏览器。
+
+import (
+	"net/url"
+	"runtime"
+	"strings"
+	"sync"
+	"unsafe"
+
+	"github.com/jchv/go-webview2/pkg/edge"
+	"golang.org/x/sys/windows"
+)
+
+const className = "RTQENWindow"
+
+var (
+	user32  = windows.NewLazySystemDLL("user32.dll")
+	shell32 = windows.NewLazySystemDLL("shell32.dll")
+
+	pRegisterClassEx      = user32.NewProc("RegisterClassExW")
+	pCreateWindowEx       = user32.NewProc("CreateWindowExW")
+	pDefWindowProc        = user32.NewProc("DefWindowProcW")
+	pDestroyWindow        = user32.NewProc("DestroyWindow")
+	pShowWindow           = user32.NewProc("ShowWindow")
+	pUpdateWindow         = user32.NewProc("UpdateWindow")
+	pSetFocus             = user32.NewProc("SetFocus")
+	pGetMessage           = user32.NewProc("GetMessageW")
+	pTranslateMessage     = user32.NewProc("TranslateMessage")
+	pDispatchMessage      = user32.NewProc("DispatchMessageW")
+	pPostQuitMessage      = user32.NewProc("PostQuitMessage")
+	pPostThreadMessage    = user32.NewProc("PostThreadMessageW")
+	pSetWindowText        = user32.NewProc("SetWindowTextW")
+	pLoadImage            = user32.NewProc("LoadImageW")
+	pLoadCursor           = user32.NewProc("LoadCursorW")
+	pGetSystemMenu        = user32.NewProc("GetSystemMenu")
+	pAppendMenu           = user32.NewProc("AppendMenuW")
+	pMessageBox           = user32.NewProc("MessageBoxW")
+	pFindWindow           = user32.NewProc("FindWindowW")
+	pSetForegroundWindow  = user32.NewProc("SetForegroundWindow")
+	pIsIconic             = user32.NewProc("IsIconic")
+	pSystemParametersInfo = user32.NewProc("SystemParametersInfoW")
+	pGetDpiForSystem      = user32.NewProc("GetDpiForSystem")
+	pShellExecute         = shell32.NewProc("ShellExecuteW")
+)
+
+const (
+	wmDestroy       = 0x0002
+	wmMove          = 0x0003
+	wmSize          = 0x0005
+	wmActivate      = 0x0006
+	wmClose         = 0x0010
+	wmGetMinMaxInfo = 0x0024
+	wmSysCommand    = 0x0112
+	wmMoving        = 0x0216
+	wmApp           = 0x8000
+
+	swShow    = 5
+	swRestore = 9
+
+	mfString    = 0x0000
+	mfSeparator = 0x0800
+
+	mbOK          = 0x0000
+	mbOKCancel    = 0x0001
+	mbIconInfo    = 0x0040
+	mbIconWarning = 0x0030
+	idOK          = 1
+
+	// 标题栏右键菜单里自己加的几项（编号要小于 0xF000，低 4 位留给系统）
+	cmdRetry  = 0x1000
+	cmdForget = 0x1010
+	cmdAbout  = 0x1020
+
+	spiGetWorkArea = 0x0030
+)
+
+type wndClassEx struct {
+	size       uint32
+	style      uint32
+	wndProc    uintptr
+	clsExtra   int32
+	wndExtra   int32
+	instance   windows.Handle
+	icon       windows.Handle
+	cursor     windows.Handle
+	background windows.Handle
+	menuName   *uint16
+	className  *uint16
+	iconSm     windows.Handle
+}
+
+type point struct{ x, y int32 }
+
+type msg struct {
+	hwnd    uintptr
+	message uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	pt      point
+}
+
+type minMaxInfo struct {
+	reserved, maxSize, maxPosition, minTrackSize, maxTrackSize point
+}
+
+type rect struct{ left, top, right, bottom int32 }
+
+var (
+	hwnd       uintptr
+	chromium   *edge.Chromium
+	mainThread uint32
+	opts       Options
+	scale      = 1.0
+
+	queueMu sync.Mutex
+	queue   []func()
+)
+
+func init() {
+	// 窗口的消息只能在创建它的那个线程上收
+	runtime.LockOSThread()
+}
+
+func u16(s string) *uint16 {
+	p, err := windows.UTF16PtrFromString(s)
+	if err != nil {
+		p, _ = windows.UTF16PtrFromString("")
+	}
+	return p
+}
+
+func messageBox(owner uintptr, title, text string, flags uintptr) uintptr {
+	r, _, _ := pMessageBox.Call(owner, uintptr(unsafe.Pointer(u16(text))), uintptr(unsafe.Pointer(u16(title))), flags)
+	return r
+}
+
+// openExternal 用系统的浏览器打开一个网址（只认 http、https）。
+func openExternal(raw string) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return
+	}
+	pShellExecute.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16(u.String()))), 0, 0, swShow)
+}
+
+// dispatch 把一件事排到窗口的线程上做。
+func dispatch(f func()) {
+	queueMu.Lock()
+	queue = append(queue, f)
+	queueMu.Unlock()
+	if mainThread != 0 {
+		pPostThreadMessage.Call(uintptr(mainThread), wmApp, 0, 0)
+	}
+}
+
+func wndProc(h, m, wp, lp uintptr) uintptr {
+	switch m {
+	case wmMove, wmMoving:
+		if chromium != nil {
+			chromium.NotifyParentWindowPositionChanged()
+		}
+	case wmSize:
+		if chromium != nil {
+			chromium.Resize()
+		}
+	case wmActivate:
+		if wp&0xFFFF != 0 && chromium != nil {
+			chromium.Focus()
+		}
+	case wmGetMinMaxInfo:
+		info := (*minMaxInfo)(unsafe.Pointer(lp))
+		info.minTrackSize = point{int32(900 * scale), int32(600 * scale)}
+	case wmSysCommand:
+		switch wp & 0xFFF0 {
+		case cmdRetry:
+			if opts.OnMenu != nil {
+				go opts.OnMenu("retry")
+			}
+			return 0
+		case cmdAbout:
+			if opts.OnMenu != nil {
+				go opts.OnMenu("about")
+			}
+			return 0
+		case cmdForget:
+			if messageBox(h, "退出这台电脑的登录？", "这台电脑上存的钥匙会删掉。下次打开要重新用账号和口令登录。", mbOKCancel|mbIconWarning) == idOK && opts.OnMenu != nil {
+				go opts.OnMenu("forget")
+			}
+			return 0
+		}
+		r, _, _ := pDefWindowProc.Call(h, m, wp, lp)
+		return r
+	case wmClose:
+		pDestroyWindow.Call(h)
+	case wmDestroy:
+		pPostQuitMessage.Call(0)
+	default:
+		r, _, _ := pDefWindowProc.Call(h, m, wp, lp)
+		return r
+	}
+	return 0
+}
+
+// 页面一打开就装进去的脚本：点外面网站的链接、window.open 外面的网站，都改成告诉软件，由软件交给系统的浏览器。
+const initScript = `(function(){
+var own=location.origin;
+function ext(u){try{var x=new URL(u,location.href);return (x.protocol==="http:"||x.protocol==="https:")&&x.origin!==own?x.href:null}catch(e){return null}}
+document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var u=ext(a.href);if(u){e.preventDefault();window.chrome.webview.postMessage("open:"+u)}},true);
+var wo=window.open;window.open=function(u){var x=u&&ext(String(u));if(x){window.chrome.webview.postMessage("open:"+x);return null}return wo.apply(window,arguments)};
+})();`
+
+// ActivateExisting 这个软件已经开着的话，把它的窗口拿到前面来。
+func ActivateExisting() bool {
+	h, _, _ := pFindWindow.Call(uintptr(unsafe.Pointer(u16(className))), 0)
+	if h == 0 {
+		return false
+	}
+	if r, _, _ := pIsIconic.Call(h); r != 0 {
+		pShowWindow.Call(h, swRestore)
+	}
+	pSetForegroundWindow.Call(h)
+	return true
+}
+
+// Run 开窗口，一直到用户关掉才返回。必须在 main 里直接调用。
+func Run(o Options) {
+	opts = o
+	mainThread = windows.GetCurrentThreadId()
+
+	var instance windows.Handle
+	windows.GetModuleHandleEx(0, nil, &instance)
+	if pGetDpiForSystem.Find() == nil {
+		if dpi, _, _ := pGetDpiForSystem.Call(); dpi >= 96 {
+			scale = float64(dpi) / 96
+		}
+	}
+
+	// 图标是编进程序里的资源，编号 1（build.sh 用 go-winres 放进去的）
+	icon, _, _ := pLoadImage.Call(uintptr(instance), 1, 1, 0, 0, 0x0040|0x8000) // LR_DEFAULTSIZE | LR_SHARED
+	cursor, _, _ := pLoadCursor.Call(0, 32512)                                  // IDC_ARROW
+	wc := wndClassEx{
+		wndProc:   windows.NewCallback(wndProc),
+		instance:  instance,
+		icon:      windows.Handle(icon),
+		iconSm:    windows.Handle(icon),
+		cursor:    windows.Handle(cursor),
+		className: u16(className),
+	}
+	wc.size = uint32(unsafe.Sizeof(wc))
+	pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
+
+	// 开在屏幕中间，最大 1440×900（按屏幕缩放比例算），屏幕小就占九成
+	var work rect
+	pSystemParametersInfo.Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&work)), 0)
+	sw, sh := int(work.right-work.left), int(work.bottom-work.top)
+	if sw <= 0 || sh <= 0 {
+		sw, sh = 1280, 800
+	}
+	w, h := min(int(1440*scale), sw*9/10), min(int(900*scale), sh*9/10)
+	x, y := int(work.left)+(sw-w)/2, int(work.top)+(sh-h)/2
+
+	hwnd, _, _ = pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(u16(className))), uintptr(unsafe.Pointer(u16(o.Title))),
+		0x00CF0000, // WS_OVERLAPPEDWINDOW
+		uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, uintptr(instance), 0)
+	if hwnd == 0 {
+		messageBox(0, o.Title+" 打不开", "窗口没建出来。", mbOK|mbIconWarning)
+		return
+	}
+	if menu, _, _ := pGetSystemMenu.Call(hwnd, 0); menu != 0 {
+		pAppendMenu.Call(menu, mfSeparator, 0, 0)
+		pAppendMenu.Call(menu, mfString, cmdRetry, uintptr(unsafe.Pointer(u16("重新连接"))))
+		pAppendMenu.Call(menu, mfString, cmdForget, uintptr(unsafe.Pointer(u16("退出这台电脑的登录…"))))
+		pAppendMenu.Call(menu, mfString, cmdAbout, uintptr(unsafe.Pointer(u16("关于 "+o.Title))))
+	}
+	pShowWindow.Call(hwnd, swShow)
+	pUpdateWindow.Call(hwnd)
+	pSetFocus.Call(hwnd)
+
+	c := edge.NewChromium()
+	c.DataPath = o.DataDir
+	c.MessageCallback = func(m string) {
+		if u, ok := strings.CutPrefix(m, "open:"); ok {
+			openExternal(u)
+		}
+	}
+	c.SetPermission(edge.CoreWebView2PermissionKindClipboardRead, edge.CoreWebView2PermissionStateAllow)
+	if !c.Embed(hwnd) {
+		// 没有 WebView2 运行时（少数没更新过的 Windows 10）：告诉用户去微软官网装
+		if messageBox(hwnd, o.Title+" 需要一个系统组件",
+			"这台电脑上没有微软的 WebView2 运行时（Windows 11 自带，Windows 10 一般随 Edge 浏览器装上）。\n\n点「确定」打开微软的下载页，装「常青版引导程序」，装完再打开 "+o.Title+"。",
+			mbOKCancel|mbIconInfo) == idOK {
+			openExternal("https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/")
+		}
+		pDestroyWindow.Call(hwnd)
+		return
+	}
+	chromium = c
+	if settings, err := c.GetSettings(); err == nil {
+		settings.PutAreDefaultContextMenusEnabled(true) // 右键能复制、粘贴
+		settings.PutAreDevToolsEnabled(o.Debug)
+		settings.PutIsStatusBarEnabled(false)
+	}
+	c.Init(initScript)
+	c.Resize()
+	c.Navigate(o.URL)
+
+	// 窗口还没开好时排进来的事（改标题之类），现在补做
+	pPostThreadMessage.Call(uintptr(mainThread), wmApp, 0, 0)
+	var m msg
+	for {
+		r, _, _ := pGetMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
+		if int32(r) <= 0 { // WM_QUIT 或者出错
+			return
+		}
+		if m.message == wmApp && m.hwnd == 0 {
+			queueMu.Lock()
+			q := queue
+			queue = nil
+			queueMu.Unlock()
+			for _, f := range q {
+				f()
+			}
+			continue
+		}
+		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+		pDispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
+	}
+}
+
+// Eval 在当前页面里运行一段脚本。
+func Eval(js string) {
+	dispatch(func() {
+		if chromium != nil {
+			chromium.Eval(js)
+		}
+	})
+}
+
+// SetTitle 改窗口标题。
+func SetTitle(title string) {
+	dispatch(func() {
+		if hwnd != 0 {
+			pSetWindowText.Call(hwnd, uintptr(unsafe.Pointer(u16(title))))
+		}
+	})
+}
+
+// Navigate 让窗口打开一个地址。
+func Navigate(u string) {
+	dispatch(func() {
+		if chromium != nil {
+			chromium.Navigate(u)
+		}
+	})
+}
+
+// Alert 弹一个系统的提示框（窗口还没开出来时用）。
+func Alert(title, text string) {
+	messageBox(0, title, text, mbOK|mbIconInfo)
+}

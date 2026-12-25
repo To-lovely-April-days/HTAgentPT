@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN" data-rtqen>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTQEN</title>
+<link rel="stylesheet" href="/__rtqen/ui/style.css">
+</head>
+<body>
+<div class="card">
+  <img class="logo" src="/__rtqen/ui/logo.png" alt="RTQEN">
+  <div class="msg" id="notice"></div>
+
+  <form id="f-login" hidden>
+    <p class="sub">用公司系统的账号登录</p>
+    <div class="msg" id="e-login"></div>
+    <input class="inp" id="username" placeholder="请输入账号" aria-label="账号" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <input class="inp" id="password" type="password" placeholder="请输入口令" aria-label="口令" autocomplete="current-password">
+    <button class="btn" id="b-login" type="submit">登录</button>
+    <div class="row"><button class="link" type="button" id="to-key">管理员给了我一把钥匙</button></div>
+  </form>
+
+  <form id="f-key" hidden>
+    <p class="sub">把管理员发给你的那一行字贴进来</p>
+    <div class="msg" id="e-key"></div>
+    <textarea id="code" aria-label="钥匙" spellcheck="false" autocapitalize="off"></textarea>
+    <button class="btn" id="b-key" type="submit">激活</button>
+    <div class="row"><button class="link" type="button" id="to-login" hidden>用账号和口令登录</button></div>
+  </form>
+</div>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var fLogin = $('f-login'), fKey = $('f-key');
+  function show(which) { fLogin.hidden = which !== 'login'; fKey.hidden = which !== 'key'; (which === 'login' ? $('username') : $('code')).focus(); }
+  function err(el, text) { el.textContent = text || ''; el.className = text ? 'msg bad' : 'msg'; }
+  function post(path, body) {
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.message || '没成功，再试一次'); return j; }); });
+  }
+  // 和公司系统的网页用同一个终端编号：网页认它来区分「哪一处在线」
+  function terminalId() {
+    var id = localStorage.getItem('ht.terminal');
+    if (!id) {
+      var b = crypto.getRandomValues(new Uint8Array(6)), h = '';
+      for (var i = 0; i < b.length; i++) h += ('0' + b[i].toString(16)).slice(-2);
+      id = 'web-' + h.slice(0, 8) + '-' + h.slice(8, 11);
+      localStorage.setItem('ht.terminal', id);
+    }
+    return id;
+  }
+
+  fetch('/__rtqen/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+    if (s.phase !== 'need_key') { location.replace('/'); return; }
+    if (s.notice) { $('notice').textContent = s.notice; $('notice').className = 'msg warn'; }
+    $('to-login').hidden = !s.canEnroll;
+    show(s.canEnroll ? 'login' : 'key');
+  }).catch(function () { show('key'); });
+
+  $('to-key').onclick = function () { show('key'); };
+  $('to-login').onclick = function () { show('login'); };
+
+  fLogin.onsubmit = function (e) {
+    e.preventDefault();
+    var btn = $('b-login');
+    btn.disabled = true; btn.textContent = '登录中…'; err($('e-login'));
+    post('/__rtqen/enroll', { username: $('username').value, password: $('password').value, terminalId: terminalId() }).then(function (j) {
+      // 登录结果交给公司系统的网页，进去以后不用再登一次
+      if (j.login && j.login.token) localStorage.setItem('ht.token', j.login.token);
+      location.replace('/');
+    }, function (ex) {
+      err($('e-login'), ex.message);
+      btn.disabled = false; btn.textContent = '登录';
+    });
+  };
+
+  fKey.onsubmit = function (e) {
+    e.preventDefault();
+    var btn = $('b-key');
+    btn.disabled = true; err($('e-key'));
+    post('/__rtqen/activate', { code: $('code').value }).then(function () {
+      $('code').value = '';
+      location.replace('/');
+    }, function (ex) {
+      err($('e-key'), ex.message);
+      btn.disabled = false;
+    });
+  };
+})();
+</script>
+</body>
+</html>

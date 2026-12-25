@@ -15,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<CurrentUserHolder>();
 builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUserHolder>());
+builder.Services.AddSingleton<LoginThrottle>();
 // 后台「跑一遍」测试题：单例排队，一次一轮
 builder.Services.AddSingleton<HT.Agent.Api.Quality.EvalRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HT.Agent.Api.Quality.EvalRunner>());
@@ -54,6 +55,7 @@ builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = maxUpl
 var app = builder.Build();
 
 app.UseMiddleware<ErrorHandlingMiddleware>();
+app.UseMiddleware<RemoteGateMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<SessionGuardMiddleware>();
 app.UseAuthorization();

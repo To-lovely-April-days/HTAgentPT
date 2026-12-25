@@ -555,10 +555,80 @@ function BackupTab() {
             <div className="hint" style={{ lineHeight: 1.7, marginBottom: 20 }}>{status.data.note}</div>
 
             <RemoteAccessView />
+            <RemoteKeysView />
           </>
         )}
       </div>
     </div>
+  );
+}
+
+interface RemoteKeyRow { id: string; name: string; address: string; username: string | null; displayName: string | null; deviceName: string | null; issuedAt: string | null; revokedAt: string | null }
+interface RemoteKeyOverview { doors: number; total: number; free: number; issued: number; revoked: number; items: RemoteKeyRow[] }
+
+/** 桌面客户端（在外面用）的钥匙：提前在云服务器上生成好一批导进来；谁在客户端里第一次登录成功，就自动发一把给他那台电脑。 */
+function RemoteKeysView() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['remote-keys'], queryFn: () => get<RemoteKeyOverview>('/api/ops/remote-keys') });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['remote-keys'] });
+
+  const importFile = async (file: File) => {
+    setBusy(true); setMsg(null); setErr(null);
+    try {
+      let body: unknown;
+      try { body = JSON.parse(await file.text()); } catch { throw new Error('这不是钥匙文件（要选 rtqen-keys-import.json）'); }
+      const r = await post<{ doors: number; keys: number; skipped: number }>('/api/ops/remote-keys/import', body);
+      setMsg(`导入了门铃钥匙 ${r.doors} 把、备用钥匙 ${r.keys} 把${r.skipped > 0 ? `；${r.skipped} 把以前导入过，跳过了` : ''}`);
+      refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '没导入成');
+    } finally { setBusy(false); }
+  };
+  const revoke = async (k: RemoteKeyRow) => {
+    if (!window.confirm(`收回「${k.displayName ?? k.username ?? k.name}」在「${k.deviceName ?? '那台电脑'}」上的钥匙？收回后那台电脑马上连不进来，这把钥匙也不会再发给别人。`)) return;
+    setErr(null); setMsg(null);
+    try { await post(`/api/ops/remote-keys/${k.id}/revoke`); refresh(); } catch (e) { setErr(e instanceof ApiError ? e.message : '没收回成'); }
+  };
+  const d = q.data;
+  const time = (t: string | null) => (t ? t.slice(0, 16).replace('T', ' ') : '');
+  return (
+    <>
+      <div style={{ fontSize: 13, fontWeight: 600, margin: '22px 0 8px' }}>桌面客户端的钥匙</div>
+      <div className="hint" style={{ lineHeight: 1.7, marginBottom: 10 }}>
+        同事在外面用 RTQEN 客户端，第一次用账号和口令登录成功后，这里自动发一把钥匙给他那台电脑，以后那台电脑一直用这一把。人走了、电脑丢了就在下面收回。
+      </div>
+      {q.isLoading && <Spinner />}
+      {q.error && <ErrorBox message={q.error instanceof Error ? q.error.message : '读不出来'} />}
+      {d && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 10, fontSize: 12.5 }}>
+          {d.total === 0 && d.doors === 0
+            ? <span>还没有导入钥匙，客户端现在登录不了。</span>
+            : <span>备用钥匙 {d.total} 把：已发 {d.issued}，收回 {d.revoked}，还剩 <b>{d.free}</b> 把；门铃钥匙 {d.doors} 把</span>}
+          <div style={{ flexGrow: 1 }} />
+          <label className="gbtn" style={{ flexShrink: 0, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+            {busy ? '导入中…' : '导入钥匙文件'}
+            <input type="file" accept=".json,application/json" hidden disabled={busy}
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
+          </label>
+        </div>
+      )}
+      {msg && <InfoBox>{msg}</InfoBox>}
+      {err && <div className="hint" style={{ color: 'var(--cls-conf)', marginBottom: 8 }}>{err}</div>}
+      {d && d.free > 0 && d.free <= 10 && <div className="hint" style={{ color: 'var(--cls-int)', marginBottom: 8 }}>备用钥匙快发完了，要到云服务器上再生成一批导进来。</div>}
+      {d?.items.map((k) => (
+        <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--line-soft)', fontSize: 12.5, opacity: k.revokedAt ? 0.55 : 1 }}>
+          <span style={{ width: 130 }}>{k.displayName ?? k.username ?? '—'}</span>
+          <span className="hint" style={{ width: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k.deviceName ?? '—'}</span>
+          <span className="m hint" style={{ width: 90 }}>{k.address}</span>
+          <div style={{ flexGrow: 1 }} />
+          <span className="m hint">{k.revokedAt ? `${time(k.revokedAt)} 收回` : `${time(k.issuedAt)} 发出`}</span>
+          {!k.revokedAt && <button className="gbtn" style={{ flexShrink: 0 }} onClick={() => void revoke(k)}>收回</button>}
+        </div>
+      ))}
+    </>
   );
 }
 

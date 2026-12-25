@@ -63,6 +63,8 @@ public static class DependencyInjection
         services.AddSingleton<IDocumentParserClient, SwitchingParserClient>();
 
         services.AddScoped<IAuthService, AuthService>();
+        services.AddSingleton<RemoteGateCache>();
+        services.AddScoped<IRemoteKeyService, RemoteKeyService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IVocabService, VocabService>();

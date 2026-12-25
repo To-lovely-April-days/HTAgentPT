@@ -1,0 +1,25 @@
+:root { --bg: #ECEDF1; --panel: #fff; --line: #E2E4E9; --ink: #16181D; --ink-3: #6B7280; --accent: #3B33A6; --accent-ink: #28227A; --warn: #8a5a00; --warn-bg: #fdf4e3; --bad: #b3261e; --bad-bg: #fdeceb; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; display: flex; align-items: center; justify-content: center; }
+.card { width: 380px; max-width: calc(100vw - 32px); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 32px 32px 26px; }
+.logo { display: block; height: 30px; margin: 0 auto 22px; }
+h1 { font-size: 17px; font-weight: 600; margin: 0 0 6px; text-align: center; }
+.sub { color: var(--ink-3); text-align: center; margin: 0 0 18px; font-size: 13px; }
+.inp, textarea { display: block; width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; color: inherit; background: #fff; margin-bottom: 10px; outline: none; }
+.inp:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 51, 166, .14); }
+textarea { height: 96px; resize: none; font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.btn { display: block; width: 100%; border: 0; border-radius: 999px; padding: 10px 16px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); cursor: pointer; margin-top: 4px; }
+.btn:hover { background: var(--accent-ink); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+.link { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; color: var(--ink-3); cursor: pointer; text-decoration: underline; }
+.row { display: flex; justify-content: center; gap: 16px; margin-top: 16px; }
+.msg { border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; display: none; }
+.msg.bad { display: block; color: var(--bad); background: var(--bad-bg); }
+.msg.warn { display: block; color: var(--warn); background: var(--warn-bg); }
+.detail { color: var(--ink-3); font-size: 13px; margin: 0 0 18px; text-align: center; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; animation: pulse 1.2s ease-in-out infinite; vertical-align: 1px; }
+.dot.bad { background: var(--bad); animation: none; }
+@keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+[hidden] { display: none !important; }

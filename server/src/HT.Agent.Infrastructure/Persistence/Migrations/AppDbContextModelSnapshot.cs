@@ -2949,6 +2949,72 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                     b.ToTable("qa_session");
                 });
 
+            modelBuilder.Entity("HT.Agent.Domain.Entities.RemoteKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
+                    b.Property<string>("Conf")
+                        .HasColumnType("text")
+                        .HasColumnName("conf");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeviceId")
+                        .HasColumnType("text")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("DeviceName")
+                        .HasColumnType("text")
+                        .HasColumnName("device_name");
+
+                    b.Property<bool>("IsDoor")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_door");
+
+                    b.Property<DateTimeOffset?>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_remote_key");
+
+                    b.HasIndex("Address")
+                        .IsUnique()
+                        .HasDatabaseName("ix_remote_key_address");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_remote_key_name");
+
+                    b.HasIndex("UserId", "DeviceId")
+                        .HasDatabaseName("ix_remote_key_user_id_device_id");
+
+                    b.ToTable("remote_key");
+                });
+
             modelBuilder.Entity("HT.Agent.Domain.Entities.Role", b =>
                 {
                     b.Property<Guid>("Id")

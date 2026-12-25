@@ -85,3 +85,28 @@ public class UserTerminal
     public DateTimeOffset? LastSeenAt { get; set; }
     public string? LastIp { get; set; }
 }
+
+/// <summary>
+/// 桌面客户端的钥匙（在外面经云服务器中转连进来用的）。在云服务器上提前生成好一批，导进来放着：
+/// 门铃钥匙（IsDoor）编在客户端里、人人相同，只能碰到「登录换钥匙」这一个入口，这里只记它的通道地址；
+/// 备用钥匙存着配置原文，谁在客户端里第一次登录成功，就发一把给他那台电脑，以后那台电脑一直用这一把。
+/// 收回（RevokedAt）以后这把钥匙的通道地址再过来的请求一律拒绝，钥匙不再发给别人。
+/// </summary>
+public class RemoteKey
+{
+    public Guid Id { get; set; }
+    /// <summary>云服务器上起的名字，如 rtqen-pool-001。</summary>
+    public required string Name { get; set; }
+    /// <summary>这把钥匙在通道里的地址，如 10.8.0.11。中转保证了每把钥匙只能用自己的地址。</summary>
+    public required string Address { get; set; }
+    public bool IsDoor { get; set; }
+    /// <summary>发给客户端的配置原文（门铃钥匙不存）。</summary>
+    public string? Conf { get; set; }
+    public Guid? UserId { get; set; }
+    /// <summary>客户端给自己那台电脑编的号：同一个人同一台电脑再登录，拿回的还是原来那把。</summary>
+    public string? DeviceId { get; set; }
+    public string? DeviceName { get; set; }
+    public DateTimeOffset? IssuedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
