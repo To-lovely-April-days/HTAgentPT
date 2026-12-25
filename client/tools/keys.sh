@@ -38,7 +38,7 @@ case "${1:-}" in
     rm -rf "$ALL"; mkdir -p "$ALL" "$HOME_DIR/doors"
     if ! openssl smime -decrypt -binary -inform DER -in "$PKG" -inkey "$KEY" 2>/dev/null | tar xzf - -C "$ALL" 2>/dev/null; then
       rm -rf "$ALL"
-      echo "解不开：这个文件不是那份钥匙包，或者传的时候坏了（大小应该是两万字节左右）。" >&2; exit 1
+      echo "解不开：这个文件不是那份钥匙包，或者传的时候坏了（大小应该是一万字节左右）。" >&2; exit 1
     fi
     rm -f "$HOME_DIR/doors/"*.conf
     mv "$ALL"/rtqen-door-*.conf "$HOME_DIR/doors/" 2>/dev/null || true
