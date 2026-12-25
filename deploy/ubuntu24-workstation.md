@@ -741,6 +741,31 @@ ip addr show wg0
 - 都有握手但打不开：在公司服务器上 `curl -I http://127.0.0.1:8080` 看网页本身是否正常。
 - 运营商偶尔会对 UDP 限速，表现为时快时慢；这时把 wg-easy 的端口改成别的数字（如 443/udp）再重新下发配置。
 
+### 19.5 云服务器上已经跑着别的业务：不装 Docker 的装法
+
+云服务器是别人的、上面有网站和数据库在跑时，不要用 19.1 的装法：装 Docker 会动它的防火墙转发规则（面板管着的那套），出了问题影响的是原有业务。改用系统自带的 WireGuard，只多一个虚拟网卡和一个 UDP 端口，不碰原有的服务，也不重启任何东西。项目里有个小脚本 [wg-relay.sh](wg-relay/wg-relay.sh) 把这些做好，内核 5.6 以上的系统都能用（Alibaba Cloud Linux、CentOS Stream、Rocky、Ubuntu）。
+
+它动的东西：一个软件包 wireguard-tools；一个网卡 wg0（10.8.0.1）；系统的转发开关（通道开着时打开，撤掉时改回原值）；几条防火墙规则（只让通道里的互相通，别的一律不转发；通道里的人碰不到云服务器自己的服务）。没有网页管理界面，加人删人各一条命令。
+
+在云服务器上（root）：
+
+```bash
+wget -O /root/wg-relay.sh https://raw.githubusercontent.com/To-lovely-April-days/HTAgentPT/claude/fervent-tesla-pf2u1d/deploy/wg-relay/wg-relay.sh && chmod 700 /root/wg-relay.sh
+/root/wg-relay.sh check                       # 只看不改：能不能装、防火墙开没开
+/root/wg-relay.sh init 云服务器公网地址 3mbit  # 装好并启动；3mbit 是限速，不写就不限
+/root/wg-relay.sh add htagent-server          # 公司服务器的那一份
+/root/wg-relay.sh add 名字                    # 每个要远程用的人各一份
+/root/wg-relay.sh list                        # 都有谁、谁连着
+```
+
+- **限速**：经云服务器转的流量和它原有的业务共用带宽。限速写成带宽的一半左右，远程的人传大文件就不会挤到原有业务。
+- **安全组**：云控制台里放行 UDP 51820；云服务器上装了面板、面板自己带防火墙的，也在面板里放行。
+- `add` 出来的配置文件在 `/etc/wireguard/relay/clients/名字.conf`，已经写好只有 10.8.0.x 的流量走通道、带保活，不用再改。公司服务器那一份照 19.2 的第 3 步启用；每个人的照 19.3 导入。
+- 人走了：`/root/wg-relay.sh del 名字`，他的配置立刻失效。
+- 不用了：`/root/wg-relay.sh remove`，通道、防火墙规则、转发开关都恢复原样，密钥和配置打包留一份在 /root。
+
+香港和海外机房的云服务器也能装，但通道要跨境，容易时通时断，先用几天看稳不稳。
+
 ## 排错所需信息
 
 出现问题时，提供 GPU 型号/驱动版本、失败命令、错误日志尾部即可。不要发送 compose.env、管理员密码或 API key。
