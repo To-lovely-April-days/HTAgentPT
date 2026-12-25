@@ -1,16 +1,30 @@
 // 三维模型查看器：把服务器转好的三角网格用 WebGL 画出来，能转、能缩放、能平移。
 // 自己写的，不依赖第三方三维库（模型只有一种材质、一种显示方式，用不着整套引擎）。
 // 画法和 CAD 软件里常见的一样：浅色的面 + 深色的棱线，平行投影（没有近大远小，尺寸比例看得准）；模型里 Z 朝上。
-// 模型带零件信息时按零件上色，可以一个个隐藏、选中（别的变暗）、拆开（每个零件从整体中心往外挪）。
+// 模型带零件信息时按零件上色，可以一个个隐藏、选中（别的变暗）、拆开（每个零件从整体中心往外挪）、
+// 摆开（零件按做法分组，一组一排平放在地上，每组一块托盘和一个标签）。
 // 场景：深色底，模型脚下一张地面网格（细灰线），过模型中心的两条主线用主题紫色、每格一个小刻度；网格越远越淡。
 
 /** 服务器给的网格：v 顶点坐标（每 3 个数一个点，毫米），t 三角形（每 3 个数是 3 个顶点号），
  *  e 棱线（每条是一串点的坐标），box 外包尺寸 [xmin, ymin, zmin, xmax, ymax, zmax]。 */
 export interface MeshData { v: number[]; t: number[]; f?: number[]; e?: number[][]; box: number[]; parts?: MeshPart[] }
-/** 一个零件：n 名字，c 颜色（0–1 的红绿蓝，没有就自动配），t [第一个三角形, 几个]，e [第一条棱, 几条]，b 这个零件的外包尺寸。 */
-export interface MeshPart { n: string; c: number[] | null; t: [number, number]; e: [number, number]; b: number[] }
-/** 给界面用的零件：名字、颜色（#RRGGBB）。 */
-export interface PartInfo { name: string; color: string }
+/** 一个零件：n 名字，c 颜色（0–1 的红绿蓝，没有就自动配），t [第一个三角形, 几个]，e [第一条棱, 几条]，b 这个零件的外包尺寸；
+ *  q 一样的有几件，d 单件的长宽高，r 是圆的话绕哪根轴（0、1、2，不是圆的 −1），m 材料，k 做法（卷板焊接、机加工、外购件……），
+ *  p 有几件时每一件的 [第一个三角形, 几个, 第一条棱, 几条, 外包尺寸的 6 个数]（拆开、摆开时一件一件挪）。 */
+export interface MeshPart { n: string; c: number[] | null; t: [number, number]; e: [number, number]; b: number[]; q?: number; d?: number[] | null; r?: number; m?: string; k?: string; p?: number[][] }
+/** 给界面用的零件：名字、颜色（#RRGGBB）、几件、材料、做法、尺寸（写好的一句）。没有的是空字符串。 */
+export interface PartInfo { name: string; color: string; qty: number; material: string; make: string; size: string }
+
+const num = (x: number) => (Math.abs(x) >= 100 ? String(Math.round(x)) : String(Math.round(x * 10) / 10));
+/** 单件尺寸写成一句：圆的写直径和长（扁的写厚），别的写 长 × 宽 × 高（从大到小）。 */
+export function sizeText(d?: number[] | null, r = -1): string {
+  if (!d || d.length !== 3 || d.some((x) => !(x > 0))) return '';
+  if (r >= 0 && r < 3) {
+    const dia = d[(r + 1) % 3], len = d[r];
+    return `直径 ${num(dia)}，${len < dia * 0.5 ? '厚' : '长'} ${num(len)} mm`;
+  }
+  return [...d].sort((a, b) => b - a).map(num).join(' × ') + ' mm';
+}
 
 export type ViewName = 'iso' | 'front' | 'top' | 'side';
 
@@ -25,6 +39,10 @@ export interface MeshView {
   setVisible: (index: number, on: boolean) => void;
   /** 选中一个零件（别的变暗），null 取消 */
   setSelected: (index: number | null) => void;
+  /** 摆开：零件按做法一组一排平放在地上（换成从前上方看）；关掉回到原来的样子 */
+  setSpread: (on: boolean) => void;
+  /** 画布左边被零件明细面板挡住多宽（CSS 像素）：模型放在剩下那块的正中 */
+  setInset: (left: number) => void;
   dispose: () => void;
 }
 
@@ -40,15 +58,19 @@ attribute vec3 aP; attribute vec3 aN;
 uniform mat4 uM; uniform mat3 uR; uniform vec3 uShift;
 varying vec3 vN;
 void main() { vN = uR * aN; gl_Position = uM * vec4(aP + uShift, 1.0); }`;
-// 两盏灯（右上前方一盏主灯、左边一盏补光）加环境光；正反面都照亮，面的朝向反了也不会黑一块
+// 两盏灯（右上前方一盏主灯、左边一盏补光）加环境光（朝上的面亮一点）；主灯带一点高光，侧着看的边缘提亮一点，
+// 圆筒、圆角看着是有光泽的金属件，不是一块平涂的颜色。正反面都照亮，面的朝向反了也不会黑一块
 const MESH_FS = `
 precision mediump float;
-varying vec3 vN; uniform vec3 uColor;
+varying vec3 vN; uniform vec3 uColor; uniform float uGloss;
 void main() {
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
-  float d = 0.42 + 0.50 * max(dot(n, normalize(vec3(0.30, 0.50, 0.81))), 0.0) + 0.16 * max(dot(n, normalize(vec3(-0.70, -0.15, 0.45))), 0.0);
-  gl_FragColor = vec4(uColor * d, 1.0);
+  vec3 key = normalize(vec3(0.30, 0.50, 0.81));
+  float d = 0.36 + 0.08 * n.y + 0.50 * max(dot(n, key), 0.0) + 0.14 * max(dot(n, normalize(vec3(-0.70, -0.15, 0.45))), 0.0);
+  float spec = pow(max(dot(n, normalize(key + vec3(0.0, 0.0, 1.0))), 0.0), 36.0) * 0.22 * uGloss;
+  float rim = pow(1.0 - max(n.z, 0.0), 3.0) * 0.10 * uGloss;
+  gl_FragColor = vec4(uColor * (d + rim) + vec3(spec), 1.0);
 }`;
 const LINE_VS = `
 attribute vec3 aP; uniform mat4 uM; uniform vec3 uShift;
@@ -157,21 +179,80 @@ export function buildArrays(data: MeshData): { pos: Float32Array; nor: Float32Ar
 const PALETTE: [number, number, number][] = [[0.72, 0.76, 0.82], [0.62, 0.55, 0.78], [0.80, 0.70, 0.52], [0.50, 0.72, 0.62], [0.78, 0.58, 0.62], [0.55, 0.68, 0.82], [0.82, 0.80, 0.62]];
 const STEEL: [number, number, number] = [0.80, 0.84, 0.89];
 
-interface DrawPart { name: string; color: [number, number, number]; tri: [number, number]; line: [number, number]; dir: [number, number, number]; on: boolean }
+/** 画的时候的一件：三角形和棱线各自的顶点范围、外包尺寸（已经挪到以模型中心为原点）、拆开时往哪边挪。 */
+interface Piece { tri: [number, number]; line: [number, number]; box: number[] | null; dir: [number, number, number] }
+interface DrawPart { name: string; color: [number, number, number]; pieces: Piece[]; on: boolean; qty: number; material: string; make: string; size: string }
 
-/** 网格里的零件 → 画的时候用的：颜色、三角形和棱线各自的顶点范围、拆开时往哪边挪（零件中心相对整体中心）。 */
+/** 网格里的零件 → 画的时候用的：颜色、每一件的范围和拆开方向（这一件的中心相对整体中心）。 */
 export function drawParts(data: MeshData, arr: { pos: Float32Array; lines: Float32Array; lineAt: Int32Array; center: [number, number, number] }): DrawPart[] {
   const triVerts = arr.pos.length / 3, lineVerts = arr.lines.length / 3;
   const list = (data.parts ?? []).filter((p) => Array.isArray(p.t) && p.t[1] > 0);
-  if (list.length === 0) return [{ name: '整体', color: STEEL, tri: [0, triVerts], line: [0, lineVerts], dir: [0, 0, 0], on: true }];
+  if (list.length === 0) return [{ name: '整体', color: STEEL, pieces: [{ tri: [0, triVerts], line: [0, lineVerts], box: null, dir: [0, 0, 0] }], on: true, qty: 1, material: '', make: '', size: '' }];
   const edges = arr.lineAt.length - 1;
+  const piece = (t0: number, tn: number, e0: number, en: number, b: number[] | null): Piece => {
+    const a = Math.min(Math.max(0, e0), edges), z = Math.min(a + Math.max(0, en), edges);
+    const tri0 = Math.min(Math.max(0, t0) * 3, triVerts);
+    const box = b && b.length === 6 ? b.map((x, k) => x - arr.center[k % 3]) : null;
+    return {
+      tri: [tri0, Math.min(Math.max(0, tn) * 3, triVerts - tri0)], line: [arr.lineAt[a], arr.lineAt[z] - arr.lineAt[a]], box,
+      dir: box ? [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2] : [0, 0, 0],
+    };
+  };
   return list.map((p, i) => {
     const c = Array.isArray(p.c) && p.c.length >= 3 ? [p.c[0], p.c[1], p.c[2]] as [number, number, number] : list.length === 1 ? STEEL : PALETTE[i % PALETTE.length];
-    const e0 = Math.min(Math.max(0, p.e?.[0] ?? 0), edges), e1 = Math.min(e0 + Math.max(0, p.e?.[1] ?? 0), edges);
-    const b = p.b?.length === 6 ? p.b : null;
-    const dir: [number, number, number] = b ? [(b[0] + b[3]) / 2 - arr.center[0], (b[1] + b[4]) / 2 - arr.center[1], (b[2] + b[5]) / 2 - arr.center[2]] : [0, 0, 0];
-    return { name: p.n?.trim() || `零件 ${i + 1}`, color: c, tri: [p.t[0] * 3, Math.min(p.t[1] * 3, triVerts - p.t[0] * 3)], line: [arr.lineAt[e0], arr.lineAt[e1] - arr.lineAt[e0]], dir, on: true };
+    const subs = Array.isArray(p.p) ? p.p.filter((x) => Array.isArray(x) && x.length === 10) : [];
+    const pieces = subs.length > 1 ? subs.map((x) => piece(x[0], x[1], x[2], x[3], x.slice(4))) : [piece(p.t[0], p.t[1], p.e?.[0] ?? 0, p.e?.[1] ?? 0, p.b ?? null)];
+    return {
+      name: p.n?.trim() || `零件 ${i + 1}`, color: c, pieces, on: true,
+      qty: typeof p.q === 'number' && p.q > 1 ? Math.round(p.q) : 1, material: (p.m ?? '').trim(), make: (p.k ?? '').trim(), size: sizeText(p.d, p.r),
+    };
   });
+}
+
+/** 摆开的摆法：一件一件的东西按 group 分组（按第一次出现的先后），一组一排从左往右平放在 z = floor 上，排不下折行；组从后往前一排排排下来。
+ *  shifts 每个零件挪多少；tags 每组标签放哪（组名是空的不出标签）；trays 每组的托盘 [x0, y0, x1, y1]；half 整个摆开后左右、前后各占多宽的一半；height 最高的零件多高。 */
+export function layOut(parts: { box: number[] | null; group: string }[], floor: number, gap: number): {
+  shifts: [number, number, number][]; tags: { text: string; at: [number, number, number] }[]; trays: number[][]; half: [number, number]; height: number;
+} {
+  const shifts: [number, number, number][] = parts.map(() => [0, 0, 0]);
+  const order: string[] = [];
+  parts.forEach((p) => { if (p.box && !order.includes(p.group)) order.push(p.group); });
+  let area = 0, widest = 0, height = 0;
+  parts.forEach((p) => {
+    if (!p.box) return;
+    const w = p.box[3] - p.box[0], d = p.box[4] - p.box[1];
+    area += (w + gap) * (d + gap); widest = Math.max(widest, w); height = Math.max(height, p.box[5] - p.box[2]);
+  });
+  const maxW = Math.max(widest + gap, Math.sqrt(area * 1.8));
+  const bands: { text: string; x1: number; y0: number; y1: number; items: [number, number, number][] }[] = [];
+  let top = 0;      // 这一组的后沿（y 最大的一边），往 −y 方向排
+  for (const g of order) {
+    let x = 0, y = top, rowDepth = 0, x1 = 0;
+    const items: [number, number, number][] = [];
+    parts.forEach((p, i) => {
+      if (!p.box || p.group !== g) return;
+      const w = p.box[3] - p.box[0], d = p.box[4] - p.box[1];
+      if (x > 0 && x + w > maxW) { x = 0; y -= rowDepth + gap; rowDepth = 0; }
+      items.push([i, x, y - d]);      // 这个零件左前角放哪
+      x += w + gap; x1 = Math.max(x1, x - gap); rowDepth = Math.max(rowDepth, d);
+    });
+    bands.push({ text: g, x1, y0: y - rowDepth, y1: top, items });
+    top = y - rowDepth - gap * 2.6;
+  }
+  if (bands.length === 0) return { shifts, tags: [], trays: [], half: [1, 1], height: 0 };
+  // 整个挪到以原点为中心
+  const W = Math.max(...bands.map((b) => b.x1)), y0 = bands[bands.length - 1].y0, cx = W / 2, cy = y0 / 2;
+  const tags: { text: string; at: [number, number, number] }[] = [], trays: number[][] = [];
+  const pad = gap * 0.7;
+  for (const b of bands) {
+    for (const [i, x, y] of b.items) {
+      const box = parts[i].box!;
+      shifts[i] = [x - cx - box[0], y - cy - box[1], floor - box[2]];
+    }
+    trays.push([-cx - pad, b.y0 - cy - pad, W - cx + pad, b.y1 - cy + pad]);
+    if (b.text) tags.push({ text: b.text, at: [-cx - pad, (b.y0 + b.y1) / 2 - cy, floor] });
+  }
+  return { shifts, tags, trays, half: [W / 2 + pad, -y0 / 2 + pad], height };
 }
 
 const hex = (c: [number, number, number]) => '#' + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, '0')).join('');
@@ -189,7 +270,7 @@ export function rotation(yaw: number, pitch: number): number[] {
 }
 
 /** 在画布上建一个查看器。浏览器不支持 WebGL 时返回 null。 */
-export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshView | null {
+export function createMeshView(canvas: HTMLCanvasElement, data: MeshData, opts?: { tags?: HTMLElement | null }): MeshView | null {
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false });
   if (!gl) return null;
   const mesh = program(gl, MESH_VS, MESH_FS), line = program(gl, LINE_VS, LINE_FS), gridProg = program(gl, GRID_VS, GRID_FS);
@@ -205,6 +286,34 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
   const parts = drawParts(data, arr);
   let explode = 0;                    // 0–1
   let selected: number | null = null;
+  // 摆开：每个零件挪到哪、托盘、标签。lay 是现在摆开了多少（0–1，带动画），layGoal 是要到的
+  const floorZ = zLow;
+  // 每个零件的第一件在摆法里排第几（摆法是一件一件排的）
+  const first: number[] = [];
+  const flat: { box: number[] | null; group: string }[] = [];
+  parts.forEach((p) => { first.push(flat.length); p.pieces.forEach((q) => flat.push({ box: q.box, group: p.make })); });
+  const laid = layOut(flat, floorZ, arr.radius * 0.09);
+  let inset = 0;                      // 左边被面板挡住多宽，画布像素
+  const trayFill: number[] = [], trayLine: number[] = [];
+  const trayZ = floorZ - arr.radius * 0.008;
+  for (const [x0, y0, x1, y1] of laid.trays) {
+    trayFill.push(x0, y0, trayZ, x1, y0, trayZ, x1, y1, trayZ, x0, y0, trayZ, x1, y1, trayZ, x0, y1, trayZ);
+    trayLine.push(x0, y0, trayZ, x1, y0, trayZ, x1, y0, trayZ, x1, y1, trayZ, x1, y1, trayZ, x0, y1, trayZ, x0, y1, trayZ, x0, y0, trayZ);
+  }
+  const trayFillBuf = buffer(new Float32Array(trayFill)), trayLineBuf = buffer(new Float32Array(trayLine));
+  let lay = 0, layGoal = 0, layFrom = 0;
+  let layZoom = 1;      // 摆开后画面要缩到原来的几分之几才装得下
+  let layPad = 0;       // 摆开后左边给标签留多宽，画布像素
+  let saved: { yaw: number; pitch: number; scale: number; panX: number; panY: number } | null = null;
+  const tagBox = opts?.tags ?? null;
+  const tagEls = laid.tags.map((t) => {
+    const el = document.createElement('div');
+    el.className = 'm3-tag';
+    el.textContent = t.text;
+    el.style.display = 'none';
+    tagBox?.appendChild(el);
+    return el;
+  });
   // 前后要装得下整张地面网格（比模型大得多）
   const depth = Math.max(arr.radius, grid.half) * 1.6;
 
@@ -216,7 +325,7 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
   let raf = 0;
   let dead = false;
 
-  const fit = () => { scale = (Math.min(canvas.width, canvas.height) * 0.43) / arr.radius; panX = 0; panY = 0; };
+  const fit = () => { scale = (Math.min(Math.max(canvas.width - inset, canvas.width * 0.4), canvas.height) * 0.43) / arr.radius; panX = 0; panY = 0; };
 
   const draw = () => {
     raf = 0;
@@ -224,16 +333,30 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
     const w = canvas.width, h = canvas.height;
     if (w < 2 || h < 2) return;
     const r = rotation(yaw, pitch);
-    // 拆开时零件往外挪，画面跟着缩一点，免得挪到画面外面
-    const eff = scale / (1 + explode * 0.95);
+    // 摆开、收回的动画：约 0.45 秒，先快后慢
+    if (lay !== layGoal) {
+      const k = Math.min(1, (performance.now() - layFrom) / 450);
+      const e = 1 - Math.pow(1 - k, 3);
+      lay = layGoal === 1 ? e : 1 - e;
+      if (k >= 1) lay = layGoal;
+      else raf = requestAnimationFrame(draw);
+    }
+    // 拆开时零件往外挪，画面跟着缩一点，免得挪到画面外面；摆开时按摆开后的大小缩，并把画面中心降到零件堆的半高
+    const eff = (scale / (1 + explode * 0.95 * (1 - lay))) * (1 + (layZoom - 1) * lay);
     const sx = eff / (w / 2), sy = eff / (h / 2), sz = -1 / depth;
-    const spread = explode * 2.2;
+    const spread = explode * 2.2 * (1 - lay);
+    const cz = (floorZ + laid.height / 2) * lay;
+    const offX = panX + inset / 2 + (layPad / 2) * lay - r[2] * cz * eff, offY = panY - r[5] * cz * eff;
+    const shiftOf = (q: Piece, k: number): [number, number, number] => {
+      const s = laid.shifts[k];
+      return [q.dir[0] * spread + s[0] * lay, q.dir[1] * spread + s[1] * lay, q.dir[2] * spread + s[2] * lay];
+    };
     // 列优先的 4×4：前三列是 x、y、z 各自的系数，第四列是平移
     const m = new Float32Array([
       r[0] * sx, r[3] * sy, r[6] * sz, 0,
       r[1] * sx, r[4] * sy, r[7] * sz, 0,
       r[2] * sx, r[5] * sy, r[8] * sz, 0,
-      panX / (w / 2), panY / (h / 2), 0, 1,
+      offX / (w / 2), offY / (h / 2), -r[8] * cz * sz, 1,
     ]);
     gl.viewport(0, 0, w, h);
     gl.clearColor(BG[0], BG[1], BG[2], 1);
@@ -244,7 +367,7 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
     gl.useProgram(mesh);
     gl.uniformMatrix4fv(gl.getUniformLocation(mesh, 'uM'), false, m);
     gl.uniformMatrix3fv(gl.getUniformLocation(mesh, 'uR'), false, new Float32Array([r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]]));
-    const mColor = gl.getUniformLocation(mesh, 'uColor'), mShift = gl.getUniformLocation(mesh, 'uShift');
+    const mColor = gl.getUniformLocation(mesh, 'uColor'), mShift = gl.getUniformLocation(mesh, 'uShift'), mGloss = gl.getUniformLocation(mesh, 'uGloss');
     const aP = gl.getAttribLocation(mesh, 'aP'), aN = gl.getAttribLocation(mesh, 'aN');
     gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, norBuf); gl.enableVertexAttribArray(aN); gl.vertexAttribPointer(aN, 3, gl.FLOAT, false, 0, 0);
@@ -252,31 +375,65 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2);
     parts.forEach((p, i) => {
-      if (!p.on || p.tri[1] <= 0) return;
+      if (!p.on) return;
       // 选中了一个零件：别的变暗，它自己原色
       const dim = selected !== null && selected !== i ? 0.38 : 1;
       gl.uniform3f(mColor, p.color[0] * dim, p.color[1] * dim, p.color[2] * dim);
-      gl.uniform3f(mShift, p.dir[0] * spread, p.dir[1] * spread, p.dir[2] * spread);
-      gl.drawArrays(gl.TRIANGLES, p.tri[0], p.tri[1]);
+      gl.uniform1f(mGloss, dim);
+      p.pieces.forEach((q, k) => {
+        if (q.tri[1] <= 0) return;
+        const s = shiftOf(q, first[i] + k);
+        gl.uniform3f(mShift, s[0], s[1], s[2]);
+        gl.drawArrays(gl.TRIANGLES, q.tri[0], q.tri[1]);
+      });
     });
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.disableVertexAttribArray(aN);
 
+    gl.useProgram(line);
+    gl.uniformMatrix4fv(gl.getUniformLocation(line, 'uM'), false, m);
+    const lColor = gl.getUniformLocation(line, 'uColor'), lShift = gl.getUniformLocation(line, 'uShift');
+    const lP = gl.getAttribLocation(line, 'aP');
+    gl.enableVertexAttribArray(lP);
     if (edges && lineVerts > 0) {
-      gl.useProgram(line);
-      gl.uniformMatrix4fv(gl.getUniformLocation(line, 'uM'), false, m);
-      const lColor = gl.getUniformLocation(line, 'uColor'), lShift = gl.getUniformLocation(line, 'uShift');
-      const lP = gl.getAttribLocation(line, 'aP');
-      gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.enableVertexAttribArray(lP); gl.vertexAttribPointer(lP, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.vertexAttribPointer(lP, 3, gl.FLOAT, false, 0, 0);
       parts.forEach((p, i) => {
-        if (!p.on || p.line[1] <= 0) return;
-        // 选中的零件用主题紫色描边
+        if (!p.on) return;
+        const dark = 0.3 * p.color[0] + 0.59 * p.color[1] + 0.11 * p.color[2] < 0.42;
+        // 选中的零件用主题紫色描边；深色零件（机架、底座）的棱用浅一档的，不然糊成一团看不出形状
         if (selected === i) gl.uniform4f(lColor, THEME[0], THEME[1], THEME[2], 1);
+        else if (dark && selected === null) gl.uniform4f(lColor, Math.min(1, p.color[0] * 1.9 + 0.06), Math.min(1, p.color[1] * 1.9 + 0.06), Math.min(1, p.color[2] * 1.9 + 0.06), 1);
         else gl.uniform4f(lColor, 0.10, 0.12, 0.16, 1);
-        gl.uniform3f(lShift, p.dir[0] * spread, p.dir[1] * spread, p.dir[2] * spread);
-        gl.drawArrays(gl.LINES, p.line[0], p.line[1]);
+        p.pieces.forEach((q, k) => {
+          if (q.line[1] <= 0) return;
+          const s = shiftOf(q, first[i] + k);
+          gl.uniform3f(lShift, s[0], s[1], s[2]);
+          gl.drawArrays(gl.LINES, q.line[0], q.line[1]);
+        });
       });
     }
+    // 摆开时每组脚下一块托盘：比底色亮一档的底，加一圈细边（跟着动画淡入）
+    if (lay > 0.01 && trayFill.length > 0) {
+      const mix = (a: number, b: number) => a + (b - a) * lay;
+      gl.uniform3f(lShift, 0, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, trayFillBuf); gl.vertexAttribPointer(lP, 3, gl.FLOAT, false, 0, 0);
+      gl.uniform4f(lColor, mix(BG[0], 0.105), mix(BG[1], 0.105), mix(BG[2], 0.135), 1);
+      gl.drawArrays(gl.TRIANGLES, 0, trayFill.length / 3);
+      gl.bindBuffer(gl.ARRAY_BUFFER, trayLineBuf); gl.vertexAttribPointer(lP, 3, gl.FLOAT, false, 0, 0);
+      gl.uniform4f(lColor, mix(BG[0], 0.30), mix(BG[1], 0.30), mix(BG[2], 0.38), 1);
+      gl.drawArrays(gl.LINES, 0, trayLine.length / 3);
+    }
+    // 每组的标签：跟着托盘左边中间走
+    const dpr = w / Math.max(1, canvas.clientWidth);
+    laid.tags.forEach((t, i) => {
+      const el = tagEls[i];
+      const show = lay > 0.5 && parts.some((p) => p.on && p.make === t.text);
+      el.style.display = show ? '' : 'none';
+      if (!show) return;
+      const px = (r[0] * t.at[0] + r[1] * t.at[1] + r[2] * t.at[2]) * eff + offX, py = (r[3] * t.at[0] + r[4] * t.at[1] + r[5] * t.at[2]) * eff + offY;
+      el.style.opacity = String(Math.min(1, (lay - 0.5) * 2));
+      el.style.transform = `translate(${(w / 2 + px) / dpr}px, ${(h / 2 - py) / dpr}px) translate(calc(-100% - 6px), -50%)`;
+    });
 
     // 地面网格最后画：半透明，被模型挡住的地方不画，自己不占深度
     gl.useProgram(gridProg);
@@ -367,7 +524,43 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
   return {
     setView: (v) => { [yaw, pitch] = VIEWS[v]; fit(); ask(); },
     setEdges: (on) => { edges = on; ask(); },
-    parts: parts.map((p) => ({ name: p.name, color: hex(p.color) })),
+    parts: parts.map((p) => ({ name: p.name, color: hex(p.color), qty: p.qty, material: p.material, make: p.make, size: p.size })),
+    setInset: (left) => {
+      const px = Math.max(0, left) * (canvas.width / Math.max(1, canvas.clientWidth));
+      if (Math.abs(px - inset) < 0.5) return;
+      // 缩放跟着能用的宽度变，模型在剩下那块里还是原来的占比
+      const side = (x: number) => Math.min(Math.max(canvas.width - x, canvas.width * 0.4), canvas.height);
+      scale *= side(px) / side(inset);
+      inset = px;
+      ask();
+    },
+    setSpread: (on) => {
+      const goal = on ? 1 : 0;
+      if (goal === layGoal) return;
+      layGoal = goal;
+      layFrom = performance.now();
+      if (on) {
+        // 换成从前上方看：每组一排横着摆，看着像摆在桌上
+        saved = { yaw, pitch, scale, panX, panY };
+        yaw = 0.32; pitch = 0.80; fit();
+        // 按摆开后的样子算要缩多少：把摆开后的外包盒子投到屏幕上，左右、上下都装得下（左边给标签留一条）
+        const q = rotation(yaw, pitch);
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) {
+          const X = a * laid.half[0], Y = b * laid.half[1], Z = (c * laid.height) / 2;
+          const sx = q[0] * X + q[1] * Y + q[2] * Z, sy = q[3] * X + q[4] * Y + q[5] * Z;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+        }
+        layPad = laid.tags.length > 0 ? 84 * (canvas.width / Math.max(1, canvas.clientWidth)) : 0;
+        const room = Math.max(canvas.width - inset - layPad, canvas.width * 0.3);
+        layZoom = Math.min((room * 0.94) / Math.max(1e-6, x1 - x0), (canvas.height * 0.88) / Math.max(1e-6, y1 - y0)) / scale;
+      } else if (saved) {
+        ({ yaw, pitch, scale, panX, panY } = saved);
+        saved = null;
+      }
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) lay = layGoal;
+      ask();
+    },
     setExplode: (k) => { explode = Math.max(0, Math.min(1, k)); ask(); },
     setVisible: (i, on) => { if (parts[i]) { parts[i].on = on; ask(); } },
     setSelected: (i) => { selected = i !== null && parts[i] ? i : null; ask(); },
@@ -383,7 +576,8 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData): MeshV
       canvas.removeEventListener('dblclick', dbl);
       canvas.removeEventListener('contextmenu', menu);
       // 只收自己建的东西，不把画布的 WebGL 整个关掉：同一块画布再建查看器时还要用
-      for (const b of [posBuf, norBuf, lineBuf, minorBuf, axisBuf]) gl.deleteBuffer(b);
+      for (const b of [posBuf, norBuf, lineBuf, minorBuf, axisBuf, trayFillBuf, trayLineBuf]) gl.deleteBuffer(b);
+      tagEls.forEach((el) => el.remove());
       gl.deleteProgram(mesh); gl.deleteProgram(line); gl.deleteProgram(gridProg);
     },
   };

@@ -276,6 +276,88 @@ def pipe(points, od):
     return m
 
 
+def soften(part, r):
+    """把棱倒圆（半径 r），看着像成品而不是毛坯。倒不了（棱太短、太挤）就减半再试，实在不行原样返回，不报错。"""
+    for k in (1.0, 0.5, 0.25):
+        try:
+            return part.edges().fillet(r * k)
+        except Exception:
+            continue
+    return part
+
+
+def block(w, d, h, r=None):
+    """圆角方块：宽 w（X）、深 d（Y）、高 h，中心在原点、底在 z=0，竖着的四条棱倒圆（r 不给取最短边的 8%）。
+    控制箱、电源盒、仪表盒、垫块这类实心的方东西用它。"""
+    r = r if r is not None else min(w, d) * 0.08
+    m = cq.Workplane('XY').box(w, d, h, centered=(True, True, False))
+    if r > 0:
+        try:
+            m = m.edges('|Z').fillet(min(r, min(w, d) * 0.45))
+        except Exception:
+            pass
+    return m
+
+
+def _cut_box(face, u, v, cw, ch, w, d, h, depth):
+    """外壳某一面上、以 (u, v) 为中心、cw × ch 的一块，穿透壁厚的切刀。"""
+    if face == 'top':
+        return cq.Workplane('XY').box(cw, ch, depth, centered=True).translate((u, v, h))
+    if face in ('front', 'back'):
+        y = -d / 2 if face == 'front' else d / 2
+        return cq.Workplane('XY').box(cw, depth, ch, centered=True).translate((u, y, v))
+    if face in ('left', 'right'):
+        x = -w / 2 if face == 'left' else w / 2
+        return cq.Workplane('XY').box(depth, cw, ch, centered=True).translate((x, u, v))
+    raise ValueError(f'外壳没有「{face}」这一面（只有 top、front、back、left、right）')
+
+
+def casing(w, d, h, t=None, r=None, windows=(), vents=()):
+    """钣金外壳（罩在设备外面的壳）：宽 w（X）、深 d（Y）、高 h，中心在原点、底在 z=0，底面敞开，里面是空的。
+    t 板厚（不给取 2），r 圆角（不给取最短边的 6%）。
+    windows：开口，每个是 (面, u, v, 宽, 高)，圆孔是 (面, u, v, 直径)。面：'top'、'front'（−Y）、'back'、'left'（−X）、'right'。
+        顶面的 u、v 是 X、Y；前后面的 u 是 X、v 是离底面的高度；左右面的 u 是 Y、v 是离底面的高度。
+    vents：散热百叶，每个是 (面, u, v, 宽, 高)，在这块地方开一排横缝。
+    例：casing(400, 340, 170, windows=[('top', -90, 60, 120, 90), ('front', 150, 40, 12)], vents=[('right', 0, 100, 80, 50)])"""
+    t = t or 2.0
+    r = r if r is not None else min(w, d, h) * 0.06
+    m = cq.Workplane('XY').box(w, d, h, centered=(True, True, False))
+    if r > t:
+        try:
+            m = m.edges('|Z').fillet(r)
+            m = m.edges('>Z').fillet(r * 0.6)
+        except Exception:
+            pass
+    try:
+        m = m.faces('<Z').shell(-t)
+    except Exception:
+        # 圆角太挤抽不了壳：退回直角的壳
+        m = cq.Workplane('XY').box(w, d, h, centered=(True, True, False)).faces('<Z').shell(-t)
+    depth = max(t * 6, r * 2.2, 8.0)
+    for win in windows:
+        face, u, v = win[0], win[1], win[2]
+        if len(win) == 4:
+            dia = win[3]
+            axis = {'top': 'XY', 'front': 'XZ', 'back': 'XZ', 'left': 'YZ', 'right': 'YZ'}.get(face)
+            if axis is None:
+                raise ValueError(f'外壳没有「{face}」这一面（只有 top、front、back、left、right）')
+            c = cq.Workplane(axis).circle(dia / 2).extrude(depth / 2, both=True)
+            pos = {'top': (u, v, h), 'front': (u, -d / 2, v), 'back': (u, d / 2, v), 'left': (-w / 2, u, v), 'right': (w / 2, u, v)}[face]
+            m = m.cut(c.translate(pos))
+        else:
+            m = m.cut(_cut_box(face, u, v, win[3], win[4], w, d, h, depth))
+    for face, u, v, vw, vh in vents:
+        slot = max(2.0, min(vh / 6.0, 6.0))
+        n = max(2, int(vh // (slot * 2.2)))
+        for i in range(n):
+            off = (i - (n - 1) / 2) * slot * 2.2
+            if face == 'top':
+                m = m.cut(_cut_box(face, u, v + off, vw, slot, w, d, h, depth))
+            else:
+                m = m.cut(_cut_box(face, u, v + off, vw, slot, w, d, h, depth))
+    return m
+
+
 def place(part, x=0, y=0, z=0, rx=0, ry=0, rz=0):
     """摆放：先绕原点转（rx、ry、rz 是绕 X、Y、Z 轴的角度，按这个顺序），再平移到 (x, y, z)。"""
     for ang, axis in ((rx, (1, 0, 0)), (ry, (0, 1, 0)), (rz, (0, 0, 1))):
@@ -321,13 +403,70 @@ _COLOR_BY_USE = [
     (('盘管', '换热管', '加热', '冷凝'), (0.82, 0.50, 0.26)),                    # 换热件：铜
     (('法兰', '接管', '管口', '人孔', '手孔', '视镜', '放料', '进料', '出料', '排气', '排液', '放空'), (0.58, 0.64, 0.73)),       # 接口：深一点的钢色
     (('仪表', '压力表', '温度计', '控制', '电箱', '电柜', '显示', '面板', '仪表盘'), (0.92, 0.91, 0.86)),   # 仪表电控：米白
-    (('夹套', '保温', '外壳', '罩'), (0.30, 0.62, 0.74)),                        # 夹套、外壳：蓝灰
+    (('外壳', '机壳', '罩壳', '护罩', '箱体', '面板', '门板'), (0.90, 0.90, 0.88)),   # 外壳、面板：喷塑的浅灰白
+    (('夹套', '保温', '罩'), (0.30, 0.62, 0.74)),                               # 夹套、保温：蓝灰
     (('机架', '支腿', '底座', '鞍座', '支架', '托板', '底板', '支座', '框架', '撬', '立柱', '平台'), (0.25, 0.28, 0.34)),   # 支撑：深灰
-    (('搅拌', '桨', '轴'), (0.88, 0.89, 0.91)),                                 # 搅拌、轴：亮银
+    (('脚垫', '垫', '密封', '胶'), (0.17, 0.17, 0.19)),                         # 橡胶件：黑
+    (('搅拌', '桨', '轴', '柱', '销', '杆', '螺'), (0.88, 0.89, 0.91)),                                 # 搅拌、轴：亮银
     (('管箱', '筒体', '封头', '壳体', '罐', '釜', '盖', '本体', '塔', '容器'), (0.78, 0.81, 0.86)),   # 本体：不锈钢
     (('管线', '管道', '管路', '管'), (0.85, 0.66, 0.22)),                        # 管线：黄
 ]
 _COLORS = [(0.72, 0.76, 0.82), (0.62, 0.55, 0.78), (0.80, 0.70, 0.52), (0.50, 0.72, 0.62), (0.78, 0.58, 0.62), (0.55, 0.68, 0.82), (0.82, 0.80, 0.62)]
+
+
+# 零件怎么做出来（看名字猜，用来在预览里分组、列清单）；前面的先认。给了 info 的按给的
+_MAKE_BY_USE = [
+    ('钣金件', ('外壳', '机壳', '护罩', '罩壳', '面板', '托板', '底板', '盖板', '隔板', '挡板', '箱体', '仪表盘', '门板', '托盘', '底盘', '安装板', '支板', '压板')),
+    ('外购件', ('电机', '减速', '马达', '驱动', '泵', '风机', '压缩机', '阀', '仪表', '压力表', '温度计', '传感', '探头', '轴承', '密封', '螺栓', '螺钉', '螺母',
+               '脚轮', '触摸屏', '显示', '电箱', '电柜', '控制', '开关', '接头', '联轴', '加热棒', '视镜', '爆破片', '流量计', '电源')),
+    ('机加工', ('法兰', '平盖', '釜盖', '搅拌', '桨', '轴')),
+    ('型材焊接', ('机架', '框架', '支腿', '撬', '立柱', '底座', '鞍座', '支架', '支座', '平台', '横梁')),
+    ('卷板焊接', ('筒体', '封头', '夹套', '壳体', '管箱', '罐体', '釜体', '内胆', '塔体')),
+    ('管件', ('接管', '管口', '管线', '管道', '管路', '盘管', '进口', '出口', '放料', '进料', '出料', '排气', '排液', '放空')),
+    ('机加工', ('盖', '块', '座', '环', '套', '柱', '销', '杆')),
+]
+
+
+def _make_for(name):
+    for make, words in _MAKE_BY_USE:
+        if any(w in name for w in words):
+            return make
+        if make == '管件' and (name.endswith('口') or name.endswith('管')):
+            return make
+    return '其他'
+
+
+def _info_of(name, info):
+    """info 里这个零件写的 (材料, 做法)。可以写成 '316L'、('316L', '机加工')、{'材料': '316L', '做法': '机加工'}。"""
+    x = (info or {}).get(name)
+    material, make = '', ''
+    if isinstance(x, str):
+        material = x
+    elif isinstance(x, (tuple, list)):
+        material = str(x[0]) if len(x) > 0 and x[0] else ''
+        make = str(x[1]) if len(x) > 1 and x[1] else ''
+    elif isinstance(x, dict):
+        material = str(x.get('材料') or x.get('material') or x.get('m') or '')
+        make = str(x.get('做法') or x.get('make') or x.get('k') or '')
+    return material.strip()[:40], (make.strip() or _make_for(name))[:20]
+
+
+def _stamp(path, meta):
+    """把零件的材料、做法写进 STEP 文件开头的一段注释里（预览读它；CAD 软件不看注释，打开不受影响）。"""
+    try:
+        import base64
+        import json
+        raw = base64.b64encode(json.dumps(meta, ensure_ascii=True, separators=(',', ':')).encode('ascii')).decode('ascii')
+        note = '/* htcad-meta\n' + '\n'.join(raw[i:i + 72] for i in range(0, len(raw), 72)) + '\n*/\n'
+        with open(path, 'rb') as fh:
+            data = fh.read()
+        at = data.find(b'\n') + 1
+        if not data.startswith(b'ISO-10303-21') or at <= 0:
+            return
+        with open(path, 'wb') as fh:
+            fh.write(data[:at] + note.encode('ascii') + data[at:])
+    except Exception:
+        pass
 
 
 def _rgb(c):
@@ -353,12 +492,14 @@ def _color_for(name, i, colors=None):
     return _COLORS[i % len(_COLORS)]
 
 
-def build(name, parts, out='out', force=False, colors=None):
+def build(name, parts, out='out', force=False, colors=None, info=None):
     """检查并导出一个三维模型。parts：{零件名: 零件}（零件是 cadquery 的 Workplane / Shape / Assembly），按装好的位置放好。
     返回一段文字：总尺寸、每个零件的尺寸、发现的问题。检查通过才导出 out/名称三维模型.step（零件名带在文件里）；
     有问题不导出，改好再运行。改了两次还有、又确认不影响的，加 force=True 照样导出，并在回答里告诉用户还有哪些问题。
     颜色按零件名里的用途自动配（本体银色、接口钢色、支撑深灰、电机蓝、阀门红、管线黄……）；要指定就给 colors={零件名: '#RRGGBB'}。
-    预览里能按零件上色、点零件清单、拆开看，所以零件要分开给、名字写清楚。"""
+    预览里能按零件上色、点零件清单、拆开看、按做法摆开看，所以零件要分开给、名字写清楚。
+    info：每个零件的材料和做法，预览的零件明细里会列出来。info={'筒体': '316L', '机架': ('Q235 方管', '型材焊接'), '电机': ('', '外购件')}。
+    材料只写用户说了的或者确定的，不知道就不写；做法不写会按名字猜（卷板焊接、机加工、钣金件、型材焊接、管件、外购件）。"""
     os.makedirs(out, exist_ok=True)
     if not isinstance(parts, dict):
         parts = {'主体': parts}
@@ -446,14 +587,17 @@ def build(name, parts, out='out', force=False, colors=None):
         if not exported:
             raise RuntimeError('有问题，先不导出')
         assy = cq.Assembly(name='model')
-        used = set()
+        used, meta = set(), {}
         for i, (key, s, _, _) in enumerate(items):
             nm = key
             while nm in used:
                 nm += '_'
             used.add(nm)
             assy.add(s, name=nm, color=cq.Color(*_color_for(key, i, colors)))
+            material, make = _info_of(key, info)
+            meta[nm] = {'m': material, 'k': make}
         (getattr(assy, 'export', None) or assy.save)(path)
+        _stamp(path, {'v': 1, 'parts': meta})
     except Exception:
         if exported:
             cq.exporters.export(cq.Compound.makeCompound([s for _, s, _, _ in items]), path)
@@ -461,7 +605,8 @@ def build(name, parts, out='out', force=False, colors=None):
     f = lambda v: f'{v:.0f}' if abs(v) >= 100 else f'{v:.1f}'
     lines = [f'已导出 {path}' if exported else '还没有导出文件（有问题，见最后）', f'总尺寸（X × Y × Z）：{f(size[0])} × {f(size[1])} × {f(size[2])} mm，共 {n} 个零件', '零件（X × Y × Z，底面高度 z）：']
     for key, _, b, _ in items:
-        lines.append(f'  {key}：{f(b.xlen)} × {f(b.ylen)} × {f(b.zlen)}，z = {f(b.zmin)} ~ {f(b.zmax)}')
+        material, make = _info_of(key, info)
+        lines.append(f'  {key}：{f(b.xlen)} × {f(b.ylen)} × {f(b.zlen)}，z = {f(b.zmin)} ~ {f(b.zmax)}，{make}' + (f'，{material}' if material else ''))
     if problems:
         lines.append(f'发现 {len(problems)} 个问题：')
         lines += [f'  {i + 1}. {p}' for i, p in enumerate(problems)]

@@ -448,7 +448,7 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .pide-cursor { transition: none; } }
 /* 三维模型预览：上面一条工具，中间画布，下面一行外形尺寸和操作说明 */
 .m3 { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.m3-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.m3-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .m3-seg { display: flex; gap: 4px; }
 .m3-bar .cb-btn:disabled { opacity: .5; cursor: default; }
 .m3-dl { display: inline-flex; align-items: center; gap: 5px; }
@@ -461,20 +461,31 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .m3-ft span:first-child { font-variant-numeric: tabular-nums; color: var(--ink-2); }
 /* 拆开的滑杆 */
 .m3-pull { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-.m3-pull input { width: 92px; accent-color: #340FF7; cursor: pointer; }
-/* 零件清单：浮在画布左上角，半透明深色，不挡太多 */
-.m3-parts { position: absolute; left: 10px; top: 10px; width: 168px; max-height: calc(100% - 20px); overflow: auto; padding: 6px;
-  background: rgba(20, 20, 26, .82); border: 1px solid rgba(255, 255, 255, .10); border-radius: 10px; backdrop-filter: blur(6px); color: #d9d9e0; font-size: 12px; }
-.m3-parts-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; color: #9a9ca8; }
+.m3-pull input { width: 80px; accent-color: #340FF7; cursor: pointer; }
+.m3-pull.off { opacity: .45; }
+.m3-pull.off input { cursor: default; }
+/* 零件明细：浮在画布左上角，半透明深色。按做法分组，每个零件两行（名字和件数；材料和尺寸） */
+.m3-parts { position: absolute; left: 10px; top: 10px; width: 232px; max-height: calc(100% - 20px); overflow: auto; padding: 6px;
+  background: rgba(20, 20, 26, .84); border: 1px solid rgba(255, 255, 255, .10); border-radius: 10px; backdrop-filter: blur(6px); color: #d9d9e0; font-size: 12px; }
+.m3-parts-h { display: flex; align-items: center; gap: 10px; padding: 2px 6px 6px; color: #9a9ca8; }
 .m3-parts-h b { font-weight: 500; }
-.m3-parts-h button { border: none; background: none; padding: 0; font: inherit; color: #9c8cff; cursor: pointer; }
+.m3-parts-h button { border: none; background: none; padding: 0; font: inherit; color: #9c8cff; cursor: pointer; white-space: nowrap; }
+.m3-parts-g { display: flex; align-items: baseline; justify-content: space-between; margin-top: 4px; padding: 6px 6px 3px; border-top: 1px solid rgba(255, 255, 255, .08); color: #9a9ca8; font-size: 11px; }
+.m3-parts-g em { font-style: normal; font-variant-numeric: tabular-nums; }
 .m3-part { display: flex; align-items: center; border-radius: 6px; }
 .m3-part:hover { background: rgba(255, 255, 255, .06); }
 .m3-part.on { background: rgba(124, 99, 255, .22); }
-.m3-part-n { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 5px 6px; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.m3-part-n i { flex: 0 0 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .25); }
-.m3-part-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m3-part-n { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 8px; padding: 5px 6px; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.m3-part-n i { flex: 0 0 10px; height: 10px; margin-top: 3px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .25); }
+.m3-part-t { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.m3-part-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m3-part-t em { font-style: normal; color: #9a9ca8; font-variant-numeric: tabular-nums; }
+.m3-part-t small { font-size: 11px; line-height: 1.35; color: #8b8d99; font-variant-numeric: tabular-nums; }
 .m3-part-eye { flex: 0 0 auto; display: grid; place-items: center; width: 24px; height: 24px; border: none; background: none; color: #9a9ca8; border-radius: 5px; cursor: pointer; }
 .m3-part-eye:hover { color: #fff; }
 .m3-part.off .m3-part-n { opacity: .4; }
 .m3-part.off .m3-part-eye { opacity: .35; }
+/* 摆开时每组的标签：跟着托盘走，不挡鼠标 */
+.m3-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.m3-tag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 8px; background: rgba(12, 12, 15, .88); border: 1px solid rgba(255, 255, 255, .55);
+  color: #fff; font-size: 12px; white-space: nowrap; will-change: transform; }
