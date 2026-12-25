@@ -705,12 +705,12 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .dvx .dv-row.on, .dvx .dv-row.on:hover { background: #F4F2FF; }
 .dvx .dv-row.dv-hd { min-height: 28px; margin: 0; padding: 0 16px; border: 0; background: #F5F5F5; font-size: 15px; font-weight: 400; letter-spacing: 0; color: #303030; }
 .dvx .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 160px 108px 120px 196px; gap: 8px; }
-.dvx .dv-rt-b.side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 108px 120px; }
-.dvx .dv-rt-b.side .dvx-r > :nth-child(3), .dvx .dv-rt-b.side .dvx-r > :nth-child(6) { display: none; }
+.dvx .dv-rt-b.has-side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 108px 120px; }
+.dvx .dv-rt-b.has-side .dvx-r > :nth-child(3), .dvx .dv-rt-b.has-side .dvx-r > :nth-child(6) { display: none; }
 /* 窗口窄的时候「谁能查到」那一列收起来（drive.css 里的规则），列也要跟着少一格，不然「操作」会挤到状态上 */
 @media (max-width: 1100px) {
   .dvx .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 160px 108px 196px; }
-  .dvx .dv-rt-b.side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 108px; }
+  .dvx .dv-rt-b.has-side .dv-row.dvx-r { grid-template-columns: 32px minmax(0, 1fr) 108px; }
 }
 .dvx-ck { display: grid; place-items: center; }
 .dvx-ck input { width: 15px; height: 15px; margin: 0; accent-color: var(--fs-primary); cursor: pointer; }

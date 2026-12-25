@@ -1305,7 +1305,7 @@ export default function FilesPage() {
           {head}
           {bar}
           {error && <div style={{ padding: '10px 0 0 10px' }}><ErrorBox message={error} /></div>}
-          <div className={'dv-rt-b' + (side ? ' side' : '')}>
+          <div className={'dv-rt-b' + (side ? ' has-side' : '')}>
             {middle}
             {side}
           </div>
