@@ -48,6 +48,8 @@ const GROUPS: { title: string; note: string; tools: ToolDef[] }[] = [
     { key: 'browser', name: '内置浏览器', ic: '浏', tone: 'ext', tag: '免费', desc: '服务器上的真浏览器：助手能打开网页、读、点、填，员工在右边画面上看得到、也能自己点；密码验证码员工自己填，提交类按钮先问员工', settings: 'browser' },
     { key: 'web_search', name: '联网搜索', ic: '搜', tone: 'ext', tag: '试用', desc: '自建 SearXNG 聚合必应、百度、搜狗；偶尔会搜不到', settings: 'search' },
     { key: 'chemical_info', name: '化学品安全数据', ic: '化', tone: 'ext', tag: '免费', desc: 'PubChem 查 GHS 危险性、闪点等；对照本地《危险化学品目录》判断是否危化品' },
+    { key: 'dingtalk_org', name: '钉钉通讯录（MCP）', ic: '钉', tone: 'ext', tag: 'MCP', desc: '通过 MCP 实时读钉钉通讯录：公司有哪些岗位、在哪个部门、各有几人（不给人名）；钉钉连不上时用最近一次同步的数据。要先在服务器上配好钉钉应用的密钥' },
+    { key: 'erp_materials', name: 'ERP 物料价格（MCP · 演示数据）', ic: 'E', tone: 'ext', tag: '演示', desc: '通过 MCP 查物料价格和库存。公司还没有接真实 ERP，现在回的是一组演示数据，回答里会写明；演示时打开，平时关着。以后有了 ERP，把它的 MCP 地址填进配置 assistant.mcp.url.erp 就换成真的', defOff: true },
     { key: 'search_literature', name: '专利 / 论文检索', ic: '献', tone: 'ext', tag: '免费', desc: '论文用 OpenAlex（不用注册）；专利用欧洲专利局 OPS（含中国专利，需填免费密钥）', settings: 'epo' },
   ] },
 ];

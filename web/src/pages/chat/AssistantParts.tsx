@@ -85,14 +85,14 @@ function groupCards(cards: EvidenceCard[]): Group[] {
   const map = new Map<string, Group>();
   for (const c of cards) {
     const key = c.kind === 'doc' ? `d:${c.docId}` : c.kind === 'ledger' ? 'ledger' : c.kind === 'web' ? `w:${c.url}`
-      : c.kind === 'price' ? `p:${c.title.split(' · ')[0]}` : c.kind === 'reg' ? `r:${c.title}` : `a:${c.fileName}`;
+      : c.kind === 'price' ? `p:${c.title.split(' · ')[0]}` : c.kind === 'reg' ? `r:${c.title}` : c.kind === 'mcp' ? `m:${c.title}` : `a:${c.fileName}`;
     let g = map.get(key);
     if (!g) {
-      const ext = c.kind === 'ledger' ? '台账' : c.kind === 'web' ? '网页' : c.kind === 'price' ? '价格' : c.kind === 'reg' ? '目录' : (c.fileName?.split('.').pop() ?? '').toUpperCase().slice(0, 4) || '文档';
+      const ext = c.kind === 'ledger' ? '台账' : c.kind === 'web' ? '网页' : c.kind === 'price' ? '价格' : c.kind === 'reg' ? '目录' : c.kind === 'mcp' ? 'MCP' : (c.fileName?.split('.').pop() ?? '').toUpperCase().slice(0, 4) || '文档';
       g = {
         key, kind: c.kind, ext, first: c, cards: [],
         title: c.kind === 'ledger' ? '项目台账' : c.kind === 'price' ? c.title.split(' · ')[0] : c.title,
-        meta: c.kind === 'ledger' ? '' : c.kind === 'attachment' ? '本对话上传的文件' : c.kind === 'price' ? '价格库 · 采购价' : c.kind === 'reg' ? '国家公布的目录（本地数据）'
+        meta: c.kind === 'ledger' ? '' : c.kind === 'attachment' ? '本对话上传的文件' : c.kind === 'price' ? '价格库 · 采购价' : c.kind === 'reg' ? '国家公布的目录（本地数据）' : c.kind === 'mcp' ? (c.docCategory ?? '通过 MCP 接入')
           : c.kind === 'web' ? (c.url ? new URL(c.url).hostname : '') : [c.docCategory].filter(Boolean).join(' · '),
       };
       map.set(key, g);
@@ -129,12 +129,13 @@ export function RefPanel({ used, other, focus, onFocus, onClose, onOpenWeb }: {
   const refs = useRef(new Map<number, HTMLDivElement>());
   // 公司资料在前，标准规范单独一组；网上查到的（含专利论文）再单独一组，标明需自行核实
   const isStd = (c: EvidenceCard) => c.kind === 'doc' && c.docCategory === '标准规范';
-  const groups = groupCards(used.filter((c) => c.kind !== 'web' && c.kind !== 'price' && !isStd(c)));
+  const groups = groupCards(used.filter((c) => c.kind !== 'web' && c.kind !== 'price' && c.kind !== 'mcp' && !isStd(c)));
+  const mcpGroups = groupCards(used.filter((c) => c.kind === 'mcp'));
   const priceGroups = groupCards(used.filter((c) => c.kind === 'price'));
   const stdGroups = groupCards(used.filter(isStd));
   const webGroups = groupCards(used.filter((c) => c.kind === 'web'));
   const sections = [
-    { list: groups, label: '公司资料' }, { list: priceGroups, label: '价格库 · 采购价（仅有权限的人可见）' }, { list: stdGroups, label: '标准规范' }, { list: webGroups, label: '网上查到的 · 需自行核实' },
+    { list: groups, label: '公司资料' }, { list: priceGroups, label: '价格库 · 采购价（仅有权限的人可见）' }, { list: stdGroups, label: '标准规范' }, { list: mcpGroups, label: '外部系统 · 通过 MCP 接入' }, { list: webGroups, label: '网上查到的 · 需自行核实' },
   ].filter((x) => x.list.length > 0);
   const flat = sections.flatMap((sec, si) => sec.list.map((g, i) => ({
     g,

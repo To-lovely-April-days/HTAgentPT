@@ -125,6 +125,11 @@ public static class DependencyInjection
         services.AddSingleton<JournalCoverService>();
         services.AddSingleton<BrowserClient>();
         services.AddSingleton<DwsimClient>();
+        // 钉钉、ERP 的 MCP 接入：客户端、后端自带的两个 MCP 服务、它们之间的口令
+        services.AddHttpClient("mcp", c => c.Timeout = TimeSpan.FromSeconds(120));
+        services.AddSingleton<ConnectorMcpSecret>();
+        services.AddSingleton<ConnectorMcpClient>();
+        services.AddScoped<ConnectorMcpServer>();
         services.AddScoped<ProcessSimRunner>();
         services.AddSingleton<BrowserActivity>();
         services.AddScoped<HazardCatalog>();

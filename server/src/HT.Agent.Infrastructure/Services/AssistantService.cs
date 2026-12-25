@@ -36,6 +36,7 @@ public sealed class AssistantService(
     Clients.BrowserClient browser,
     Clients.BrowserActivity browserActivity,
     Clients.PubChemClient pubchem,
+    Clients.ConnectorMcpClient connectors,
     HazardCatalog hazards,
     ProcessSimRunner processSim,
     Clients.SearxClient searx,
@@ -1301,6 +1302,15 @@ public sealed class AssistantService(
                     ["chemicals"] = new Dictionary<string, object> { ["type"] = "array", ["maxItems"] = 10, ["items"] = new Dictionary<string, object> { ["type"] = "string" },
                         ["description"] = "介质的中文名、别名或 CAS 号（如 氢气、甲醇、75-09-2），不查就省略" },
                 })));
+        if (enabled.Contains("dingtalk_org"))
+            list.Add(new ToolSpec("dingtalk_org",
+                "通过 MCP 读公司的钉钉通讯录：公司有哪些岗位（职位）、各在哪个部门、各有几人。问公司的岗位、职位、部门设置、组织架构时用。只有岗位和人数，没有人名。",
+                Obj(new() { ["department"] = Str("只看某个部门时写部门名里的几个字；看全公司就省略") })));
+        if (enabled.Contains("erp_materials"))
+            list.Add(new ToolSpec("erp_materials",
+                "通过 MCP 查 ERP 里的物料价格和库存（板材、管材、锻件、密封件、仪表等）。只在用户明说要查 ERP 时用；平时问价格用 search_prices 查价格库。"
+                + "现在接的是演示数据，不是真实 ERP，回答里必须写明。",
+                Obj(new() { ["keyword"] = Str("物料关键词，几个词用空格分开，如「316L 板材」「哈氏合金」；看全部就省略") })));
         if (enabled.Contains("process_sim"))
             list.Add(new ToolSpec("process_sim",
                 """
@@ -1405,7 +1415,7 @@ public sealed class AssistantService(
         // 没先加载就直接调了目录里的专用工具：照样执行，顺手加载上（后面几轮带完整说明）
         if (run.OnDemand && ToolCatalog.GroupOf(call.Name) is { } callGroup && !run.Loaded.Contains(callGroup.Code) && run.AllTools.Any(t => t.Name == call.Name))
             LoadGroups(run, [callGroup.Code]);
-        if (call.Name is "ask_user" or "plan" or "make_ppt" or "run_python" or "chemical_info" or "hazard_lookup" or "process_sim" or "web_search" or "fetch_url" or "compare_documents"
+        if (call.Name is "ask_user" or "plan" or "make_ppt" or "run_python" or "chemical_info" or "hazard_lookup" or "process_sim" or "dingtalk_org" or "erp_materials" or "web_search" or "fetch_url" or "compare_documents"
             or "search_literature" or "propose_lit_task" or "view_image" or "ocr_image" or "translate_file" or "inquiry_form" or "remember" or "forget"
             or "search_prices" or "cost_estimate" or "show_table" or "show_block" or "browser_open" or "browser_read" or "browser_act" or "browser_look"
             && !enabled.Contains(call.Name switch { "ocr_image" => "view_image", "forget" => "remember", "cost_estimate" => "search_prices", "propose_lit_task" => "search_literature",
@@ -2082,6 +2092,12 @@ public sealed class AssistantService(
                 return await MakePptAsync(a, run, attachments, emit, label, ct);
             case "process_sim":
                 return await ProcessSimAsync(a, run, emit, label, ct);
+            case "dingtalk_org":
+                return await ConnectorAsync("dingtalk", "list_positions",
+                    new JsonObject { ["department"] = S("department"), ["_company"] = me.CompanyId.ToString() }, run, label, S("department") ?? "全公司的岗位", ct);
+            case "erp_materials":
+                return await ConnectorAsync("erp", "query_material_price",
+                    new JsonObject { ["keyword"] = S("keyword") }, run, label, S("keyword") ?? "全部物料", ct);
             case "plan":
             {
                 if (agent > 0) return new ToolOutcome("子任务不用列计划，直接做。", "不用列计划", label, "", "不用列计划");
@@ -2292,6 +2308,8 @@ public sealed class AssistantService(
         if (enabled.Contains("run_python")) c.Add("写代码计算、作图");
         if (fileKinds.Count > 0) c.Add("做文件（" + string.Join("、", fileKinds.Select(k => k switch { "xlsx" => "Excel", "docx" => "Word", "pptx" => "PPT", "pdf" => "PDF", _ => k })) + "）");
         if (enabled.Contains("process_sim")) c.Add("流程模拟");
+        if (enabled.Contains("dingtalk_org")) c.Add("查钉钉通讯录里的岗位和部门");
+        if (enabled.Contains("erp_materials")) c.Add("查 ERP 物料价格（演示数据）");
         if (enabled.Contains("search_literature")) c.Add("查文献和专利（要汇总很多篇的可以开后台文献任务）");
         if (enabled.Contains("browser")) c.Add("用浏览器操作网页");
         if (enabled.Contains("search_prices")) c.Add("查价格");
@@ -2311,7 +2329,7 @@ public sealed class AssistantService(
         return opts;
     }
 
-    private static readonly string[] OptionalTools = ["ask_user", "plan", "run_python", "chemical_info", "hazard_lookup", "process_sim", "web_search", "fetch_url", "compare_documents", "browser",
+    private static readonly string[] OptionalTools = ["ask_user", "plan", "run_python", "chemical_info", "hazard_lookup", "process_sim", "dingtalk_org", "erp_materials", "web_search", "fetch_url", "compare_documents", "browser",
         "search_literature", "view_image", "translate_file", "inquiry_form", "search_prices", "show_table", "show_block"];
 
     /// <summary>这次能用哪些可选工具：系统设置里开着的、角色在允许名单里的。外部客户只给「请用户确认」。</summary>
@@ -2369,7 +2387,8 @@ public sealed class AssistantService(
     public static async Task<bool> ToolAllowedAsync(IRuntimeConfig config, ICurrentUser me, string tool, CancellationToken ct)
     {
         var isCustomer = me.RoleCode == RoleCodes.Customer || me.Permissions.Contains(PermissionKeys.CustomerSelf) && !me.Permissions.Contains(PermissionKeys.QaInternal);
-        var on = (await config.GetStringAsync($"assistant.tool.{tool}", "on", ct)).Trim();
+        // ERP 现在接的是演示数据：默认关着，后台「工具」里打开才给助手，免得平时的回答里混进演示价格
+        var on = (await config.GetStringAsync($"assistant.tool.{tool}", tool == "erp_materials" ? "off" : "on", ct)).Trim();
         if (!on.Equals("on", StringComparison.OrdinalIgnoreCase) && !on.Equals("true", StringComparison.OrdinalIgnoreCase)) return false;
         if (isCustomer && tool is not ("ask_user" or "inquiry_form" or "show_table" or "show_block")) return false;
         var roles = (await config.GetStringAsync($"assistant.tool.{tool}.roles", "", ct)).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -3136,6 +3155,55 @@ public sealed class AssistantService(
                    + "回答里一行一页说每页讲什么，说明哪些数字要员工核对；不要把整份内容再贴一遍。\n" + forModel;
         return new ToolOutcome(text, $"（较早做的 PPT：《{row.FileName}》{slides} 页，模板「{tpl.Name}」）", label,
             $"{row.FileName} · 模板「{tpl.Name}」", checks.Count > 1 && checks[1].Contains("放不下") ? $"{slides} 页 · {checks[1]}" : $"{slides} 页 · 检查通过");
+    }
+
+    /// <summary>外部系统接入（钉钉、ERP）：通过 MCP 调对方的工具，结果整理成一行一条的文字，记成一条来源（回答里带编号引用）。
+    /// ERP 现在是演示数据：来源卡、步骤结果、交给模型的话里都写明。</summary>
+    private async Task<ToolOutcome> ConnectorAsync(string server, string tool, JsonObject args, Run run, string label, string detail, CancellationToken ct)
+    {
+        JsonNode? r;
+        try { r = await connectors.CallAsync(server, tool, args, ct); }
+        catch (Clients.ConnectorMcpClient.ConnectorException ex)
+        {
+            return new ToolOutcome($"{label} 没查到：{ex.Message}。照实告诉用户，不要编数据。", "没查到", label, detail, ex.Unavailable ? "连不上" : "出错了", Failed: true);
+        }
+        var erp = server == "erp";
+        var lines = new List<string>();
+        if (erp && r?["items"] is JsonArray items)
+        {
+            foreach (var it in items)
+                lines.Add($"{it?["code"]} {it?["name"]} {it?["spec"]}：单价 {it?["price"]} 元/{it?["unit"]}（含税），库存 {it?["stock"]} {it?["unit"]}，更新 {it?["updated"]}");
+        }
+        else if (!erp && r?["departments"] is JsonArray depts)
+        {
+            foreach (var dept in depts)
+            {
+                var posts = new List<string>();
+                if (dept?["positions"] is JsonArray list)
+                    foreach (var post in list) posts.Add($"{post?["position"]} {post?["people"]} 人");
+                if (posts.Count > 0) lines.Add($"{dept?["department"]}：{string.Join("、", posts)}");
+            }
+        }
+        if (lines.Count == 0)
+            return new ToolOutcome($"{label} 这次什么都没查到。照实告诉用户，不要编数据。", "没查到", label, detail, "没查到", Empty: true);
+        var text = string.Join("\n", lines);
+        var source = r?["source"]?.ToString() ?? (erp ? "ERP" : "钉钉通讯录");
+        var e = run.Add($"mcp:{server}:{detail}", n => new EvidenceItem(n, "mcp", erp ? "ERP 物料价格（演示数据）" : "钉钉通讯录 · 岗位", text,
+            Section: "接口返回的数据", DocCategory: erp ? "通过 MCP 接入 · 演示数据，不是真实 ERP" : "通过 MCP 接入 · " + source, Classification: "Internal"));
+        if (erp)
+        {
+            var note = r?["note"]?.ToString();
+            return new ToolOutcome(
+                $"[{e.N}] 通过 MCP 从 ERP 接口读到的物料价格（{lines.Count} 条）：\n{text}"
+                + (string.IsNullOrEmpty(note) ? "" : "\n" + note)
+                + $"\n注意：这是演示数据，公司还没有接入真实 ERP。回答开头就写明「以下是 ERP 接口的演示数据，不是真实价格」，用表格列出编号、名称、规格、单价、库存、更新日期，引用写 [{e.N}]；不要拿它报价或核算成本。",
+                $"[{e.N}] ERP 演示数据 {lines.Count} 条", label, detail, $"{lines.Count} 条 · 演示数据");
+        }
+        var count = r?["position_count"]?.ToString() ?? "0";
+        return new ToolOutcome(
+            $"[{e.N}] 通过 MCP 读到的岗位（{source}；共 {count} 个岗位，有岗位的 {r?["people_with_position"]} 人）：\n{text}"
+            + $"\n回答时按部门列出岗位和人数，写明数据来自钉钉通讯录，引用写 [{e.N}]；这里没有人名，不要编。",
+            $"[{e.N}] 钉钉岗位 {count} 个", label, detail, $"{count} 个岗位");
     }
 
     /// <summary>流程模拟（DWSIM）：校验流程描述 → 跑 → 出流程图（我们的组件）和结果卡（物流表、设备、DWSIM 原图、可下载的 DWSIM 文件）。

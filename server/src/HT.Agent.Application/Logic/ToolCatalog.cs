@@ -42,11 +42,15 @@ public static class ToolCatalog
             ["成本", "材料费", "造价", "核算"]),
         new("inquiry_form", "询价缺项单", ["inquiry_form"], "生成询价缺项单：客户需求不全时，列出要回头找客户确认的项",
             ["缺项", "询价单", "需求不全", "要问客户"]),
+        new("dingtalk", "钉钉（MCP）", ["dingtalk_org"], "通过 MCP 读钉钉通讯录：公司有哪些岗位、在哪个部门、各有几人",
+            ["钉钉", "岗位", "职位", "组织架构", "通讯录"]),
+        new("erp", "ERP（MCP · 演示数据）", ["erp_materials"], "通过 MCP 查 ERP 的物料价格和库存；现在接的是演示数据，只在用户明说要查 ERP 时用",
+            ["ERP"]),
     ];
 
     /// <summary>聊天「＋ → 插件」里给员工开关的：会替员工去外面办事的（另加联网搜索）。
     /// 查化学品、看图片、估成本这些是助手答题时自己用的本事，不摆出来。</summary>
-    public static readonly string[] UserSwitches = ["browser"];
+    public static readonly string[] UserSwitches = ["browser", "dingtalk", "erp"];
 
     private static readonly Dictionary<string, ToolGroup> ByTool =
         Groups.SelectMany(g => g.Tools.Select(t => (t, g))).ToDictionary(x => x.t, x => x.g);

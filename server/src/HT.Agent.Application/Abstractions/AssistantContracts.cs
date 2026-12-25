@@ -84,7 +84,7 @@ public class ContextOverflowException(string message, int contextTokens, int pro
 /// N 是这次回答里的编号，回答写 [N]，右侧参考资料按 N 对应。</summary>
 public record EvidenceItem(
     int N,
-    string Kind,                // doc | ledger | attachment
+    string Kind,                // doc | ledger | attachment | price | web | reg | mcp（通过 MCP 接入的外部系统）
     string Title,               // 文件标题 / 台账项目 / 附件名
     string Text,                // 切块全文（给模型看的、也给人看的）
     Guid? DocId = null,

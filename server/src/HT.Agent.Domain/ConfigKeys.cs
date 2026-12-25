@@ -169,6 +169,8 @@ public static class ConfigKeys
     public const string DwsimUrl = "assistant.dwsim_url";
     /// <summary>DWSIM 服务和后端共用的目录（两边挂同一个卷、同一个路径），模拟文件存在这里交给后端。</summary>
     public const string DwsimFilesDir = "assistant.dwsim_files_dir";
+    /// <summary>外部系统接入的 MCP 服务地址，后面接服务名（dingtalk、erp）。空 = 用后端自带的；公司有了真的 ERP，把它的 MCP 地址填到 assistant.mcp.url.erp。</summary>
+    public const string McpUrlPrefix = "assistant.mcp.url.";
     /// <summary>每次运行最长秒数。</summary>
     public const string SandboxTimeout = "assistant.sandbox_timeout";
     /// <summary>只开资料夹（on/off，默认 on）：员工登录后只有资料夹，对话等功能先不开放（接口也拦）；系统管理员、客户门户不受影响。</summary>

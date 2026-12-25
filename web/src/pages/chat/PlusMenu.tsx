@@ -26,6 +26,7 @@ type View = 'main' | 'plugin' | 'scope' | 'project';
 const PLUGIN_ICON: Record<string, string> = {
   web: 'globe', browser: 'external', make_ppt: 'present', process_sim: 'flow', chemical_info: 'flask', hazard_lookup: 'shield',
   search_literature: 'book', compare_documents: 'scale', image: 'image', translate_file: 'lang', cost_estimate: 'calc', inquiry_form: 'checks',
+  dingtalk: 'users', erp: 'database',
 };
 
 export function PlusMenu({ onUpload, skills, plugins, onManage, memory, scope, project, ppt }: PlusProps) {

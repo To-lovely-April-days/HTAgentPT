@@ -478,6 +478,8 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         "chemical_info" => "化学品数据",
         "hazard_lookup" => "查危险工艺和危化品",
         "process_sim" => "流程模拟",
+        "dingtalk_org" => "钉钉 · MCP",
+        "erp_materials" => "ERP · MCP",
         "make_ppt" => "做 PPT",
         "find_tools" => "加载工具",
         "plan" => "列计划",

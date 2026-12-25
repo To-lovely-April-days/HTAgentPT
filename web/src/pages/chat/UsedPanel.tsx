@@ -11,13 +11,14 @@ export interface UsedCond { label: string; value: string; kind: 'said' | 'param'
 const COND_TAG: Record<UsedCond['kind'], string> = { said: '你说的', param: '计算用', answer: '你定的', assume: '假设' };
 
 interface Row { key: string; title: string; ext: string; pages: number[]; count: number; msgId: string; n: number }
-type Sec = 'doc' | 'std' | 'proj' | 'price' | 'web';
-const SEC_LABEL: Record<Sec, string> = { doc: '公司资料', std: '标准规范', proj: '项目', price: '价格库', web: '网上查到的' };
+type Sec = 'doc' | 'std' | 'proj' | 'price' | 'mcp' | 'web';
+const SEC_LABEL: Record<Sec, string> = { doc: '公司资料', std: '标准规范', proj: '项目', price: '价格库', mcp: '外部系统（MCP）', web: '网上查到的' };
 
 function secOf(c: EvidenceCard): Sec {
   if (c.kind === 'ledger') return 'proj';
   if (c.kind === 'price') return 'price';
   if (c.kind === 'web') return 'web';
+  if (c.kind === 'mcp') return 'mcp';
   if (c.kind === 'doc' && c.docCategory === '标准规范') return 'std';
   return 'doc';
 }
@@ -27,6 +28,7 @@ function keyOf(c: EvidenceCard): string {
   if (c.kind === 'ledger') return `l:${c.projectNo ?? c.title}`;
   if (c.kind === 'web') return `w:${c.url}`;
   if (c.kind === 'price') return `p:${c.title.split(' · ')[0]}`;
+  if (c.kind === 'mcp') return `m:${c.title}`;
   return `a:${c.fileName ?? c.title}`;
 }
 
@@ -64,7 +66,7 @@ export function UsedPanel({ sources, conds, lit, onOpen, onClose }: {
         r.msgId = s.msgId; r.n = c.n;
       }
     }
-    return (['doc', 'std', 'proj', 'price', 'web'] as Sec[])
+    return (['doc', 'std', 'proj', 'price', 'mcp', 'web'] as Sec[])
       .filter((k) => by.has(k))
       .map((k) => ({ k, rows: [...by.get(k)!.values()] }));
   }, [sources]);

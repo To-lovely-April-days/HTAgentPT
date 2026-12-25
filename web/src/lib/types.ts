@@ -466,7 +466,7 @@ export interface WrapData {
 
 /** 通用助手的一份依据：资料切块、台账记录或附件片段。n 与回答里的 [n] 对应。 */
 export interface EvidenceCard {
-  n: number; kind: 'doc' | 'ledger' | 'attachment' | 'web' | 'price' | 'reg'; title: string; url?: string | null; priceId?: number | null;
+  n: number; kind: 'doc' | 'ledger' | 'attachment' | 'web' | 'price' | 'reg' | 'mcp'; title: string; url?: string | null; priceId?: number | null;
   docId: string | null; chunkId: number | null; section: string | null; pageNo: number | null;
   docCategory: string | null; fileName: string | null; projectNo: string | null; classification: string | null;
   text: string; highlights: { start: number; length: number }[];
