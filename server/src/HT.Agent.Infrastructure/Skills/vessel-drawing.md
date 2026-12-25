@@ -56,6 +56,16 @@ print(htcad.build('2L桌面反应釜', parts))
 - pipe([(x, y, z), …], od) 管线
 - casing(w, d, h, t, r, windows, vents) 钣金外壳（圆角、底面敞开、里面空）：windows 开口 [(面, u, v, 宽, 高)]，圆孔 (面, u, v, 直径)；vents 散热百叶 [(面, u, v, 宽, 高)]。面是 'top'、'front'、'back'、'left'、'right'；顶面的 u、v 是 X、Y，侧面的 v 是离底面的高度
 - block(w, d, h, r) 圆角方块（控制箱、电源盒、垫块）· soften(零件, r) 把棱倒圆（倒不了会自动减小，不报错）
+- 标准紧固件（ISO 标准尺寸，M1.6–M56）：screw('M12', 50, kind) 螺栓 / 螺钉（hex 六角头、socket 内六角、button 圆头、countersunk 沉头、set 紧定；头的支承面在 z=0、杆朝下）· nut('M12') 螺母 · washer('M12') 平垫圈 · hole_dia('M12') 该开多大的孔
+- 用螺栓连起来的两个零件：孔和螺栓用同一组点，孔就对得上
+```python
+pts = htcad.circle_points(8, 95)                               # 螺栓孔中心圆半径 95，均布 8 个
+flange = htcad.bolt_holes(flange, pts, 'M12')                  # 两个零件都按 M12 打过孔（fit='tap' 是攻丝底孔；axis='X' / 'Y' 换方向）
+cover = htcad.bolt_holes(cover, pts, 'M12')
+parts['垫圈 M12'] = htcad.washers(pts, 'M12', z=146)           # z 是盖板的顶面
+parts['螺栓 M12×50'] = htcad.bolts(pts, 'M12', 50, z=146, washer=True)   # 头压在 z 这个面上，杆朝下；washer=True 给垫圈留出厚度
+parts['螺母 M12'] = htcad.nuts(pts, 'M12', z=116)              # z 是下面那块法兰的底面，螺母贴在它下面
+```
 - place(零件, x, y, z, rx, ry, rz)：先绕原点转再平移。横放：ry=90（轴线转到 X 方向）；倒过来：rx=180
 - ring(零件, n, r, z, start)：在半径 r 的圆上均布 n 个
 没有现成的就用 cadquery 自己建，常用的几句：

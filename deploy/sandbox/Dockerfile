@@ -29,6 +29,12 @@ RUN pip install --no-cache-dir -i ${PIP_INDEX} openpyxl==3.1.5 python-docx==1.2.
 COPY htfiles.py htcad.py htppt.py htdeck.py /tmp/
 RUN SP="$(python -c 'import site; print(site.getsitepackages()[0])')" && cp /tmp/htfiles.py /tmp/htcad.py /tmp/htppt.py /tmp/htdeck.py "$SP/" && python -c "import htfiles, htcad, htppt, htdeck"
 
+# 标准紧固件库 cq_warehouse（Apache-2.0）：源码放在 vendor/ 里原样拷进去，构建时不用连 GitHub。只依赖 cadquery。
+# 装不上不让整个构建失败（别的功能不受影响，htcad 里用到时会说明）
+COPY vendor/cq_warehouse /tmp/cq_warehouse
+RUN SP="$(python -c 'import site; print(site.getsitepackages()[0])')" && cp -r /tmp/cq_warehouse "$SP/cq_warehouse" \
+ && (python -c "import htcad; htcad.screw('M12', 50); print('fastener lib ok')" || echo "WARNING: cq_warehouse not usable")
+
 RUN useradd -m -u 10001 runner
 COPY server.py /srv/server.py
 USER runner

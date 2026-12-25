@@ -6,7 +6,8 @@
     print(r)   # {'step': 'out/30L加氢釜三维模型.step', 'dxf': 'out/30L加氢釜外形图.dxf', 'outer': (Ø, 高)}
 
 两种用法：
-1. 通用（什么都能建）：自己用 cadquery 把每个零件建出来（也可以用下面的零件：shell、head、flange、nozzle、jacket、legs、frame、motor、agitator、pipe），
+1. 通用（什么都能建）：自己用 cadquery 把每个零件建出来（也可以用下面的零件：shell、head、flange、nozzle、jacket、legs、frame、motor、agitator、pipe、
+   casing、block；标准紧固件 screw、nut、washer、bolts、nuts、washers 和配孔 bolt_holes，尺寸来自开源库 cq_warehouse），
    放到位（place、ring），交给 build(名称, {零件名: 零件})：它检查（坏的、悬空的、埋在别的零件里的）、列尺寸、导出 STEP。
 2. vessel()：只画最普通的立式容器的快捷方式，同时出 DXF 外形图。
 
@@ -358,6 +359,124 @@ def casing(w, d, h, t=None, r=None, windows=(), vents=()):
     return m
 
 
+# ───────── 标准紧固件（用开源库 cq_warehouse，Apache-2.0；尺寸是 ISO 标准里的） ─────────
+
+_SCREWS = {'hex': ('HexHeadScrew', 'iso4014'), 'socket': ('SocketHeadCapScrew', 'iso4762'), 'button': ('ButtonHeadScrew', 'iso7380_1'),
+           'countersunk': ('CounterSunkScrew', 'iso10642'), 'set': ('SetScrew', 'iso4026')}
+_NUTS = {'hex': ('HexNut', 'iso4032'), 'thin': ('HexNut', 'iso4035')}
+
+
+def _fastener_lib():
+    try:
+        import cq_warehouse.fastener as lib
+        return lib
+    except Exception as e:
+        raise RuntimeError(f'标准件库（cq_warehouse）没装好，这次先不用标准件，用圆柱代替螺栓并在回答里说明：{e}')
+
+
+def _plain(x):
+    """库里的零件是带规格的特殊对象，平移、旋转不了；换成普通实体。"""
+    return _wp(cq.Shape.cast(x.wrapped))
+
+
+def _size_of(cls, kind, size):
+    """'M12' → 库里的写法 'M12-1.75'（粗牙）；库里没有这个规格就报出有哪些。"""
+    have = sorted(cls.sizes(kind), key=lambda x: float(x.split('-')[0][1:]) if x[:1] == 'M' else 0.0)
+    want = str(size).strip().upper().replace('×', '-').replace('X', '-')
+    if want in have:
+        return want
+    hit = [x for x in have if x.split('-')[0] == want.split('-')[0]]
+    if hit:
+        return hit[0]
+    raise ValueError(f'没有 {size} 这个规格，有的是：' + '、'.join(dict.fromkeys(x.split('-')[0] for x in have)))
+
+
+def screw(size, length, kind='hex'):
+    """标准螺栓 / 螺钉。size 写 'M12'，length 杆长（mm）。kind：hex 六角头（ISO 4014）、socket 内六角圆柱头（ISO 4762）、
+    button 内六角圆头（ISO 7380）、countersunk 沉头（ISO 10642）、set 紧定螺钉（ISO 4026）。
+    头在上、杆朝下：头的支承面在 z=0，杆往 −Z 伸 length。螺纹画成光杆（外形和尺寸是对的，文件小）。"""
+    lib = _fastener_lib()
+    if kind not in _SCREWS:
+        raise ValueError(f'螺钉没有「{kind}」这种（有 ' + '、'.join(_SCREWS) + '）')
+    cls = getattr(lib, _SCREWS[kind][0])
+    return _plain(cls(size=_size_of(cls, _SCREWS[kind][1], size), length=float(length), fastener_type=_SCREWS[kind][1], simple=True))
+
+
+def nut(size, kind='hex'):
+    """标准六角螺母（ISO 4032；kind='thin' 是薄螺母 ISO 4035）。底面在 z=0，往上长。"""
+    lib = _fastener_lib()
+    if kind not in _NUTS:
+        raise ValueError(f'螺母没有「{kind}」这种（有 ' + '、'.join(_NUTS) + '）')
+    cls = getattr(lib, _NUTS[kind][0])
+    return _plain(cls(size=_size_of(cls, _NUTS[kind][1], size), fastener_type=_NUTS[kind][1], simple=True))
+
+
+def washer(size):
+    """标准平垫圈（ISO 7089）。底面在 z=0。"""
+    lib = _fastener_lib()
+    # 尺寸用库里的（内径、外径、厚度），形状自己建：库里建出来的垫圈过不了实体检查
+    d = lib.PlainWasher(size=_size_of(lib.PlainWasher, 'iso7089', size), fastener_type='iso7089').washer_data
+    return cq.Workplane('XY').circle(float(d['d2']) / 2).circle(float(d['d1']) / 2).extrude(float(d['h']))
+
+
+def hole_dia(size, fit='normal'):
+    """这个规格的螺栓要开多大的孔（mm）。fit：close 紧、normal 一般、loose 松 是过孔；tap 是攻丝前的底孔。"""
+    lib = _fastener_lib()
+    one = lib.HexHeadScrew(size=_size_of(lib.HexHeadScrew, 'iso4014', size), length=20.0, fastener_type='iso4014', simple=True)
+    if fit == 'tap':
+        return float(one.tap_hole_diameters['Hard'])
+    return float(one.clearance_hole_diameters[{'close': 'Close', 'normal': 'Normal', 'loose': 'Loose'}.get(str(fit).lower(), 'Normal')])
+
+
+def circle_points(n, r, start=0):
+    """半径 r 的圆上均布 n 个点 [(x, y), …]（从 start 度开始）：法兰螺栓孔的位置。"""
+    return [(r * math.cos(math.radians(start + 360.0 * i / n)), r * math.sin(math.radians(start + 360.0 * i / n))) for i in range(n)]
+
+
+def bolt_holes(part, points, size, fit='normal', axis='Z'):
+    """在零件上打一组螺栓孔，孔径按螺栓规格取（M12 的一般过孔是 14）。points 是 [(x, y), …]，沿 axis 方向打穿整个零件
+    （axis='X' 时点是 (y, z)，axis='Y' 时点是 (x, z)）。fit='tap' 打攻丝底孔。两个要连在一起的零件用同一组 points，孔就对得上。"""
+    d = hole_dia(size, fit)
+    b = _shape(part).BoundingBox()
+    plane, lo, hi = {'Z': ('XY', b.zmin, b.zmax), 'X': ('YZ', b.xmin, b.xmax), 'Y': ('XZ', b.ymin, b.ymax)}[axis.upper()]
+    span = hi - lo + 2.0
+    wp = cq.Workplane(plane).pushPoints(list(points)).circle(d / 2).extrude(span, both=True)
+    mid = (lo + hi) / 2
+    return part.cut(wp.translate({'Z': (0, 0, mid), 'X': (mid, 0, 0), 'Y': (0, mid, 0)}[axis.upper()]))
+
+
+def _at_points(one, points, z):
+    m = None
+    for x, y in points:
+        k = one.translate((x, y, z))
+        m = k if m is None else m.add(k)
+    return _wp(cq.Compound.makeCompound([v for v in m.vals() if isinstance(v, cq.Shape)]))
+
+
+def bolts(points, size, length, z=0, kind='hex', up=False, washer=False):
+    """一组螺栓：每个点一颗，头压在高度 z 的面上、杆朝下穿过去（up=True 反过来：头在下面、杆朝上）。返回一个零件（明细里是「× 几」）。
+    washer=True：头下面留出垫圈的厚度（垫圈另外用 washers(points, size, z) 放，是单独一个零件）。"""
+    one = screw(size, length, kind)
+    lift = _shape(globals()['washer'](size)).BoundingBox().zlen if washer else 0.0
+    if up:
+        one = one.rotate((0, 0, 0), (1, 0, 0), 180)
+        lift = -lift
+    return _at_points(one, points, z + lift)
+
+
+def nuts(points, size, z=0, kind='hex', below=True):
+    """一组螺母：贴着高度 z 的面，在它下面（below=False 在它上面）。配从上面穿下来的螺栓时，z 是最下面那块板的底面。"""
+    one = nut(size, kind)
+    h = _shape(one).BoundingBox().zlen
+    return _at_points(one, points, z - h if below else z)
+
+
+def washers(points, size, z=0, below=False):
+    """一组平垫圈：放在高度 z 的面上（below=True 贴在这个面的下面）。"""
+    one = washer(size)
+    return _at_points(one, points, z - _shape(one).BoundingBox().zlen if below else z)
+
+
 def place(part, x=0, y=0, z=0, rx=0, ry=0, rz=0):
     """摆放：先绕原点转（rx、ry、rz 是绕 X、Y、Z 轴的角度，按这个顺序），再平移到 (x, y, z)。"""
     for ang, axis in ((rx, (1, 0, 0)), (ry, (0, 1, 0)), (rz, (0, 0, 1))):
@@ -406,6 +525,7 @@ _COLOR_BY_USE = [
     (('外壳', '机壳', '罩壳', '护罩', '箱体', '面板', '门板'), (0.90, 0.90, 0.88)),   # 外壳、面板：喷塑的浅灰白
     (('夹套', '保温', '罩'), (0.30, 0.62, 0.74)),                               # 夹套、保温：蓝灰
     (('机架', '支腿', '底座', '鞍座', '支架', '托板', '底板', '支座', '框架', '撬', '立柱', '平台'), (0.25, 0.28, 0.34)),   # 支撑：深灰
+    (('垫圈', '螺栓', '螺钉', '螺母', '螺柱'), (0.80, 0.82, 0.85)),                # 紧固件：镀锌的亮灰
     (('脚垫', '垫', '密封', '胶'), (0.17, 0.17, 0.19)),                         # 橡胶件：黑
     (('搅拌', '桨', '轴', '柱', '销', '杆', '螺'), (0.88, 0.89, 0.91)),                                 # 搅拌、轴：亮银
     (('管箱', '筒体', '封头', '壳体', '罐', '釜', '盖', '本体', '塔', '容器'), (0.78, 0.81, 0.86)),   # 本体：不锈钢
@@ -418,7 +538,7 @@ _COLORS = [(0.72, 0.76, 0.82), (0.62, 0.55, 0.78), (0.80, 0.70, 0.52), (0.50, 0.
 _MAKE_BY_USE = [
     ('钣金件', ('外壳', '机壳', '护罩', '罩壳', '面板', '托板', '底板', '盖板', '隔板', '挡板', '箱体', '仪表盘', '门板', '托盘', '底盘', '安装板', '支板', '压板')),
     ('外购件', ('电机', '减速', '马达', '驱动', '泵', '风机', '压缩机', '阀', '仪表', '压力表', '温度计', '传感', '探头', '轴承', '密封', '螺栓', '螺钉', '螺母',
-               '脚轮', '触摸屏', '显示', '电箱', '电柜', '控制', '开关', '接头', '联轴', '加热棒', '视镜', '爆破片', '流量计', '电源')),
+               '垫圈', '螺柱', '脚轮', '触摸屏', '显示', '电箱', '电柜', '控制', '开关', '接头', '联轴', '加热棒', '视镜', '爆破片', '流量计', '电源')),
     ('机加工', ('法兰', '平盖', '釜盖', '搅拌', '桨', '轴')),
     ('型材焊接', ('机架', '框架', '支腿', '撬', '立柱', '底座', '鞍座', '支架', '支座', '平台', '横梁')),
     ('卷板焊接', ('筒体', '封头', '夹套', '壳体', '管箱', '罐体', '釜体', '内胆', '塔体')),
