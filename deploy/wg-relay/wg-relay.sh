@@ -7,6 +7,7 @@
 #   wg-relay.sh add <名字>                 加一个人（或公司服务器），打印配置文件在哪；装了 qrencode 顺便出二维码
 #   wg-relay.sh del <名字>                 删掉一个人，他的配置立刻失效
 #   wg-relay.sh list                       都有谁、谁连着（最近一次握手是多久以前）
+#   wg-relay.sh rate <限速|off>            改限速（如 5mbit），马上生效；off 是不限
 #   wg-relay.sh remove                     整个撤掉，机器回到装之前的样子（密钥和配置打包留一份在 /root）
 #
 # 它动的东西只有这些：
@@ -44,6 +45,33 @@ apply() {
   if ip link show "$IF" >/dev/null 2>&1; then
     wg syncconf "$IF" <(wg-quick strip "$IF")
   fi
+}
+# 把通道加的防火墙规则和限速都拿掉（有几条删几条，没有也不报错），转发开关改回装之前的值。
+# 通道正常关掉时 wg0.conf 里的 PostDown 已经做过这些；这里是给没正常关掉的情况兜底（启动到一半失败、网卡被别人删了）
+rules_off() {
+  local spec
+  local mark="-m comment --comment wg-relay"   # 每条规则都带这个标记，只删自己加的
+  for spec in "FORWARD -i $IF -o $IF $mark -j ACCEPT" "FORWARD $mark -j DROP" \
+              "INPUT -i $IF -m conntrack --ctstate ESTABLISHED,RELATED $mark -j ACCEPT" "INPUT -i $IF -p icmp $mark -j ACCEPT" "INPUT -i $IF $mark -j DROP"; do
+    # shellcheck disable=SC2086
+    while iptables -C $spec 2>/dev/null; do iptables -D $spec 2>/dev/null || break; done
+  done
+  tc qdisc del dev "$IF" root 2>/dev/null || true
+  if [ -f "$STATE/ip_forward.was" ]; then sysctl -q -w "net.ipv4.ip_forward=$(cat "$STATE/ip_forward.was")" || true; fi
+}
+fw_off() {
+  [ -f "$STATE/firewalld.zone" ] && fw_on || return 0
+  local zone p
+  zone="$(cat "$STATE/firewalld.zone")"
+  for p in "" "--permanent"; do
+    firewall-cmd $p --zone="$zone" --remove-port="$PORT/udp" >/dev/null 2>&1 || true
+    firewall-cmd $p --zone=block --remove-interface="$IF" >/dev/null 2>&1 || true
+    firewall-cmd $p --zone=block --remove-forward >/dev/null 2>&1 || true
+  done
+}
+check_rate() {
+  case "${1:-}" in *[0-9]kbit|*[0-9]mbit) ;; *) die "限速要写成 3mbit 或 800kbit 这样" ;; esac
+  have tc || die "要限速得有 tc 命令（装 iproute-tc）"
 }
 # 名字：不能有空格、斜杠、# 和方括号，别的都行（中文也行）
 check_name() {
@@ -84,10 +112,7 @@ cmd_init() {
   local endpoint="${1:-}" rate="${2:-}"
   [ -n "$endpoint" ] || die "要写这台云服务器的公网地址：$0 init <公网地址> [限速，如 3mbit]"
   [ ! -e "$CONF" ] || die "已经装过了（$CONF 在）。要重装先运行 $0 remove"
-  if [ -n "$rate" ]; then
-    case "$rate" in *[0-9]kbit|*[0-9]mbit) ;; *) die "限速要写成 3mbit 或 800kbit 这样" ;; esac
-    have tc || die "要限速得有 tc 命令（装 iproute-tc），或者先不写限速"
-  fi
+  if [ -n "$rate" ]; then check_rate "$rate"; fi
   have iptables || die "没有 iptables 命令"
   if ! have wg || ! have wg-quick; then
     echo "装 wireguard-tools …"
@@ -114,20 +139,20 @@ cmd_init() {
     echo "PrivateKey = $priv"
     echo "# 只让通道里的互相通（公司服务器 ↔ 远程的人），别的一律不转发；通道里的人碰不到这台机器自己的服务（只能 ping）"
     echo "PostUp = sysctl -q -w net.ipv4.ip_forward=1"
-    echo "PostUp = iptables -I FORWARD 1 -i %i -o %i -j ACCEPT"
-    echo "PostUp = iptables -I FORWARD 2 -j DROP"
-    echo "PostUp = iptables -I INPUT 1 -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
-    echo "PostUp = iptables -I INPUT 2 -i %i -p icmp -j ACCEPT"
-    echo "PostUp = iptables -I INPUT 3 -i %i -j DROP"
+    echo "PostUp = iptables -I FORWARD 1 -i %i -o %i -m comment --comment wg-relay -j ACCEPT"
+    echo "PostUp = iptables -I FORWARD 2 -m comment --comment wg-relay -j DROP"
+    echo "PostUp = iptables -I INPUT 1 -i %i -m conntrack --ctstate ESTABLISHED,RELATED -m comment --comment wg-relay -j ACCEPT"
+    echo "PostUp = iptables -I INPUT 2 -i %i -p icmp -m comment --comment wg-relay -j ACCEPT"
+    echo "PostUp = iptables -I INPUT 3 -i %i -m comment --comment wg-relay -j DROP"
     if [ -n "$rate" ]; then
       echo "# 限速：经这台机器转的流量最多占这么多带宽，不挤机器上原有的业务"
       echo "PostUp = tc qdisc replace dev %i root tbf rate $rate burst 32kb latency 400ms || true"
     fi
-    echo "PostDown = iptables -D FORWARD -i %i -o %i -j ACCEPT"
-    echo "PostDown = iptables -D FORWARD -j DROP"
-    echo "PostDown = iptables -D INPUT -i %i -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"
-    echo "PostDown = iptables -D INPUT -i %i -p icmp -j ACCEPT"
-    echo "PostDown = iptables -D INPUT -i %i -j DROP"
+    echo "PostDown = iptables -D FORWARD -i %i -o %i -m comment --comment wg-relay -j ACCEPT"
+    echo "PostDown = iptables -D FORWARD -m comment --comment wg-relay -j DROP"
+    echo "PostDown = iptables -D INPUT -i %i -m conntrack --ctstate ESTABLISHED,RELATED -m comment --comment wg-relay -j ACCEPT"
+    echo "PostDown = iptables -D INPUT -i %i -p icmp -m comment --comment wg-relay -j ACCEPT"
+    echo "PostDown = iptables -D INPUT -i %i -m comment --comment wg-relay -j DROP"
     echo "PostDown = sysctl -q -w net.ipv4.ip_forward=$was"
   } > "$CONF"
 
@@ -145,7 +170,17 @@ cmd_init() {
     printf '%s\n' "$zone" > "$STATE/firewalld.zone"
   fi
 
-  systemctl enable --now "wg-quick@$IF" >/dev/null
+  if ! systemctl enable --now "wg-quick@$IF" >/dev/null 2>&1; then
+    # 没启动起来：把已经加上的规则都收拾掉，配置挪到一边，机器回到装之前的样子
+    echo "通道没启动起来，原因看下面几行；已经加的规则都撤掉了，机器和装之前一样：" >&2
+    journalctl -u "wg-quick@$IF" -n 15 --no-pager 2>/dev/null | sed 's/^/    /' >&2 || true
+    systemctl disable --now "wg-quick@$IF" >/dev/null 2>&1 || true
+    ip link del "$IF" 2>/dev/null || true
+    rules_off
+    fw_off
+    rm -rf "$CONF" "$STATE"
+    exit 1
+  fi
   echo
   echo "装好了。通道的地址段是 $NET.0/24，这台云服务器是 $NET.1，监听 UDP $PORT。"
   echo "接下来："
@@ -256,26 +291,45 @@ cmd_list() {
   ' "$CONF"
 }
 
+cmd_rate() {
+  need_root; need_init
+  local rate="${1:-}"
+  [ -n "$rate" ] || die "要写限速：$0 rate 5mbit，或者 $0 rate off"
+  if [ "$rate" != off ]; then check_rate "$rate"; fi
+  local tmp
+  tmp="$(mktemp "$DIR/.wg0.XXXXXX")"
+  # 先把原来的限速那两行去掉，要限的话在第一条 PostDown 前面写上新的
+  RATE="$rate" awk '
+    /^# 限速/ || /^PostUp = tc qdisc / { next }
+    /^PostDown/ && !done && ENVIRON["RATE"] != "off" {
+      print "# 限速：经这台机器转的流量最多占这么多带宽，不挤机器上原有的业务"
+      print "PostUp = tc qdisc replace dev %i root tbf rate " ENVIRON["RATE"] " burst 32kb latency 400ms || true"
+      done = 1
+    }
+    { print }
+  ' "$CONF" > "$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$CONF"
+  if ip link show "$IF" >/dev/null 2>&1; then
+    if [ "$rate" = off ]; then tc qdisc del dev "$IF" root 2>/dev/null || true
+    else tc qdisc replace dev "$IF" root tbf rate "$rate" burst 32kb latency 400ms; fi
+  fi
+  if [ "$rate" = off ]; then echo "不限速了"; else echo "限速改成 $rate 了，已经生效"; fi
+}
+
 cmd_remove() {
   need_root; need_init
   systemctl disable --now "wg-quick@$IF" >/dev/null 2>&1 || true
-  if [ -f "$STATE/firewalld.zone" ] && fw_on; then
-    local zone p
-    zone="$(cat "$STATE/firewalld.zone")"
-    for p in "" "--permanent"; do
-      firewall-cmd $p --zone="$zone" --remove-port="$PORT/udp" >/dev/null 2>&1 || true
-      firewall-cmd $p --zone=block --remove-interface="$IF" >/dev/null 2>&1 || true
-      firewall-cmd $p --zone=block --remove-forward >/dev/null 2>&1 || true
-    done
-  fi
-  if [ -f "$STATE/ip_forward.was" ]; then sysctl -q -w "net.ipv4.ip_forward=$(cat "$STATE/ip_forward.was")" || true; fi
+  ip link del "$IF" 2>/dev/null || true
+  rules_off
+  fw_off
   local keep
   keep="/root/wg-relay-$(date +%Y%m%d-%H%M%S).tar.gz"
   tar -czf "$keep" -C "$DIR" "$IF.conf" relay 2>/dev/null && chmod 600 "$keep" || keep=""
   rm -rf "$CONF" "$STATE"
   echo "撤掉了：通道关了，防火墙规则删了，转发开关改回了原来的值。"
   if [ -n "$keep" ]; then echo "密钥和配置打包留了一份：$keep（确认不用了就删掉）。"; fi
-  echo "软件包 wireguard-tools 没卸（不占资源）；要卸：dnf remove wireguard-tools。安全组里放行的 UDP $PORT 记得也关掉。"
+  echo "wg、wg-quick 这两个命令没卸（不占资源）。云控制台安全组里放行的 UDP $PORT 记得也关掉。"
 }
 
 case "${1:-}" in
@@ -285,5 +339,6 @@ case "${1:-}" in
   del) shift; cmd_del "$@" ;;
   list) cmd_list ;;
   remove) cmd_remove ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  rate) shift; cmd_rate "$@" ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

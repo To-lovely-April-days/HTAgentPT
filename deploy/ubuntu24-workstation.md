@@ -756,13 +756,24 @@ wget -O /root/wg-relay.sh https://raw.githubusercontent.com/To-lovely-April-days
 /root/wg-relay.sh add htagent-server          # 公司服务器的那一份
 /root/wg-relay.sh add 名字                    # 每个要远程用的人各一份
 /root/wg-relay.sh list                        # 都有谁、谁连着
+/root/wg-relay.sh rate 5mbit                  # 改限速，马上生效；rate off 是不限
 ```
+
+`check` 里「命令行工具」那一项说软件源里没有 wireguard-tools 的（Alibaba Cloud Linux 4 就没有），先从 WireGuard 官方源码编译装上（要有 gcc、make；只装 `wg`、`wg-quick` 两个命令和一个服务文件），再 `init`：
+
+```bash
+cd /root && wget -O wireguard-tools.tar.gz https://github.com/WireGuard/wireguard-tools/archive/refs/tags/v1.0.20250521.tar.gz && tar xzf wireguard-tools.tar.gz
+make -C /root/wireguard-tools-1.0.20250521/src -j2 && make -C /root/wireguard-tools-1.0.20250521/src install WITH_WGQUICK=yes WITH_SYSTEMDUNITS=yes WITH_BASHCOMPLETION=no
+wg --version
+```
+
+源码目录留着，以后要卸：`make -C /root/wireguard-tools-1.0.20250521/src uninstall WITH_WGQUICK=yes WITH_SYSTEMDUNITS=yes WITH_BASHCOMPLETION=no`。
 
 - **限速**：经云服务器转的流量和它原有的业务共用带宽。限速写成带宽的一半左右，远程的人传大文件就不会挤到原有业务。
 - **安全组**：云控制台里放行 UDP 51820；云服务器上装了面板、面板自己带防火墙的，也在面板里放行。
 - `add` 出来的配置文件在 `/etc/wireguard/relay/clients/名字.conf`，已经写好只有 10.8.0.x 的流量走通道、带保活，不用再改。公司服务器那一份照 19.2 的第 3 步启用；每个人的照 19.3 导入。
 - 人走了：`/root/wg-relay.sh del 名字`，他的配置立刻失效。
-- 不用了：`/root/wg-relay.sh remove`，通道、防火墙规则、转发开关都恢复原样，密钥和配置打包留一份在 /root。
+- 不用了：`/root/wg-relay.sh remove`，通道、防火墙规则、转发开关都恢复原样，密钥和配置打包留一份在 /root。`init` 时通道没启动起来的，脚本自己会把已经加的规则撤干净，不用手动收拾。
 
 香港和海外机房的云服务器也能装，但通道要跨境，容易时通时断，先用几天看稳不稳。
 
