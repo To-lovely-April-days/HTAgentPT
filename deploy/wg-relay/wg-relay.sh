@@ -69,6 +69,13 @@ fw_off() {
     firewall-cmd $p --zone=block --remove-forward >/dev/null 2>&1 || true
   done
 }
+# 公网地址只要地址本身：前面的 http://、后面的斜杠和端口都去掉；剩下的只能是字母、数字、点和横线（IP 或域名）
+clean_endpoint() {
+  local e="${1:-}"
+  e="${e#*://}"; e="${e%%/*}"; e="${e%%:*}"
+  case "$e" in ""|*[!A-Za-z0-9.-]*) die "公网地址写得不对：只写 IP 或域名，比如 203.0.113.9" ;; esac
+  echo "$e"
+}
 check_rate() {
   case "${1:-}" in *[0-9]kbit|*[0-9]mbit) ;; *) die "限速要写成 3mbit 或 800kbit 这样" ;; esac
   have tc || die "要限速得有 tc 命令（装 iproute-tc）"
@@ -111,6 +118,7 @@ cmd_init() {
   need_root
   local endpoint="${1:-}" rate="${2:-}"
   [ -n "$endpoint" ] || die "要写这台云服务器的公网地址：$0 init <公网地址> [限速，如 3mbit]"
+  endpoint="$(clean_endpoint "$endpoint")"
   [ ! -e "$CONF" ] || die "已经装过了（$CONF 在）。要重装先运行 $0 remove"
   if [ -n "$rate" ]; then check_rate "$rate"; fi
   have iptables || die "没有 iptables 命令"
@@ -205,7 +213,7 @@ cmd_add() {
   priv="$(wg genkey)"
   pub="$(printf '%s' "$priv" | wg pubkey)"
   psk="$(wg genpsk)"
-  endpoint="$(cat "$STATE/endpoint")"
+  endpoint="$(clean_endpoint "$(cat "$STATE/endpoint")")"   # 以前存下的地址带了斜杠之类的，这里也收拾一遍
   out="$STATE/clients/$name.conf"
   {
     echo
