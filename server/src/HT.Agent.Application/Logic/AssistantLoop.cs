@@ -58,8 +58,10 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         var stepNo = 0;
         var reasoning = new System.Text.StringBuilder();
         var thinkSeconds = 0.0;
-        var widen = false;      // 上一轮工具参数写到长度上限被截断了：这一轮把长度放宽一倍重来（只放宽一次）
+        var widen = false;      // 上一轮工具参数写到长度上限被截断了：这一轮把长度放宽一倍重来（只重来一次）
         var widened = false;
+        var cutTold = 0;        // 告诉过模型几次「写太长被截断了，拆短」
+        var answerOnly = false; // 拆短了还是写不完：后面不再给工具，直接写回答（不然会一遍遍重写同一张大图、大表）
         var misses = new Dictionary<string, int>();   // 每个工具连着几次没结果
         var limitNoted = false;
         var written = new System.Text.StringBuilder();   // 回答写到长度上限、系统让它接着写时，前面已经写出来的
@@ -140,7 +142,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         for (var round = 1; ; round++)
         {
             var toolChars = ToolChars(tools);   // 工具按需加载：中途加载了专用工具，下一轮的工具清单就变长了
-            var allowTools = round <= options.MaxRounds + Math.Max(0, bonusRounds?.Invoke() ?? 0) && tools.Count > 0;
+            var allowTools = !answerOnly && round <= options.MaxRounds + Math.Max(0, bonusRounds?.Invoke() ?? 0) && tools.Count > 0;
             var cut = !allowTools && tools.Count > 0;   // 轮数用完了
             if (cut && !limitNoted)
             {
@@ -157,6 +159,9 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             if (options.ContextTokens > 0)
             {
                 var sentTools = allowTools ? toolChars : 0;
+                // 上下文用过一半了：早先那些大块的工具参数（画过的整张图、出过的整张表、跑过的整段代码）换成一句话。
+                // 它们不算「工具结果」，下面几步都压不到，不换掉的话每重画一次就永久占掉一大块，后面越写越容易被截断
+                if (EstimateTokens(PromptChars(messages, sentTools), options.CharsPerToken) > options.ContextTokens / 2) TrimOldCallArgs(messages);
                 await CalibrateAsync(sentTools, allowTools ? tools : [], think);
                 var room = AnswerRoomChars(messages, sentTools, options, options.ContextTokens / 4);
                 Shrink(messages, compacts, room);
@@ -277,19 +282,22 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             if (streamed || written.Length > 0) await emit(new QaEvent("replace", new { text = "" }));
             written.Clear();
 
-            // 工具参数（比如一整页代码）写到「回答最长」被截断了：参数是半截的，执行了只会报「参数不对」。
-            // 第一次：不执行，长度放宽一倍把这一轮重来；放宽了还截断：告诉模型拆短了再写
+            // 工具参数（一整张图、一整张表、一整页代码）写到「回答最长」被截断了：参数是半截的，执行了只会报「参数不对」。
+            // 第一次：不执行，这一轮重来一遍——长度能放宽就放宽一倍；放宽不了（上限本来就是上下文里剩下的）而这一轮开着思考，就关掉思考、额度全给内容。
+            // 重来了还截断：告诉模型拆小了再写。告诉过两次还截断：后面不再给工具，直接写回答——不然会把同一张大图一遍遍重写到轮数用完
             if (result.FinishReason == "length")
             {
                 await SettleDraftsAsync();   // 参数是半截的，不执行：草稿收掉
                 if (!widened)
                 {
                     widened = true;
-                    widen = true;
-                    round--;
-                    continue;
+                    var sent = allowTools ? toolChars : 0;
+                    if (RoundMaxTokens(messages, sent, options with { MaxTokens = options.MaxTokens * 2 }) > asked * 1.2) { widen = true; round--; continue; }
+                    if (think) { noThink = true; round--; continue; }
                 }
-                messages.Add(new AgentMessage("assistant", StripThinking(content), calls));
+                cutTold++;
+                // 半截的参数不留在对话里（几千上万字，留着只会让下一次更写不下）：只记「调过、被截断了」
+                messages.Add(new AgentMessage("assistant", StripThinking(content), [.. calls.Select(c => c with { ArgumentsJson = "{}" })]));
                 foreach (var call in calls)
                 {
                     var id = $"{stepPrefix}{++stepNo}";
@@ -297,11 +305,21 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                     var rec = new StepRecord(id, call.Name, ToolLabel(call.Name), Describe(call), "写太长，被截断了", "error", 0);
                     steps.Add(rec);
                     await emit(new QaEvent("step", new { id, tool = call.Name, label = rec.Label, detail = rec.Detail, result = rec.Result, status = "error", seconds = 0 }));
+                    var how = call.Name is "show_block" or "show_table"
+                        ? "把它拆短再做：一张图、一张表放不下就分成几张小的，每张单独调用一次（管道仪表图按工段分，每张不超过 8 台设备；记录表按节点分，每张不超过 15 行）；"
+                          + "或者只出最主要的部分，其余在回答里用文字说明。"
+                        : "把它拆短再做：代码分几次写（第一次 open(路径, 'w') 写前一部分，后面每次 open(路径, 'a') 接着写，最后一次再运行或检查），"
+                          + "或者先做一个精简版，回答里说明哪些部分可以接着补。";
                     messages.Add(new AgentMessage("tool",
-                        $"没有执行：这次调用的参数写了 {argChars} 字，到了单次回答的长度上限被截断，内容是半截的。"
-                        + "把它拆短再做：代码分几次写（第一次 open(路径, 'w') 写前一部分，后面每次 open(路径, 'a') 接着写，最后一次再运行或检查），"
-                        + "或者先做一个精简版，回答里说明哪些部分可以接着补。",
+                        $"没有执行：这次调用的参数写了 {argChars} 字，到了单次回答的长度上限被截断，内容是半截的（半截的内容没有保留）。" + how,
                         ToolCallId: call.Id));
+                }
+                if (cutTold >= 2)
+                {
+                    answerOnly = true;
+                    limitNoted = true;
+                    messages.Add(new AgentMessage("user", "这部分内容太长，拆过了还是写不完。这一轮起不能再用工具：直接在回答里用文字和表格把主要内容写出来，"
+                        + "并告诉用户完整的图或表太大，可以分成几部分、一部分一部分地出（比如「先出进料和反应部分」）。"));
                 }
                 continue;
             }
@@ -442,6 +460,33 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         for (var i = 1; i < messages.Count && total > budget; i++)
             if (i != lastUser && messages[i].Role is "user" or "assistant" && messages[i].Content is { Length: > 1600 } c)
                 Cut(i, c[..800] + "\n…（中间省略）…\n" + c[^500..]);
+    }
+
+    /// <summary>早先那些大块的工具参数换成一句话：每个工具最近一次的大参数留着（改图要在它上面改、接着写代码要看它），更早的换掉。
+    /// 换下来的是合法的 JSON（模型服务要求参数是 JSON）。返回换了几个。</summary>
+    public static int TrimOldCallArgs(List<AgentMessage> messages, int minChars = 1500)
+    {
+        var kept = new HashSet<string>();
+        var n = 0;
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            if (messages[i].ToolCalls is not { Count: > 0 } calls) continue;
+            var big = calls.Where(x => x.ArgumentsJson.Length > minChars).Select(x => x.Name).Distinct().ToList();
+            if (big.Count == 0) continue;
+            // 同一条消息里的几次调用一样新：这个工具第一次在这条消息里碰到，就整条都留
+            var fresh = new HashSet<string>();
+            foreach (var name in big) if (kept.Add(name)) fresh.Add(name);
+            if (fresh.Count == big.Count) continue;
+            var next = new List<ToolCall>(calls.Count);
+            foreach (var call in calls)
+            {
+                if (call.ArgumentsJson.Length <= minChars || fresh.Contains(call.Name)) { next.Add(call); continue; }
+                next.Add(call with { ArgumentsJson = "{\"_omitted\":\"这次调用的参数有 " + call.ArgumentsJson.Length + " 字，已经执行过，为省地方不再保留；后面有更新的一次\"}" });
+                n++;
+            }
+            messages[i] = messages[i] with { ToolCalls = next };
+        }
+        return n;
     }
 
     /// <summary>工具结果总量超过预算时，从最早的开始换成短版（短版里保留编号和出处，模型仍能引用）。</summary>

@@ -512,6 +512,54 @@ public class AssistantLoopTests
     }
 
     [Fact]
+    public async Task 上下文不够放宽不了_关掉思考重来一遍_还截断就告诉模型_再截断就不给工具直接答()
+    {
+        // 知道上下文多大、回答上限本来就是「剩下的全给」：放宽一倍也多不出来
+        var cut = new ToolRoundResult("", [new ToolCall("c", "show_block", "{\"kind\":\"pid\",\"data\":{\"equipment\":[")], "length");
+        var model = new ScriptedModel(cut, cut, cut, new ToolRoundResult("图太大，分两部分出。", [], "stop"));
+        var msgs = new List<AgentMessage> { new("user", "画一张 PID") };
+        var ran = 0;
+        var r = await new AssistantLoop(model, new AssistantLoopOptions(MaxTokens: 8192, ContextTokens: 8192)).RunAsync(msgs, Tools,
+            (_, _) => { ran++; return Task.FromResult(new ToolOutcome("x", "x", "回答卡片", "", null)); },
+            _ => Task.CompletedTask, CancellationToken.None);
+
+        Assert.Equal(0, ran);                              // 半截的都没执行
+        Assert.Equal(4, model.Calls);                      // 重来一遍、告诉两次、最后直接答：不会一直重写
+        Assert.True(model.Seen[0].Think);
+        Assert.False(model.Seen[1].Think);                 // 重来的那遍关掉思考，额度全给内容
+        Assert.True(model.Seen[2].AllowTools);
+        Assert.False(model.Seen[3].AllowTools);            // 拆过还写不完：不再给工具
+        Assert.Equal("图太大，分两部分出。", r.Answer);
+        // 半截的参数不留在对话里；给画图的话是「分成几张」，不是讲怎么分段写代码
+        Assert.All(msgs.Where(m => m.ToolCalls is not null).SelectMany(m => m.ToolCalls!), c => Assert.Equal("{}", c.ArgumentsJson));
+        Assert.Contains(msgs, m => m.Role == "tool" && m.Content!.Contains("分成几张"));
+    }
+
+    [Fact]
+    public void 早先的大块工具参数换成一句话_每个工具最近一次的留着()
+    {
+        var big = new string('x', 3000);
+        var msgs = new List<AgentMessage>
+        {
+            new("user", "q"),
+            new("assistant", "", [new ToolCall("a", "show_block", "{\"v\":\"" + big + "1\"}"), new ToolCall("b", "plan", "{}")]),
+            new("tool", "已显示", ToolCallId: "a"),
+            new("tool", "ok", ToolCallId: "b"),
+            new("assistant", "", [new ToolCall("c", "run_python", "{\"code\":\"" + big + "\"}")]),
+            new("tool", "ok", ToolCallId: "c"),
+            new("assistant", "", [new ToolCall("d", "show_block", "{\"v\":\"" + big + "2\"}")]),
+            new("tool", "已显示", ToolCallId: "d"),
+        };
+        Assert.Equal(1, AssistantLoop.TrimOldCallArgs(msgs));
+        Assert.Contains("_omitted", msgs[1].ToolCalls![0].ArgumentsJson);     // 更早的那张图换掉了
+        System.Text.Json.JsonDocument.Parse(msgs[1].ToolCalls![0].ArgumentsJson).Dispose();   // 换下来的还是合法 JSON
+        Assert.Equal("{}", msgs[1].ToolCalls![1].ArgumentsJson);             // 小的不动
+        Assert.Contains(big, msgs[4].ToolCalls![0].ArgumentsJson);           // 代码只有这一次，留着
+        Assert.Contains(big + "2", msgs[6].ToolCalls![0].ArgumentsJson);     // 最近一张图留着（改图要在它上面改）
+        Assert.Equal(0, AssistantLoop.TrimOldCallArgs(msgs));                // 再跑一遍不会再动
+    }
+
+    [Fact]
     public async Task Runs_tools_until_the_model_answers()
     {
         var model = new ScriptedModel(

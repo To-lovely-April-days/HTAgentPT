@@ -152,6 +152,8 @@ public sealed class AssistantService(
         public readonly Dictionary<string, (string Draft, object Card, bool Flagged, string TitleKey)> BlockLast = new();
         /// <summary>显示过的卡片内容：一模一样的不再显示第二遍。</summary>
         public readonly HashSet<string> BlockSeen = [];
+        /// <summary>最近那张卡里有什么（图上的设备位号、表里每行的开头）：下一张要是一半以上对得上，才算「同一张又出了一遍」；对不上的是另一张（分成几张出的），两张都留。</summary>
+        public readonly Dictionary<string, HashSet<string>> BlockSigs = new();
         /// <summary>能选的 PPT 模板（编号、名字、风格标签）和用户在输入框选的那一套。</summary>
         public List<(Guid Id, string Name, string Tags)> PptTemplates = [];
         public Guid? PptChosen;
@@ -501,6 +503,8 @@ public sealed class AssistantService(
             var loop = new AssistantLoop(new SlotClient(model), options);
             var files = attachmentFiles.Select(a => (a.Id, a.FileName, a.Chunks)).ToList();
             string? stepTitle = null;   // 计划里正在做的那一步，和它调了几次工具
+            var fixing = false;                      // 正在「再补一遍」：这一遍不按计划步数加轮
+            var fixLeft = MaxFixPassesPerAnswer;     // 回答写完后还能叫它补几遍
             var stepCalls = 0;
             var stepWarned = false;
             // 回合循环（第一遍，和自查后补缺口的那一遍用同一套回调）
@@ -549,7 +553,7 @@ public sealed class AssistantService(
                       + "确实不用做的，用 plan 标 skip 并在 note 写原因，然后再写最终回答。"
                     : null,
                 // 列了计划的：每一步多给 3 轮（总数封顶 30），轮数跟着活儿的多少走，不是固定一个总数
-                bonusRounds: () => Math.Min(run.Plan.Items.Count * PlanStepRounds, Math.Max(0, MaxPlanRounds - lv.MaxRounds)),
+                bonusRounds: () => fixing ? 0 : Math.Min(run.Plan.Items.Count * PlanStepRounds, Math.Max(0, MaxPlanRounds - lv.MaxRounds)),
                 // 计划里的一步调了很多次工具还没往下走：提醒它够用就进下一步（一步只提醒一次）
                 progressHint: calls =>
                 {
@@ -579,13 +583,16 @@ public sealed class AssistantService(
             // 补一遍：把前一遍的回答和要补的话交回去，让助手接着做、重写完整回答（自查补缺口、核对文件都用它）
             async Task<LoopResult> FixPassAsync(LoopResult cur, string note, string prefix)
             {
+                fixing = true;
+                fixLeft--;
                 if (cur.Answer.Length > 0) messages.Add(new AgentMessage("assistant", cur.Answer));
                 messages.Add(new AgentMessage("user", note));
                 // 前一遍的回答已经显示出来了：补的这遍会重写完整回答，先清掉，免得接在后面
                 var before = cur.Answer;
                 answerSoFar.Clear();
                 await emit(new QaEvent("replace", new { text = "" }));
-                var fix = await RunLoopAsync(new AssistantLoop(new SlotClient(model), options with { MaxRounds = Math.Max(4, lv.MaxRounds) }), prefix);
+                // 补的这遍只给几轮，也不按计划步数加轮：它是补缺口的，不是把整件事重做一遍
+                var fix = await RunLoopAsync(new AssistantLoop(new SlotClient(model), options with { MaxRounds = FixPassRounds }), prefix);
                 if (fix.Answer.Length == 0 && fix.PausedCallId is null)
                 {
                     // 补的这遍没写出回答：把前一遍的放回去
@@ -605,7 +612,7 @@ public sealed class AssistantService(
             // 系统核对一次，让它真的用工具做出来；做不了的如实说。不靠模型自觉
             string? fileCheckNote = null;
             string? drawCheckNote = null;
-            if (result.PausedCallId is null && (enabled.Contains("run_python") || enabled.Contains("make_ppt"))
+            if (fixLeft > 0 && result.PausedCallId is null && (enabled.Contains("run_python") || enabled.Contains("make_ppt"))
                 && !MadeAnyFile(run) && TaskFlow.ClaimsFile(req.Question, result.Answer))
             {
                 object FileCheck(string? res, string status) => new { id = "chkf", tool = "check", label = "核对文件", detail = "回答里说文件做好了，核对是不是真的做出来了", result = res, status };
@@ -616,7 +623,7 @@ public sealed class AssistantService(
             }
 
             // 说了「下面出一张图」、其实一张图都没画（快速档轮数少、不思考时容易这样）：系统核对一次，让它真的画出来
-            if (result.PausedCallId is null && enabled.Contains("show_block") && !DrewAny(run) && TaskFlow.ClaimsDiagram(req.Question, result.Answer))
+            if (fixLeft > 0 && result.PausedCallId is null && enabled.Contains("show_block") && !DrewAny(run) && TaskFlow.ClaimsDiagram(req.Question, result.Answer))
             {
                 object DrawCheck(string? res, string status) => new { id = "chkd", tool = "check", label = "核对图", detail = "回答里说出图了，核对是不是真的画出来了", result = res, status };
                 await emit(new QaEvent("step", DrawCheck("这一轮没有画出图，接着画", "running")));
@@ -635,7 +642,7 @@ public sealed class AssistantService(
                 review = await ReviewAsync(req.Question, run, result, ct);
                 var firstFound = 0;
                 // 有缺口就自己补，不留给用户去点「接着做」：最多补 MaxFixPasses 遍，每遍都有自己的轮数（第一遍轮数用完了也照样补）
-                for (var pass = 1; pass <= MaxFixPasses && result.PausedCallId is null; pass++)
+                for (var pass = 1; pass <= MaxFixPasses && fixLeft > 0 && result.PausedCallId is null; pass++)
                 {
                     var gaps = Gaps(review, run, result);
                     if (gaps.Count == 0) break;
@@ -647,9 +654,12 @@ public sealed class AssistantService(
                 if (result.PausedCallId is null)
                 {
                     var still = Gaps(review, run, result);
-                    checkNote = firstFound == 0 ? "没发现问题"
+                    // 回答写到长度上限停了：重写一遍还是这么长、还是会停，不拿它去补；记在「还没做」里，界面上有黄条可以换深度再答
+                    if (result.Truncated) still.Add("回答写到一半停了，没写完");
+                    checkNote = firstFound == 0 && still.Count == 0 ? "没发现问题"
                         : still.Count == 0 ? $"发现 {firstFound} 处，已自己补上"
-                        : $"发现 {firstFound} 处，补了 {MaxFixPasses} 遍还有 {still.Count} 处";
+                        : firstFound == 0 ? $"还有 {still.Count} 处没做完，写在回答后面"
+                        : $"发现 {firstFound} 处，补过一遍还有 {still.Count} 处，写在回答后面";
                     // 补不上的也写进「还没做」
                     if (still.Count > 0) review = review with { Left = [.. review.Left.Concat(still).Distinct().Take(5)] };
                 }
@@ -1728,14 +1738,22 @@ public sealed class AssistantService(
                 if (!BlockKinds.Contains(kind)) return new ToolOutcome($"没有「{kind}」这种组件。", "类型不对", label, kind, "类型不对");
                 if (a["data"] is not JsonObject data) return new ToolOutcome("data 要是一个对象，按 kind 对应的格式给。", "格式不对", label, kind, "格式不对");
                 var raw = data.ToJsonString();
-                if (raw.Length > 40_000) return new ToolOutcome("组件内容太长，拆成几个或精简一下。", "太长", label, kind, "太长");
-                // 不让一张图画了又画：一模一样的不再显示；管道仪表图、工艺流程图同一张最多画两次（画一次、改一次），一次回答里最多三张
+                if (raw.Length > 40_000) return new ToolOutcome("组件内容太长，没有显示。拆成几个小的（每个单独调用一次），或者只出最主要的部分、其余在回答里用文字说明。", "太长", label, kind, "太长", Failed: true);
+                // 不让一张图画了又画：一模一样的不再显示；管道仪表图、工艺流程图同一张最多画两次（画一次、改一次），一次回答里最多四张
                 var bigDrawing = kind is "pid" or "pfd";
                 var titleKey = kind + "|" + Regex.Replace(S("title") ?? "", @"[\s\p{P}\p{S}]+", "");
                 var blockDetail = $"{kind} {S("title")}".Trim();
                 if (run.BlockSeen.Contains(kind + raw))
                     return new ToolOutcome("这个组件和刚才显示的一模一样，用户已经看到了，不要再显示。现在直接写回答。", "（和刚才的一样，没有重复显示）", label, blockDetail, "和刚才的一样，没有重画", Empty: true);
-                if (bigDrawing && (run.BlockDraws.GetValueOrDefault(kind) >= 3 || run.BlockDraws.GetValueOrDefault(titleKey) >= 2))
+                // 图上的设备位号：和上一张一半以上对得上、名字也对得上，才算同一张图又画了一遍（一套装置分几张画的，位号不一样，各算各的）
+                HashSet<string> Tags(string field) => (data[field] as JsonArray ?? []).OfType<JsonObject>()
+                    .Select(item => (item["tag"] ?? item["id"])?.ToString()?.Trim().ToUpperInvariant() ?? "").Where(tag => tag.Length > 0).ToHashSet();
+                var blockSig = kind == "pid" ? Tags("equipment") : kind == "pfd" ? Tags("units") : new HashSet<string>();
+                bool SameBlock(string one, string other) => one == other || one.Length > kind.Length + 1 && other.Length > kind.Length + 1 && (one.Contains(other) || other.Contains(one));
+                var hasPrev = run.BlockLast.TryGetValue(kind, out var prevBlock);
+                var sameAsPrev = hasPrev && SameBlock(prevBlock.TitleKey, titleKey) && SameContent(run.BlockSigs.GetValueOrDefault(kind), blockSig);
+                var chainKey = kind + "#again";
+                if (bigDrawing && (run.BlockDraws.GetValueOrDefault(kind) >= 4 || sameAsPrev && run.BlockDraws.GetValueOrDefault(chainKey) >= 2))
                     return new ToolOutcome("这张图这次已经画过、也改过了，不再重画（用户看到的是最后显示的那张）。还想调整的地方写进回答里，请用户在图上直接改，或者下一句再提。现在直接写回答。",
                         "（已经画过，没有再重画）", label, blockDetail, "已经画过，不再重画", Empty: true);
                 var checks = new List<string>();
@@ -1773,12 +1791,12 @@ public sealed class AssistantService(
                 ChemChecks(kind, data, checks);
                 run.BlockSeen.Add(kind + raw);
                 run.BlockDraws[kind] = run.BlockDraws.GetValueOrDefault(kind) + 1;
-                run.BlockDraws[titleKey] = run.BlockDraws.GetValueOrDefault(titleKey) + 1;
+                run.BlockDraws[chainKey] = sameAsPrev ? run.BlockDraws.GetValueOrDefault(chainKey) + 1 : 1;
+                run.BlockSigs[kind] = blockSig;
                 // 上一张同类、同名的卡核对有问题，这张是改过的（或者同一张大图又画了一遍）：换掉上一张，回答里只留一张。
-                // 名字不一样的不换（一次出两张不同的图、两段不同的引用，都要留着）；改图时名字后面加了「修订」之类的也算同一张
-                bool SameBlock(string one, string other) => one == other || one.Length > kind.Length + 1 && other.Length > kind.Length + 1 && (one.Contains(other) || other.Contains(one));
+                // 名字或内容对不上的不换（一次出两张不同的图、两段不同的引用，都要留着）；改图时名字后面加了「修订」之类的也算同一张
                 string? replaces = null;
-                if (run.BlockLast.TryGetValue(kind, out var prevBlock) && SameBlock(prevBlock.TitleKey, titleKey) && (prevBlock.Flagged || bigDrawing))
+                if (sameAsPrev && (prevBlock.Flagged || bigDrawing))
                 {
                     run.Artifacts.Remove(prevBlock.Card);
                     replaces = prevBlock.Draft;
@@ -1806,8 +1824,30 @@ public sealed class AssistantService(
                 var rows = (a["rows"] as JsonArray ?? []).OfType<JsonArray>().Take(80)
                     .Select(r => r.Take(cols.Count).Select(x => Clip(x?.ToString() ?? "", 200)).ToList()).ToList();
                 if (cols.Count == 0 || rows.Count == 0) return new ToolOutcome("表格至少要有一列、一行。", "空的", label, title, "空的");
+                // 不让一张表出了又出（回答重写一遍时模型常把整张表再出一次）：一模一样的不再显示；同名的表最多出两次，后出的换掉先出的
+                var tableKey = "table|" + Regex.Replace(title, @"[\s\p{P}\p{S}]+", "");
+                var tableRaw = "table|" + JsonSerializer.Serialize(cols) + JsonSerializer.Serialize(rows);
+                // 每行开头三格：和上一张同名的表一半以上对得上，才算同一张表又出了一遍；对不上的是另一部分（记录表按节点分几张出），两张都留
+                var tableSig = rows.Select(cells => string.Join("|", cells.Take(3))).ToHashSet();
+                var sameTable = tableKey.Length > 6 && run.BlockLast.ContainsKey(tableKey) && SameContent(run.BlockSigs.GetValueOrDefault(tableKey), tableSig);
+                var againKey = tableKey + "#again";
+                if (run.BlockSeen.Contains(tableRaw))
+                    return new ToolOutcome($"表格「{title}」和刚才显示的一模一样，用户已经看到了，不要再出。现在直接写回答。", "（和刚才的一样，没有重复显示）", label, title, "和刚才的一样，没有重出", Empty: true);
+                if (sameTable && run.BlockDraws.GetValueOrDefault(againKey) >= 2)
+                    return new ToolOutcome($"表格「{title}」这次已经出过、也改过了，不再重出（用户看到的是最后显示的那张）。还要调整的写进回答里。现在直接写回答。",
+                        "（已经出过，没有再重出）", label, title, "已经出过，不再重出", Empty: true);
+                string? tableReplaces = null;
+                if (sameTable && run.BlockLast.TryGetValue(tableKey, out var oldTable))
+                {
+                    run.Artifacts.Remove(oldTable.Card);
+                    tableReplaces = oldTable.Draft;
+                }
+                run.BlockSeen.Add(tableRaw);
+                run.BlockDraws[againKey] = sameTable ? run.BlockDraws.GetValueOrDefault(againKey) + 1 : 1;
+                run.BlockSigs[tableKey] = tableSig;
                 int? highlight = a["highlight"] is JsonValue hv && hv.TryGetValue<int>(out var hi) && hi >= 0 && hi < cols.Count ? hi : null;
-                var card = new { kind = "table", style = kind, title, columns = cols, rows, highlight, note = Clip(S("note") ?? "", 120), draft = call.Id };
+                var card = new { kind = "table", style = kind, title, columns = cols, rows, highlight, note = Clip(S("note") ?? "", 120), draft = call.Id, replaces = tableReplaces };
+                run.BlockLast[tableKey] = (call.Id, card, false, tableKey);
                 run.Artifacts.Add(card);
                 await emit(new QaEvent("artifact", card));
                 return new ToolOutcome($"表格「{title}」已显示给用户（{rows.Count} 行）。回答里不要再把这张表写一遍，说结论和要注意的地方就行。",
@@ -2292,7 +2332,11 @@ public sealed class AssistantService(
     private const int StepCallsWarn = 8;
 
     /// <summary>交付前自查最多自己补几遍。</summary>
-    private const int MaxFixPasses = 2;
+    private const int MaxFixPasses = 1;
+    /// <summary>补的那一遍最多用几轮工具。</summary>
+    private const int FixPassRounds = 4;
+    /// <summary>一次回答里，回答写完之后系统叫它「再补一遍」最多几次（核对文件、核对图、交付前自查合起来算）。</summary>
+    private const int MaxFixPassesPerAnswer = 2;
 
     /// <summary>要补的缺口：检查员指出的，加上系统能确定的（计划里没做完的步骤、回答写到一半停了）——检查员漏看了也照样补。</summary>
     private static List<string> Gaps(TaskFlow.Review review, Run run, LoopResult result)
@@ -2301,7 +2345,6 @@ public sealed class AssistantService(
         var left = run.Plan.Left(result.HitRoundLimit);
         if (left.Count > 0 && !gaps.Any(g => left.Any(l => g.Contains(l))))
             gaps.Add("计划里这几步还没做：" + string.Join("、", left));
-        if (result.Truncated) gaps.Add("回答写到一半停了，没写完");
         return gaps;
     }
 
@@ -2845,6 +2888,10 @@ public sealed class AssistantService(
     /// <summary>这一轮有没有真的交出文件（文件卡）。</summary>
     private static bool MadeAnyFile(Run run)
         => run.Artifacts.Any(a => a.GetType().GetProperty("kind")?.GetValue(a) as string == "file");
+
+    /// <summary>两张卡是不是同一张：里面的东西（设备位号、表的行）有一半以上对得上。哪边没有可比的就只看名字。</summary>
+    internal static bool SameContent(HashSet<string>? before, HashSet<string> now)
+        => before is null || before.Count == 0 || now.Count == 0 || now.Count(before.Contains) * 2 >= Math.Min(before.Count, now.Count);
 
     /// <summary>这次画出图了没有：show_block 的卡片，或者运行代码画出的图。</summary>
     private static bool DrewAny(Run run)
