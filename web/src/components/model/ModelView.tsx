@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, download, get } from '../../lib/api';
 import { ErrorBox, Spinner } from '../Common';
 import { Icon } from '../Icons';
-import { createMeshView } from './meshView';
+import { createMeshView, weightText } from './meshView';
 import type { MeshData, MeshView, PartInfo, ViewName } from './meshView';
 
 const VIEW_NAMES: [ViewName, string][] = [['iso', '轴测'], ['front', '主视'], ['top', '俯视'], ['side', '侧视']];
@@ -23,10 +23,10 @@ export function groupParts(parts: PartInfo[]): { make: string; items: number[] }
 
 /** 零件清单写成表格文字（制表符分列），贴进 Excel 就是一张表。 */
 export function partsTable(parts: PartInfo[]): string {
-  const rows = [['名称', '数量', '材料', '尺寸', '做法']];
+  const rows = [['名称', '数量', '材料', '尺寸', '做法', '重量（kg）']];
   for (const g of groupParts(parts)) for (const i of g.items) {
     const p = parts[i];
-    rows.push([p.name, String(p.qty), p.material, p.size, p.make]);
+    rows.push([p.name, String(p.qty), p.material, p.size, p.make, p.kg > 0 ? String(Math.round(p.kg * 1000) / 1000) : '']);
   }
   return rows.map((r) => r.join('\t')).join('\n');
 }
@@ -97,6 +97,7 @@ export function ModelView({ src, fileName }: { src: string; fileName: string }) 
   const pull = (k: number) => { setExplode(k); viewer.current?.setExplode(k / 100); };
   const lay = () => { setSpread(!spread); viewer.current?.setSpread(!spread); };
   const groups = groupParts(parts);
+  const totalKg = parts.reduce((n, p) => n + p.kg, 0);
   const copy = async () => {
     try { await navigator.clipboard.writeText(partsTable(parts)); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }
     catch { setMsg('复制失败'); }
@@ -148,7 +149,7 @@ export function ModelView({ src, fileName }: { src: string; fileName: string }) 
                 {g.make && <div className="m3-parts-g"><span>{g.make}</span><em>{g.items.reduce((n, i) => n + parts[i].qty, 0)} 件</em></div>}
                 {g.items.map((i) => {
                   const p = parts[i];
-                  const note = [p.material, p.size].filter(Boolean).join(' · ');
+                  const note = [p.material, p.size, weightText(p.kg)].filter(Boolean).join(' · ');
                   return (
                     <div key={i} role="listitem" className={'m3-part' + (sel === i ? ' on' : '') + (hidden.has(i) ? ' off' : '')}>
                       <button type="button" className="m3-part-n" title={sel === i ? '再点一下取消突出' : '只突出这个零件'} aria-pressed={sel === i} onClick={() => pick(i)}>
@@ -166,6 +167,7 @@ export function ModelView({ src, fileName }: { src: string; fileName: string }) 
                 })}
               </div>
             ))}
+            {totalKg > 0 && <div className="m3-parts-g" title="只算了写了材料、自己做的零件；外购件没算"><span>重量合计（写了材料的）</span><em>约 {weightText(totalKg)}</em></div>}
           </div>
         )}
         {!data && !error && (

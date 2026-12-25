@@ -10,10 +10,17 @@
 export interface MeshData { v: number[]; t: number[]; f?: number[]; e?: number[][]; box: number[]; parts?: MeshPart[] }
 /** 一个零件：n 名字，c 颜色（0–1 的红绿蓝，没有就自动配），t [第一个三角形, 几个]，e [第一条棱, 几条]，b 这个零件的外包尺寸；
  *  q 一样的有几件，d 单件的长宽高，r 是圆的话绕哪根轴（0、1、2，不是圆的 −1），m 材料，k 做法（卷板焊接、机加工、外购件……），
+ *  w 这个零件（几件加起来）的重量，千克（写了材料、又是自己做的才有），
  *  p 有几件时每一件的 [第一个三角形, 几个, 第一条棱, 几条, 外包尺寸的 6 个数]（拆开、摆开时一件一件挪）。 */
-export interface MeshPart { n: string; c: number[] | null; t: [number, number]; e: [number, number]; b: number[]; q?: number; d?: number[] | null; r?: number; m?: string; k?: string; p?: number[][] }
-/** 给界面用的零件：名字、颜色（#RRGGBB）、几件、材料、做法、尺寸（写好的一句）。没有的是空字符串。 */
-export interface PartInfo { name: string; color: string; qty: number; material: string; make: string; size: string }
+export interface MeshPart { n: string; c: number[] | null; t: [number, number]; e: [number, number]; b: number[]; q?: number; d?: number[] | null; r?: number; m?: string; k?: string; w?: number | null; p?: number[][] }
+/** 给界面用的零件：名字、颜色（#RRGGBB）、几件、材料、做法、尺寸（写好的一句）、重量（千克，几件加起来；没有是 0）。没有的是空字符串。 */
+export interface PartInfo { name: string; color: string; qty: number; material: string; make: string; size: string; kg: number }
+
+/** 重量写成一句：不到 1 千克写克。 */
+export function weightText(kg: number): string {
+  if (!(kg > 0)) return '';
+  return kg >= 100 ? `${Math.round(kg)} kg` : kg >= 1 ? `${Math.round(kg * 10) / 10} kg` : `${Math.round(kg * 1000)} g`;
+}
 
 const num = (x: number) => (Math.abs(x) >= 100 ? String(Math.round(x)) : String(Math.round(x * 10) / 10));
 /** 单件尺寸写成一句：圆的写直径和长（扁的写厚），别的写 长 × 宽 × 高（从大到小）。 */
@@ -181,13 +188,13 @@ const STEEL: [number, number, number] = [0.80, 0.84, 0.89];
 
 /** 画的时候的一件：三角形和棱线各自的顶点范围、外包尺寸（已经挪到以模型中心为原点）、拆开时往哪边挪。 */
 interface Piece { tri: [number, number]; line: [number, number]; box: number[] | null; dir: [number, number, number] }
-interface DrawPart { name: string; color: [number, number, number]; pieces: Piece[]; on: boolean; qty: number; material: string; make: string; size: string }
+interface DrawPart { name: string; color: [number, number, number]; pieces: Piece[]; on: boolean; qty: number; material: string; make: string; size: string; kg: number }
 
 /** 网格里的零件 → 画的时候用的：颜色、每一件的范围和拆开方向（这一件的中心相对整体中心）。 */
 export function drawParts(data: MeshData, arr: { pos: Float32Array; lines: Float32Array; lineAt: Int32Array; center: [number, number, number] }): DrawPart[] {
   const triVerts = arr.pos.length / 3, lineVerts = arr.lines.length / 3;
   const list = (data.parts ?? []).filter((p) => Array.isArray(p.t) && p.t[1] > 0);
-  if (list.length === 0) return [{ name: '整体', color: STEEL, pieces: [{ tri: [0, triVerts], line: [0, lineVerts], box: null, dir: [0, 0, 0] }], on: true, qty: 1, material: '', make: '', size: '' }];
+  if (list.length === 0) return [{ name: '整体', color: STEEL, pieces: [{ tri: [0, triVerts], line: [0, lineVerts], box: null, dir: [0, 0, 0] }], on: true, qty: 1, material: '', make: '', size: '', kg: 0 }];
   const edges = arr.lineAt.length - 1;
   const piece = (t0: number, tn: number, e0: number, en: number, b: number[] | null): Piece => {
     const a = Math.min(Math.max(0, e0), edges), z = Math.min(a + Math.max(0, en), edges);
@@ -205,6 +212,7 @@ export function drawParts(data: MeshData, arr: { pos: Float32Array; lines: Float
     return {
       name: p.n?.trim() || `零件 ${i + 1}`, color: c, pieces, on: true,
       qty: typeof p.q === 'number' && p.q > 1 ? Math.round(p.q) : 1, material: (p.m ?? '').trim(), make: (p.k ?? '').trim(), size: sizeText(p.d, p.r),
+      kg: typeof p.w === 'number' && p.w > 0 ? p.w : 0,
     };
   });
 }
@@ -524,7 +532,7 @@ export function createMeshView(canvas: HTMLCanvasElement, data: MeshData, opts?:
   return {
     setView: (v) => { [yaw, pitch] = VIEWS[v]; fit(); ask(); },
     setEdges: (on) => { edges = on; ask(); },
-    parts: parts.map((p) => ({ name: p.name, color: hex(p.color), qty: p.qty, material: p.material, make: p.make, size: p.size })),
+    parts: parts.map((p) => ({ name: p.name, color: hex(p.color), qty: p.qty, material: p.material, make: p.make, size: p.size, kg: p.kg })),
     setInset: (left) => {
       const px = Math.max(0, left) * (canvas.width / Math.max(1, canvas.clientWidth));
       if (Math.abs(px - inset) < 0.5) return;

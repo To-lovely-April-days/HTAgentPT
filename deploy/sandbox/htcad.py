@@ -8,7 +8,9 @@
 两种用法：
 1. 通用（什么都能建）：自己用 cadquery 把每个零件建出来（也可以用下面的零件：shell、head、flange、nozzle、jacket、legs、frame、motor、agitator、pipe、
    casing、block；标准紧固件 screw、nut、washer、bolts、nuts、washers 和配孔 bolt_holes，尺寸来自开源库 cq_warehouse），
-   放到位（place、ring），交给 build(名称, {零件名: 零件})：它检查（坏的、悬空的、埋在别的零件里的）、列尺寸、导出 STEP。
+   放到位（place、ring），交给 build(名称, {零件名: 零件})：它检查（坏的、悬空的、埋在别的零件里的）、把重叠的地方配好
+   （穿过去的在对方身上开孔，顶进去的切齐）、量每个零件的最薄处和孔径、算重量、列出谁挨着谁，再导出 STEP。
+   想自己量：measure(a) 量一个零件，measure(a, b) 量两个零件隔多远、重叠多少。
 2. vessel()：只画最普通的立式容器的快捷方式，同时出 DXF 外形图。
 
 vessel 画的是立式容器：筒体 + 上下 2:1 椭圆封头，可选夹套，顶部接管（方位角 0–360°、离中心距离），方位角写 None 的接管画在底部中心，支腿 3 条。
@@ -134,43 +136,63 @@ def shell(od, h, t=None):
     return cq.Workplane('XY').circle(od / 2).circle(od / 2 - t).extrude(h)
 
 
-def head(od, kind='ellip', up=True, t=None, angle=60):
+def head(od, kind='ellip', up=True, t=None, angle=60, solid=False):
     """封头，接在外径 od 的筒体上。kind：ellip 标准椭圆（高 od/4）、dish 碟形（更扁）、hemi 半球、cone 锥形（angle 是锥顶角）、flat 平盖（厚 t，不给取 od 的 6%）。
-    up=True 朝上鼓（放筒体顶上），False 朝下鼓（放筒体底下，顶面在 z=0）。实心的。"""
+    up=True 朝上鼓（放筒体顶上），False 朝下鼓（放筒体底下，顶面在 z=0）。
+    和筒体一样是空心的一层壳，壁厚 t 不给按外径的 2% 取（最少 2）；锥形的小头是敞开的。solid=True 做成实心的一块。"""
     R = od / 2
     if kind == 'flat':
         t = t or max(4.0, od * 0.06)
         m = cq.Workplane('XY').circle(R).extrude(t)
         return m if up else m.translate((0, 0, -t))
+    t = min(t or max(2.0, od * 0.02), R * 0.45)
     if kind == 'cone':
         hh = R / math.tan(math.radians(angle / 2))
-        r2 = R * 0.15
-        pts = [(0, 0), (R, 0), (r2, hh * (1 - 0.15)), (0, hh * (1 - 0.15))]
+        r2, top = R * 0.15, hh * (1 - 0.15)
+        if solid or r2 - t < 1.0:
+            m = _revolve([(0, 0), (R, 0), (r2, top), (0, top)])
+        else:
+            m = _revolve([(R, 0), (r2, top), (r2 - t, top), (R - t, 0)])
     else:
         hh = {'ellip': R / 2, 'dish': R * 0.39, 'hemi': R}.get(kind, R / 2)
         n = 24
-        pts = [(0, 0)] + [(R * math.cos(math.pi / 2 * i / n), hh * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
-    m = _revolve(pts)
-    return m if up else m.mirror('XY')
+        arc = lambda a, b: [(a * math.cos(math.pi / 2 * i / n) if i < n else 0.0, b * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
+        hollow = not (solid or hh - t < 1.0)
+        try:
+            # 真的椭球面：半个球沿 Z 压扁（半球就是球面），一整张光滑的面；做不出来再用 24 段折线凑。
+            # 不用椭圆弧去转：转出来的面在顶点上有个看不见的小口，存成 STEP 再打开就坏了
+            def half(a, b):
+                ball = cq.Solid.makeSphere(a, cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), 0, 90, 360)
+                return ball if abs(a - b) < 1e-9 else ball.transformGeometry(cq.Matrix([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, b / a, 0]]))
+            body = half(R, hh).cut(half(R - t, hh - t)) if hollow else half(R, hh)
+            body = max(body.Solids(), key=lambda x: x.Volume())
+            if not body.isValid() or body.Volume() <= 0:
+                raise ValueError('做出来的不是好的实体')
+            m = _wp(body)
+        except Exception:
+            m = _revolve(arc(R, hh) + arc(R - t, hh - t)[::-1] if hollow else [(0, 0)] + arc(R, hh))
+    # 朝下的：绕 X 轴转半圈（回转体转过来和镜像一样）。不用镜像：镜像过的曲面存成 STEP 再打开会坏
+    return m if up else m.rotate((0, 0, 0), (1, 0, 0), 180)
 
 
 def flange(pipe_od, od=None, t=None, bolts=None, bore=True):
-    """法兰盘：套在外径 pipe_od 的管子上。od 法兰外径、t 厚、bolts 螺栓孔数，不给按管径取。bore=False 是盲板。"""
+    """法兰盘：套在外径 pipe_od 的管子上（中间的孔和管子外径一样大）。od 法兰外径、t 厚、bolts 螺栓孔数，不给按管径取。bore=False 是盲板。"""
     od = od or (pipe_od * 1.6 + 30)
     t = t or max(6.0, pipe_od * 0.12 + 6)
     bolts = bolts or (4 if pipe_od < 80 else 8 if pipe_od < 250 else 12 if pipe_od < 500 else 16)
     m = cq.Workplane('XY').circle(od / 2).extrude(t)
     if bore:
-        m = m.faces('>Z').workplane().hole(pipe_od * 0.86)
+        m = m.faces('>Z').workplane().hole(pipe_od)
     pcd = (od + pipe_od) / 2
     hole = max(4.0, (od - pipe_od) * 0.16)
     return m.faces('>Z').workplane().polarArray(pcd / 2, 0, 360, bolts).hole(hole)
 
 
-def nozzle(od, h=None, with_flange=True):
-    """接管：外径 od 的短管从 z=0 往上 h（不给取 od 的 1.2 倍 + 30），顶上带法兰。"""
+def nozzle(od, h=None, with_flange=True, insert=0):
+    """接管：外径 od 的短管从 z=0 往上 h（不给取 od 的 1.2 倍 + 30），顶上带法兰。
+    insert：管子再往下（z=0 以下）多伸这么长。放在盖子、筒壁上的接管写成壁厚多一点，管子就穿过了壁，build 会在壁上开出孔。"""
     h = h or (od * 1.2 + 30)
-    m = cq.Workplane('XY').circle(od / 2).circle(od * 0.43).extrude(h)
+    m = cq.Workplane('XY').workplane(offset=-insert).circle(od / 2).circle(max(od / 2 - max(1.5, od * 0.07), od * 0.2)).extrude(h + insert)
     if with_flange:
         f = flange(od)
         ft = f.val().BoundingBox().zlen
@@ -542,13 +564,17 @@ _MAKE_BY_USE = [
     ('机加工', ('法兰', '平盖', '釜盖', '搅拌', '桨', '轴')),
     ('型材焊接', ('机架', '框架', '支腿', '撬', '立柱', '底座', '鞍座', '支架', '支座', '平台', '横梁')),
     ('卷板焊接', ('筒体', '封头', '夹套', '壳体', '管箱', '罐体', '釜体', '内胆', '塔体')),
-    ('管件', ('接管', '管口', '管线', '管道', '管路', '盘管', '进口', '出口', '放料', '进料', '出料', '排气', '排液', '放空')),
+    ('管件', ('接管', '管口', '人孔', '手孔', '管线', '管道', '管路', '盘管', '进口', '出口', '放料', '进料', '出料', '排气', '排液', '放空')),
     ('机加工', ('盖', '块', '座', '环', '套', '柱', '销', '杆')),
 ]
 
 
 def _make_for(name):
+    # 名字里有外购件的字、但说的是装它的那个零件（轴承座、电机支架、泵底板）：不是外购件
+    holder = name.endswith(('座', '架', '罩', '盖', '板', '壳', '垫', '法兰', '套', '托', '梁', '柱', '箱', '筒'))
     for make, words in _MAKE_BY_USE:
+        if holder and make == '外购件':
+            continue
         if any(w in name for w in words):
             return make
         if make == '管件' and (name.endswith('口') or name.endswith('管')):
@@ -612,18 +638,355 @@ def _color_for(name, i, colors=None):
     return _COLORS[i % len(_COLORS)]
 
 
-def build(name, parts, out='out', force=False, colors=None, info=None):
+# ───────── 自查用的量具：重量、最薄处、孔、两个零件的关系 ─────────
+
+# 材料的密度（g/cm³），按材料名里的字认，前面的先认。只用来估重量
+_DENSITY = [
+    (('PTFE', '四氟'), 2.2), (('PEEK',), 1.3), (('POM', '聚甲醛'), 1.41), (('尼龙', 'PA6'), 1.14), (('亚克力', '有机玻璃', 'PMMA'), 1.19),
+    (('PVC',), 1.4), (('聚丙烯', 'PP'), 0.91), (('聚乙烯', 'PE'), 0.95), (('橡胶', '硅胶', 'EPDM', 'FKM', 'NBR', '氟胶'), 1.3),
+    (('石英',), 2.2), (('硼硅', '玻璃'), 2.23), (('钛', 'TA1', 'TA2', 'TC4'), 4.51),
+    (('哈氏', 'C276', 'C-276', '蒙乃尔', 'MONEL', '镍'), 8.9), (('黄铜', 'H62'), 8.5), (('紫铜', '铜'), 8.9),
+    (('铝', '6061', '6063', '5052', '7075'), 2.7),
+    (('316', 'S316'), 7.98), (('304', '321', '310', '2205', '不锈钢', 'S304', '06CR', '022CR'), 7.93),
+    (('Q235', 'Q345', 'Q355', '16MN', '碳钢', '铸铁', '钢', '20#', '45#', 'SPCC', 'SECC', 'SGCC', '冷轧', '热轧', '镀锌', 'HT200', 'HT250'), 7.85),
+]
+
+
+def _density(material):
+    m = (material or '').upper()
+    if not m:
+        return None
+    for words, d in _DENSITY:
+        if any(w in m for w in words):
+            return d
+    return None
+
+
+def _inner_point(f, tol):
+    """面里面的一个点（不在边上、不在面上的孔里）。先在面的参数范围里试几个点，都不在面里（面的形状怪）再把面离散成三角形取最大那个的中心。"""
+    from OCP.BRep import BRep_Tool
+    try:
+        from OCP.BRepTools import BRepTools
+        from OCP.BRepClass import BRepClass_FaceClassifier
+        from OCP.TopAbs import TopAbs_IN
+        from OCP.gp import gp_Pnt2d
+        surf = BRep_Tool.Surface_s(f.wrapped)
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(f.wrapped)
+        for a, b in ((0.5, 0.5), (0.31, 0.37), (0.71, 0.63), (0.23, 0.77), (0.83, 0.19), (0.5, 0.1), (0.1, 0.5)):
+            u, v = u0 + (u1 - u0) * a, v0 + (v1 - v0) * b
+            if BRepClass_FaceClassifier(f.wrapped, gp_Pnt2d(u, v), 1e-7).State() == TopAbs_IN:
+                q = surf.Value(u, v)
+                return cq.Vector(q.X(), q.Y(), q.Z())
+    except Exception:
+        pass
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    vs, ts = f.tessellate(tol, 0.3)
+    best, c = -1.0, None
+    for a, b, d in ts:
+        A, B, D = vs[a], vs[b], vs[d]
+        area = (B - A).cross(D - A).Length
+        if area > best:
+            best, c = area, (A + B + D) * (1.0 / 3)
+    if c is None:
+        return None
+    try:
+        q = GeomAPI_ProjectPointOnSurf(c.toPnt(), BRep_Tool.Surface_s(f.wrapped)).NearestPoint()
+        return cq.Vector(q.X(), q.Y(), q.Z())
+    except Exception:
+        return c
+
+
+def _min_wall(s, diag, faces=48):
+    """零件最薄的地方有多厚（mm）：从大的面往实体里面垂直量到对面。只算对面和这一面差不多平行的（那才是壁厚、板厚；
+    从端面量到斜面的不算）。量不了返回 None。"""
+    try:
+        from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from OCP.BRepLProp import BRepLProp_SLProps
+        from OCP.gp import gp_Lin, gp_Pnt, gp_Dir
+        it = IntCurvesFace_ShapeIntersector()
+        it.Load(s.wrapped, 1e-6)
+        best = None
+        fs = sorted(s.Faces(), key=lambda f: -f.Area())[:faces]
+        for f in fs:
+            p = _inner_point(f, max(0.05, diag * 2e-3))
+            if p is None:
+                continue
+            n = f.normalAt(p)
+            if n.Length < 1e-9:
+                continue
+            it.PerformNearest(gp_Lin(gp_Pnt(p.x, p.y, p.z), gp_Dir(-n.x, -n.y, -n.z)), 1e-4, 1e9)
+            if it.NbPnt() < 1:
+                continue
+            w = it.WParameter(1)
+            if w <= 1e-4 or (best is not None and w >= best):
+                continue
+            there = BRepLProp_SLProps(BRepAdaptor_Surface(it.Face(1)), it.UParameter(1), it.VParameter(1), 1, 1e-6)
+            if not there.IsNormalDefined():
+                continue
+            m = there.Normal()
+            if abs(m.X() * n.x + m.Y() * n.y + m.Z() * n.z) / n.Length >= 0.8:
+                best = w
+        return best
+    except Exception:
+        return None
+
+
+def _holes(s):
+    """零件上的圆孔：[(直径, 个数)]，大的在前。整圈的内圆柱面才算（圆角、半圆槽不算）。"""
+    try:
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from OCP.GeomAbs import GeomAbs_Cylinder
+        from OCP.BRepTools import BRepTools
+        span = {}
+        for f in s.Faces():
+            ad = BRepAdaptor_Surface(f.wrapped)
+            if ad.GetType() != GeomAbs_Cylinder:
+                continue
+            cyl = ad.Cylinder()
+            u0, u1, v0, v1 = BRepTools.UVBounds_s(f.wrapped)
+            pm = ad.Value((u0 + u1) / 2, (v0 + v1) / 2)
+            p = cq.Vector(pm.X(), pm.Y(), pm.Z())
+            ax = cyl.Axis()
+            o = cq.Vector(ax.Location().X(), ax.Location().Y(), ax.Location().Z())
+            d = cq.Vector(ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
+            radial = (p - o) - d * (p - o).dot(d)
+            if f.normalAt(p).dot(radial) >= 0:
+                continue                                    # 法线朝外：这是外圆面，不是孔
+            if d.x < -1e-9 or (abs(d.x) < 1e-9 and (d.y < -1e-9 or (abs(d.y) < 1e-9 and d.z < 0))):
+                d = d * -1
+            base = o - d * o.dot(d)
+            key = (round(cyl.Radius(), 2), round(d.x, 3), round(d.y, 3), round(d.z, 3), round(base.x, 1), round(base.y, 1), round(base.z, 1))
+            span[key] = span.get(key, 0.0) + abs(u1 - u0)
+        count = {}
+        for key, a in span.items():
+            if a >= 2 * math.pi * 0.97:
+                count[key[0] * 2] = count.get(key[0] * 2, 0) + 1
+        return sorted(count.items(), key=lambda x: -x[0])
+    except Exception:
+        return []
+
+
+def _num(v):
+    v = 0.0 if abs(v) < 0.005 else v
+    return f'{v:.0f}' if abs(v) >= 100 else f'{v:.1f}'.rstrip('0').rstrip('.') if abs(v) >= 1 else f'{v:.2f}'.rstrip('0').rstrip('.')
+
+
+def _holes_text(holes, limit=5):
+    return '、'.join(f'Ø{_num(d)}' + (f'×{n}' if n > 1 else '') for d, n in holes[:limit]) + ('……' if len(holes) > limit else '')
+
+
+def _kg(w):
+    return f'{w:.0f} kg' if w >= 100 else f'{w:.1f} kg' if w >= 1 else f'{w * 1000:.0f} g'
+
+
+def measure(a, b=None):
+    """量尺寸（自己核对用），返回一段文字，print 出来看。
+    measure(零件)：外包尺寸、位置、体积、最薄的地方、上面的孔。
+    measure(a, b)：两个零件隔多远（0 是贴着）、重叠多少、b 在 a 的哪边。"""
+    sa = _shape(a)
+    ba = sa.BoundingBox()
+    if b is None:
+        diag = math.sqrt(ba.xlen ** 2 + ba.ylen ** 2 + ba.zlen ** 2) or 1.0
+        lines = [f'外包尺寸（X × Y × Z）：{_num(ba.xlen)} × {_num(ba.ylen)} × {_num(ba.zlen)} mm',
+                 f'位置：x = {_num(ba.xmin)} ~ {_num(ba.xmax)}，y = {_num(ba.ymin)} ~ {_num(ba.ymax)}，z = {_num(ba.zmin)} ~ {_num(ba.zmax)}',
+                 f'体积：{sa.Volume() / 1000:.1f} cm³（钢的话约 {_kg(sa.Volume() * 7.85e-6)}），共 {len(sa.Solids())} 块实体']
+        w = _min_wall(sa, diag)
+        if w is not None:
+            lines.append(f'最薄的地方：{_num(w)} mm')
+        h = _holes(sa)
+        if h:
+            lines.append('圆孔：' + _holes_text(h, 12))
+        return '\n'.join(lines)
+    sb = _shape(b)
+    bb = sb.BoundingBox()
+    d = sa.distance(sb)
+    lines = [f'最近的地方隔 {_num(d)} mm' if d > 1e-3 else '贴着或有重叠（距离 0）']
+    if d <= 1e-3:
+        try:
+            v = sa.intersect(sb).Volume()
+        except Exception:
+            v = 0.0
+        lines.append(f'重叠的体积：{v / 1000:.2f} cm³（占第一个的 {v / max(sa.Volume(), 1e-9) * 100:.1f}%，占第二个的 {v / max(sb.Volume(), 1e-9) * 100:.1f}%）'
+                     if v > 0.5 else '没有重叠，只是贴着')
+    ca, cb = ba.center, bb.center
+    lines.append(f'第二个的中心在第一个中心的：X {cb.x - ca.x:+.1f}，Y {cb.y - ca.y:+.1f}，Z {cb.z - ca.z:+.1f} mm')
+    lines.append(f'高度：第一个 z = {_num(ba.zmin)} ~ {_num(ba.zmax)}，第二个 z = {_num(bb.zmin)} ~ {_num(bb.zmax)}')
+    return '\n'.join(lines)
+
+
+# ───────── 配合：实物里两个零件不能占同一块地方 ─────────
+
+def _skin_patches(common, host, tol):
+    """重叠的那一块的表面上，属于 host 表面的部分有几片（不挨着的算两片）。两片以上 = host 的壁被对方穿透了（进去一片、出来一片）。"""
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_ON
+    from OCP.gp import gp_Pnt
+    hosts = host.Solids()[:40]
+    most = 0
+    for solid in common.Solids()[:6]:
+        on = []
+        for f in solid.Faces():
+            p = _inner_point(f, tol * 20)
+            if p is None:
+                continue
+            q = gp_Pnt(p.x, p.y, p.z)
+            if any(BRepClass3d_SolidClassifier(h.wrapped, q, tol).State() == TopAbs_ON for h in hosts):
+                on.append(set(e.hashCode() for e in f.Edges()))
+        groups = []                                         # 共用一条棱的面算连着的一片
+        for edges in on:
+            hit = [g for g in groups if g & edges]
+            for g in hit:
+                groups.remove(g)
+            groups.append(edges.union(*hit))
+        most = max(most, len(groups))
+    return most
+
+
+def _cut_keep(a, b, skin=None, tol=0.01):
+    """a 减去 b，切出来多的碎块丢掉。返回 (新的 a, 丢掉的芯, 丢掉的尖, 是不是被切成了几大块)。
+    芯：从 a 的一面表面一直到另一面表面的那块（管子穿过壁时堵在管孔里的料），不管多大都丢；给了 skin（a 原来的样子）才认。
+    尖：别的小碎块（零件伸过头的那一点）。"""
+    before = len(a.Solids())
+    got = sorted(a.cut(b).Solids(), key=lambda x: -x.Volume())
+    if not got:
+        return None, [], [], False
+    plugs, tips, split = [], [], False
+    if len(got) > before:
+        if skin is not None:
+            flags = [_skin_patches(x, skin, tol) >= 2 for x in got[:12]] + [False] * max(0, len(got) - 12)
+            if not all(flags):
+                plugs = [x for x, f in zip(got, flags) if f]
+                got = [x for x, f in zip(got, flags) if not f]
+        if len(got) > before:
+            if all(x.Volume() < got[0].Volume() * 0.25 for x in got[before:]):
+                tips, got = got[before:], got[:before]
+            else:
+                split = True
+    return (got[0] if len(got) == 1 else cq.Compound.makeCompound(got)), plugs, tips, split
+
+
+def _clearance(name, part):
+    """名字里带规格的紧固件（「螺栓 M12×50」）：沿每一颗的杆打过孔用的刀（孔径按标准的过孔，M12 是 14）。认不出来返回 None。"""
+    import re
+    m = re.search(r'M\s?(\d+(?:\.\d+)?)', name.upper())
+    if not m:
+        return None
+    try:
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from OCP.GeomAbs import GeomAbs_Cylinder
+        d = hole_dia('M' + m.group(1))
+        cuts = []
+        for one in part.Solids()[:200]:
+            best = None
+            for f in one.Faces():
+                ad = BRepAdaptor_Surface(f.wrapped)
+                if ad.GetType() == GeomAbs_Cylinder and (best is None or f.Area() > best[0]):
+                    best = (f.Area(), ad.Cylinder())
+            if best is None or best[1].Radius() * 2 >= d:
+                continue
+            ax = best[1].Axis()
+            o = cq.Vector(ax.Location().X(), ax.Location().Y(), ax.Location().Z())
+            v = cq.Vector(ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
+            ts = [(p - o).dot(v) for p in (x.Center() for x in one.Vertices())]
+            if not ts or max(ts) - min(ts) < 1e-6:
+                continue
+            cuts.append(cq.Solid.makeCylinder(d / 2, max(ts) - min(ts), o + v * min(ts), v))
+        return cq.Compound.makeCompound(cuts) if cuts else None
+    except Exception:
+        return None
+
+
+def _fit(items, pairs, makes, tol):
+    """把重叠的零件配好。items：[名字, 实体]（会被改）；pairs：[(i, j, 重叠的那块)]；makes：每个零件的做法。
+    返回 (做了什么 [(种类, 被改的, 对方)], 要核对的说明)。
+    · 一个零件穿透了另一个的壁：在被穿透的那个上开孔（穿过去的是带规格的螺栓，孔按标准过孔开）
+    · 只是插进去、没穿透，或者只冒出一点尖：把插进去的那一段切掉，切齐到对方的表面
+    · 外购件（电机、螺栓、仪表）不能动，让做出来的零件给它让位"""
+    orig = [s for _, s in items]
+    done, notes = [], []
+    for i, j, common in pairs:
+        ki, kj = items[i][0], items[j][0]
+        v = common.Volume()
+        fixed = [makes[i] == '外购件', makes[j] == '外购件']
+        if all(fixed):
+            notes.append(f'「{ki}」和「{kj}」都是外购件，却有 {v / 1000:.1f} cm³ 重叠：挪开；其中一个其实是自己做的，就在 info 里写明它的做法')
+            continue
+        try:
+            pierced = (_skin_patches(common, orig[i], tol) >= 2, _skin_patches(common, orig[j], tol) >= 2)
+            loss = (v / max(orig[i].Volume(), 1e-9), v / max(orig[j].Volume(), 1e-9))
+            cut = {}                                        # 试过的切法：{被切的: (切完的, 丢掉的芯, 丢掉的尖, 是不是切成了几大块)}
+            def cut_of(a, b):
+                if a not in cut:
+                    cut[a] = _cut_keep(items[a][1], orig[b], orig[a], tol)
+                return cut[a]
+            if any(fixed):
+                host = j if fixed[0] else i                 # 让位的只能是做出来的那个
+                kind = 'hole' if pierced[0 if host == i else 1] else 'seat'
+            elif pierced[0] != pierced[1]:
+                host, kind = (i if pierced[0] else j), 'hole'
+            elif pierced[0]:
+                # 互相穿，是管子穿过壁：切下来有芯（堵在管孔里的那块料）的是壁，在它上面开孔。
+                # 先试重叠占得少的那个（多半它是壁），是就不用再切另一个；两个都不是，就让它开孔
+                first, second = (i, j) if loss[0] <= loss[1] else (j, i)
+                host = first if cut_of(first, second)[1] or not cut_of(second, first)[1] else second
+                kind = 'hole'
+            else:
+                host, kind = (i if loss[0] >= loss[1] else j), 'trim'      # 都没穿透：小的那个切齐
+            other = j if host == i else i
+            got, plugs, _, split = cut_of(host, other)
+            if kind == 'hole' and not any(fixed) and not plugs:
+                # 实心的零件穿过了壁。支撑件（支腿、支座、机架）是焊在表面上的，不会穿过去；别的零件只冒出一点尖也不是要穿过去：
+                # 把它切齐，壁上不开孔
+                back, _, tips, cracked = cut_of(other, host)
+                poke = sum(x.Volume() for x in tips)
+                if back is not None and not cracked and (makes[other] == '型材焊接' or 0 < poke < v * 0.3):
+                    host, other, kind, got, split = other, host, 'trim', back, False
+            if kind == 'hole' and fixed[0 if other == i else 1] and got is not None:
+                wide = _clearance(items[other][0], orig[other])
+                if wide is not None:
+                    got = _cut_keep(got, wide)[0] or got
+            if got is None or got.Volume() < orig[host].Volume() * 0.5:
+                raise ValueError('切完剩得太少')
+            items[host][1] = got
+            if kind == 'seat':
+                notes.append(f'「{items[host][0]}」和「{items[other][0]}」（外购件）挤在一起了，重叠 {v / 1000:.1f} cm³，已经在「{items[host][0]}」上切掉了重叠的部分：'
+                             f'如果不是要把它嵌进去，就把两个零件挪开')
+            else:
+                done.append((kind, items[host][0], items[other][0]))
+            if split:
+                notes.append(f'「{items[host][0]}」被「{items[other][0]}」切成了几块：两个零件的位置多半不对')
+        except Exception:
+            notes.append(f'「{ki}」和「{kj}」有 {v / 1000:.1f} cm³ 重叠，没能自动配好：把其中一个挪到贴着，或者自己在另一个上开孔（a.cut(b)）')
+    return done, notes
+
+
+def _fit_lines(done):
+    text = {'hole': '在「{h}」上开了孔，让{o}穿过', 'trim': '「{h}」顶进{o}的一段切掉了，现在贴着它的表面（没有在它上面开孔）'}
+    grouped = {}
+    for kind, h, o in done:
+        grouped.setdefault((kind, h), []).append(f'「{o}」')
+    return [text[kind].format(h=h, o='、'.join(dict.fromkeys(os_))) for (kind, h), os_ in grouped.items()]
+
+
+def build(name, parts, out='out', force=False, colors=None, info=None, fit=True):
     """检查并导出一个三维模型。parts：{零件名: 零件}（零件是 cadquery 的 Workplane / Shape / Assembly），按装好的位置放好。
-    返回一段文字：总尺寸、每个零件的尺寸、发现的问题。检查通过才导出 out/名称三维模型.step（零件名带在文件里）；
-    有问题不导出，改好再运行。改了两次还有、又确认不影响的，加 force=True 照样导出，并在回答里告诉用户还有哪些问题。
+    返回一段文字：总尺寸和重量、每个零件的尺寸（最薄处、孔、重量）、自动配好的地方、要核对的地方、发现的问题。
+    检查通过才导出 out/名称三维模型.step（零件名带在文件里）；有问题不导出，改好再运行。
+    改了两次还有、又确认不影响的，加 force=True 照样导出，并在回答里告诉用户还有哪些问题。
+    配合（fit=True）：实物里两个零件不能占同一块地方。零件穿透了另一个零件的壁（接管穿过盖子、轴穿过平盖、螺栓穿过板），
+    就在被穿透的那个上开孔；只是插进去没穿透（支腿顶进封头的壁里），就把插进去的一段切齐；外购件不动，别的零件给它让位。
+    所以要穿过去的零件就画成真的穿过去，焊在表面的贴着表面放（插进去不超过壁厚）。做了什么会列出来；不要自动配就 fit=False。
     颜色按零件名里的用途自动配（本体银色、接口钢色、支撑深灰、电机蓝、阀门红、管线黄……）；要指定就给 colors={零件名: '#RRGGBB'}。
     预览里能按零件上色、点零件清单、拆开看、按做法摆开看，所以零件要分开给、名字写清楚。
     info：每个零件的材料和做法，预览的零件明细里会列出来。info={'筒体': '316L', '机架': ('Q235 方管', '型材焊接'), '电机': ('', '外购件')}。
-    材料只写用户说了的或者确定的，不知道就不写；做法不写会按名字猜（卷板焊接、机加工、钣金件、型材焊接、管件、外购件）。"""
+    材料只写用户说了的或者确定的，不知道就不写（写了材料的零件会算重量）；做法不写会按名字猜（卷板焊接、机加工、钣金件、型材焊接、管件、外购件）。"""
     os.makedirs(out, exist_ok=True)
     if not isinstance(parts, dict):
         parts = {'主体': parts}
-    items, problems = [], []
+    import time
+    clock = [('开始', time.time())]
+    items, problems, checks = [], [], []
     for key, raw in parts.items():
         try:
             s = _shape(raw)
@@ -636,9 +999,10 @@ def build(name, parts, out='out', force=False, colors=None, info=None):
             continue
         if not s.isValid():
             problems.append(f'「{key}」的几何有毛病（自己和自己打架）：检查草图有没有自交、布尔运算的两个零件是不是只贴了一条线')
-        items.append((str(key), s, s.BoundingBox(), vol))
+        items.append([str(key), s, s.BoundingBox(), vol])
     if not items:
         raise ValueError('没有一个零件是好的：' + '；'.join(problems))
+    made = [_info_of(k, info) for k, _, _, _ in items]      # (材料, 做法)
 
     xs = [(b.xmin, b.xmax, b.ymin, b.ymax, b.zmin, b.zmax) for _, _, b, _ in items]
     lo = [min(x[i] for x in xs) for i in (0, 2, 4)]
@@ -647,9 +1011,10 @@ def build(name, parts, out='out', force=False, colors=None, info=None):
     diag = math.sqrt(sum(x * x for x in size)) or 1.0
     tol = max(0.05, diag * 1e-4)
 
-    # 零件之间：贴着的算连着；一个零件大半埋在另一个的实体里要说；谁都不挨着的是悬空
+    # 零件之间：贴着的算连着；一个零件大半埋在另一个的实体里要说；有一点重叠的记下来等会儿配；谁都不挨着的是悬空
     n = len(items)
     link = {i: set() for i in range(n)}
+    overlaps = []
     checked = 0
     for i in range(n):
         for j in range(i + 1, n):
@@ -667,14 +1032,31 @@ def build(name, parts, out='out', force=False, colors=None, info=None):
                 continue
             link[i].add(j); link[j].add(i)
             try:
-                common = si.intersect(sj).Volume()
+                both = si.intersect(sj)
+                common = both.Volume()
             except Exception:
-                common = 0.0
-            small, big = ((ki, vi), (kj, vj)) if vi <= vj else ((kj, vj), (ki, vi))
-            if common > small[1] * 0.97:
-                problems.append(f'「{small[0]}」整个埋在「{big[0]}」的实体里，外面看不到：如果是内件（搅拌、盘管），把「{big[0]}」做成空心的；如果是放错了位置，挪出来')
-            elif common > small[1] * 0.4:
-                problems.append(f'「{small[0]}」有 {common / small[1] * 100:.0f}% 埋在「{big[0]}」里：位置或尺寸多半不对（接管、支腿只该插进去一小段）')
+                both, common = None, 0.0
+            small, big = ((i, ki, vi), (j, kj, vj)) if vi <= vj else ((j, kj, vj), (i, ki, vi))
+            bought = made[small[0]][1] == '外购件' and made[big[0]][1] != '外购件'      # 外购件装在做出来的零件里：让它让位，不算埋
+            if common > small[2] * 0.97 and not (fit and bought and common < big[2] * 0.5):
+                problems.append(f'「{small[1]}」整个埋在「{big[1]}」的实体里，外面看不到：如果是内件（搅拌、盘管），把「{big[1]}」做成空心的；如果是放错了位置，挪出来')
+            elif common > small[2] * 0.4 and not (fit and bought):
+                problems.append(f'「{small[1]}」有 {common / small[2] * 100:.0f}% 埋在「{big[1]}」里：位置或尺寸多半不对（要穿过去的只穿过壁，焊在表面的只插进去一点）')
+            elif common > max(0.5, small[2] * 1e-4):
+                overlaps.append((i, j, both))
+    clock.append(('零件之间', time.time()))
+    fitted = []
+    if overlaps and fit:
+        work = [[k, s] for k, s, _, _ in items]
+        fitted, notes = _fit(work, overlaps, [m[1] for m in made], max(0.01, diag * 1e-5))
+        checks += notes
+        for i, (k, s) in enumerate(work):
+            if s is not items[i][1]:
+                items[i] = [k, s, s.BoundingBox(), s.Volume()]
+    elif overlaps:
+        for i, j, both in overlaps[:12]:
+            checks.append(f'「{items[i][0]}」和「{items[j][0]}」有 {both.Volume() / 1000:.1f} cm³ 重叠（fit=False，没有自动配）')
+    clock.append(('配合', time.time()))
     seen, groups = set(), []
     for i in range(n):
         if i in seen:
@@ -701,6 +1083,35 @@ def build(name, parts, out='out', force=False, colors=None, info=None):
             near = f'，离最近的「{best[1]}」还有 {best[0]:.1f} mm' if best else ''
             problems.append(f'「{items[k][0]}」悬空，没挨着别的零件{near}：把它挪到贴上，或者补上连接它的零件（支架、管子、法兰）')
 
+    # 每个零件量一量：最薄的地方、孔、重量（写了材料、又是自己做的才算；外购件的外形只是个样子，不算）
+    walls, holes, weights = [], [], []
+    for i, (key, s, b, vol) in enumerate(items):
+        material, make = made[i]
+        own = make != '外购件'
+        walls.append(_min_wall(s, diag) if own and i < 60 else None)
+        holes.append(_holes(s) if own and i < 60 else [])
+        dens = _density(material) if own else None
+        weights.append(vol * dens * 1e-6 if dens else None)
+        if walls[i] is not None and walls[i] < 0.8:
+            checks.append(f'「{key}」最薄的地方只有 {walls[i]:.2f} mm，做不出来或者一碰就变形：看看壁厚是不是写小了、两个孔是不是挨得太近、有没有切出来的尖角')
+    known = [w for w in weights if w is not None]
+    clock.append(('量尺寸', time.time()))
+
+    # 站不站得住：重心（没写材料的按钢算）要落在着地的零件范围里
+    try:
+        mass = [(items[i][3] * (_density(made[i][0]) or 7.85), items[i][1].Center()) for i in range(n)]
+        total = sum(m for m, _ in mass) or 1.0
+        cx, cy = sum(m * c.x for m, c in mass) / total, sum(m * c.y for m, c in mass) / total
+        ground = [b for _, _, b, _ in items if b.zmin <= lo[2] + max(1.0, size[2] * 0.01)]
+        gx0, gx1 = min(b.xmin for b in ground), max(b.xmax for b in ground)
+        gy0, gy1 = min(b.ymin for b in ground), max(b.ymax for b in ground)
+        off = max(gx0 - cx, cx - gx1, gy0 - cy, cy - gy1)
+        if n > 1 and off > max(2.0, diag * 0.01):
+            checks.append(f'重心在着地的零件范围外面 {_num(off)} mm（重心 x = {_num(cx)}、y = {_num(cy)}；着地范围 x = {_num(gx0)} ~ {_num(gx1)}、y = {_num(gy0)} ~ {_num(gy1)}），'
+                          '立在地上会倒：把支撑加宽或者挪到重心下面。如果它本来是挂在墙上、装在别的设备上的，不用管')
+    except Exception:
+        pass
+
     path = os.path.join(out, f'{name}三维模型.step')
     exported = force or not problems
     try:
@@ -714,24 +1125,49 @@ def build(name, parts, out='out', force=False, colors=None, info=None):
                 nm += '_'
             used.add(nm)
             assy.add(s, name=nm, color=cq.Color(*_color_for(key, i, colors)))
-            material, make = _info_of(key, info)
-            meta[nm] = {'m': material, 'k': make}
+            meta[nm] = {'m': made[i][0], 'k': made[i][1]}
+            if weights[i] is not None:
+                meta[nm]['w'] = round(weights[i], 3)
         (getattr(assy, 'export', None) or assy.save)(path)
         _stamp(path, {'v': 1, 'parts': meta})
     except Exception:
         if exported:
             cq.exporters.export(cq.Compound.makeCompound([s for _, s, _, _ in items]), path)
 
-    f = lambda v: f'{v:.0f}' if abs(v) >= 100 else f'{v:.1f}'
-    lines = [f'已导出 {path}' if exported else '还没有导出文件（有问题，见最后）', f'总尺寸（X × Y × Z）：{f(size[0])} × {f(size[1])} × {f(size[2])} mm，共 {n} 个零件', '零件（X × Y × Z，底面高度 z）：']
-    for key, _, b, _ in items:
-        material, make = _info_of(key, info)
-        lines.append(f'  {key}：{f(b.xlen)} × {f(b.ylen)} × {f(b.zlen)}，z = {f(b.zmin)} ~ {f(b.zmax)}，{make}' + (f'，{material}' if material else ''))
+    clock.append(('导出', time.time()))
+    if os.environ.get('HTCAD_TIMING'):
+        print('用时：' + '，'.join(f'{k} {b - a:.1f}s' for (_, a), (k, b) in zip(clock, clock[1:])))
+    f = _num
+    head = f'总尺寸（X × Y × Z）：{f(size[0])} × {f(size[1])} × {f(size[2])} mm，共 {n} 个零件'
+    if known:
+        head += f'；写了材料的 {len(known)} 个零件共重约 {_kg(sum(known))}' + ('' if len(known) == n else '（别的零件没算）')
+    lines = [f'已导出 {path}' if exported else '还没有导出文件（有问题，见最后）', head, '零件（X × Y × Z，底面高度 z；最薄处和孔径是量出来的）：']
+    for i, (key, _, b, _) in enumerate(items):
+        material, make = made[i]
+        one = f'  {key}：{f(b.xlen)} × {f(b.ylen)} × {f(b.zlen)}，z = {f(b.zmin)} ~ {f(b.zmax)}，{make}' + (f'，{material}' if material else '')
+        if weights[i] is not None:
+            one += f'，约 {_kg(weights[i])}'
+        if walls[i] is not None:
+            one += f'，最薄 {f(walls[i])}'
+        if holes[i]:
+            one += '，孔 ' + _holes_text(holes[i])
+        lines.append(one)
+    if fitted:
+        lines.append('自动配好的地方（实物里两个零件不能占同一块地方。不是你要的，就改零件的位置重新运行）：')
+        lines += [f'  · {x}' for x in _fit_lines(fitted)[:30]]
+    if n > 1:
+        lines.append('谁挨着谁（该连着的没连着，比如轴没到电机、管子没到接口，就是位置不对）：')
+        for i in range(min(n, 40)):
+            near = '、'.join(items[k][0] for k in sorted(link[i])[:10]) + ('……' if len(link[i]) > 10 else '')
+            lines.append(f'  {items[i][0]} — {near or "（没有）"}')
+    if checks:
+        lines.append(f'要核对的 {len(checks)} 处（不影响导出；确实有问题就改了重新运行，没问题就在回答里说明）：')
+        lines += [f'  {i + 1}. {p}' for i, p in enumerate(checks[:20])]
     if problems:
         lines.append(f'发现 {len(problems)} 个问题：')
         lines += [f'  {i + 1}. {p}' for i, p in enumerate(problems)]
         lines.append('文件已按 force=True 导出，回答里要告诉用户上面这些问题。' if exported
                      else '把整段代码改好重新运行。改了两次还有、又确认不影响的，build(…, force=True) 照样导出，并在回答里告诉用户还有哪些问题。')
     else:
-        lines.append('检查通过：零件都是完好的实体，都连在一起，没有埋在别的零件里的。再对照上面的尺寸看一眼比例合不合理。')
+        lines.append('检查通过：零件都是完好的实体，都连在一起，没有埋在别的零件里的。再对照上面的尺寸、孔径、谁挨着谁看一眼：比例合不合理，该穿过去的有没有孔，该连着的有没有连上。')
     return '\n'.join(lines)

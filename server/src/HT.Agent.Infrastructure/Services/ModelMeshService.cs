@@ -18,7 +18,7 @@ public class ModelMeshService(SandboxClient sandbox, IFileStorage storage, IRunt
     public static IEnumerable<string> KeysOf(Guid id) => Enumerable.Range(1, Version).Select(v => KeyOf(id, v));
 
     /// <summary>转换用的代码。v 顶点坐标（每 3 个数一个点，毫米），t 三角形（每 3 个数是 3 个顶点号），e 棱线（每条是一串点的坐标），box 外包尺寸，
-    /// parts 零件（名字、颜色、它的三角形和棱线是哪一段、它自己的外包尺寸；一样的有几件、单件尺寸、是不是圆的；材料、做法；
+    /// parts 零件（名字、颜色、它的三角形和棱线是哪一段、它自己的外包尺寸；一样的有几件、单件尺寸、是不是圆的；材料、做法、重量；
     /// 有几件时每一件各自的范围）：装配文件按里面的零件分（名字和颜色读文件里带的，材料和做法读 htcad.build 写在文件开头注释里的），
     /// 没有零件结构的按实体分。预览靠它按零件上色、列零件明细、拆开看、按做法摆开看。</summary>
     public const string Script = """
@@ -242,6 +242,8 @@ public class ModelMeshService(SandboxClient sandbox, IFileStorage storage, IRunt
                 part = {'n': name, 'c': color, 't': [t0, len(T) // 3 - t0], 'e': [e0, len(E) - e0],
                         'b': [round(x, 3) for x in (b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax)],
                         'q': len(each), 'd': d, 'r': r, 'm': str(note.get('m') or '')[:40], 'k': str(note.get('k') or '')[:20]}
+                if isinstance(note.get('w'), (int, float)) and note.get('w') > 0:
+                    part['w'] = round(float(note['w']), 3)
                 if len(sub) > 1:
                     part['p'] = sub
                 P.append(part)
