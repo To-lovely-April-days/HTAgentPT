@@ -31,7 +31,8 @@ export function ModelView({ src, fileName }: { src: string; fileName: string }) 
     let alive = true;
     setData(null); setError(null); setSlow(false); setNoGl(false);
     const timer = window.setTimeout(() => { if (alive) setSlow(true); }, 2500);
-    get<MeshData>(`${src}/mesh`)
+    // v：转换的做法改了就加一（和服务器 ModelMeshService.Version 一起改），免得浏览器还用存着的旧网格
+    get<MeshData>(`${src}/mesh?v=2`)
       .then((d) => {
         if (!alive) return;
         if (!Array.isArray(d?.v) || !Array.isArray(d?.t) || d.t.length < 3) setError('这个模型里没有能显示的面；模型文件可以照常下载，用 CAD 软件打开。');

@@ -38,9 +38,11 @@ public class MadeFileCleanupWorker(IServiceScopeFactory scopeFactory, ILogger<Ma
             // 三维模型的预览网格跟着一起删
             if (f.Kind == "step")
             {
-                var meshKey = HT.Agent.Infrastructure.Services.ModelMeshService.KeyOf(f.Id);
-                try { if (await storage.ExistsAsync(meshKey, ct)) await storage.DeleteAsync(meshKey, ct); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.LogWarning(ex, "删不掉 {Key}", meshKey); }
+                foreach (var meshKey in HT.Agent.Infrastructure.Services.ModelMeshService.KeysOf(f.Id))
+                {
+                    try { if (await storage.ExistsAsync(meshKey, ct)) await storage.DeleteAsync(meshKey, ct); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.LogWarning(ex, "删不掉 {Key}", meshKey); }
+                }
             }
             f.FileKey = null;
         }

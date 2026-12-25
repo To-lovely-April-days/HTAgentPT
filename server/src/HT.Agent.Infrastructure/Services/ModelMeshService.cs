@@ -11,7 +11,11 @@ namespace HT.Agent.Infrastructure.Services;
 /// 网格文件借 .csv 的名字带出来：沙箱只收固定几种扩展名，这样不用为加一种扩展名去重建沙箱镜像。</summary>
 public class ModelMeshService(SandboxClient sandbox, IFileStorage storage, IRuntimeConfig config, ILogger<ModelMeshService> logger)
 {
-    public static string KeyOf(Guid id) => $"made/{id:N}-mesh.json";
+    /// <summary>转换的做法改了（比如离散得更细）就加一，存着的旧网格不再用，下次看时重新转。</summary>
+    public const int Version = 2;
+    public static string KeyOf(Guid id, int version = Version) => version <= 1 ? $"made/{id:N}-mesh.json" : $"made/{id:N}-mesh{version}.json";
+    /// <summary>这个文件可能存过的所有网格（各个版本的），删文件时一起删。</summary>
+    public static IEnumerable<string> KeysOf(Guid id) => Enumerable.Range(1, Version).Select(v => KeyOf(id, v));
 
     /// <summary>转换用的代码。v 顶点坐标（每 3 个数一个点，毫米），t 三角形（每 3 个数是 3 个顶点号），
     /// f 每个面有几个三角形（同一个面里做平滑，面和面之间留棱），e 棱线（每条是一串点的坐标），box 外包尺寸。</summary>
@@ -27,12 +31,18 @@ public class ModelMeshService(SandboxClient sandbox, IFileStorage storage, IRunt
         bb = shape.BoundingBox()
         diag = max(bb.DiagonalLength, 1e-6)
 
-        def mesh(s, tol):
+        def mesh(s, lin, ang):
             V, T, F = [], [], []
-            s.mesh(tol, 0.35)                      # 整个模型一次离散好，相邻的面在公共的棱上对得齐；下面按面取只是读结果
+            # 整个模型一次离散好，相邻的面在公共的棱上对得齐；下面按面取只是读结果。
+            # lin 是弦和弧之间最多差多少毫米，ang 是相邻两小段最多拐多少弧度（圆看着圆不圆主要看它）
+            try:
+                from OCP.BRepMesh import BRepMesh_IncrementalMesh
+                BRepMesh_IncrementalMesh(s.wrapped, lin, False, ang, True)
+            except Exception:
+                s.mesh(lin, ang)
             for f in s.Faces():
                 try:
-                    vs, ts = f.tessellate(tol, 0.35)
+                    vs, ts = f.tessellate(lin * 2, ang)
                 except Exception:
                     continue                       # 个别面离散不出来就跳过，别的面照常显示
                 base = len(V) // 3
@@ -44,19 +54,32 @@ public class ModelMeshService(SandboxClient sandbox, IFileStorage storage, IRunt
             return V, T, F
 
         # 先按细的离散；三角形太多（文件太大、网页转不动）就放粗一档。离散的结果记在模型上，放粗要重新读一遍模型
-        for n, div in enumerate((1500.0, 500.0, 150.0)):
+        for n, (div, ang) in enumerate(((4000.0, 0.09), (1500.0, 0.16), (500.0, 0.3))):
             if n:
                 shape = load()
-            V, T, F = mesh(shape, max(diag / div, 0.005))
-            if len(T) // 3 <= 150000:
+            V, T, F = mesh(shape, max(diag / div, 0.002), ang)
+            if len(T) // 3 <= 200000:
                 break
+
+        # 回转面（圆筒、封头）自己接缝的那条线不是真的棱，不画
+        seam = set()
+        try:
+            from OCP.BRep import BRep_Tool
+            for f in shape.Faces():
+                for e in f.Edges():
+                    if BRep_Tool.IsClosed_s(e.wrapped, f.wrapped):
+                        seam.add(e.hashCode())
+        except Exception:
+            seam = set()
 
         E = []
         for e in shape.Edges():
             if len(E) >= 4000:
                 break
             try:
-                k = 2 if e.geomType() == 'LINE' else 25
+                if e.hashCode() in seam:
+                    continue
+                k = 2 if e.geomType() == 'LINE' else 49
                 pts = [e.positionAt(i / (k - 1)) for i in range(k)]
             except Exception:
                 continue                           # 长度为零的棱（封头的顶点）取不了点
