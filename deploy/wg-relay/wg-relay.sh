@@ -8,6 +8,7 @@
 #   wg-relay.sh del <名字>                 删掉一个人，他的配置立刻失效
 #   wg-relay.sh list                       都有谁、谁连着（最近一次握手是多久以前）
 #   wg-relay.sh rate <限速|off>            改限速（如 5mbit），马上生效；off 是不限
+#   wg-relay.sh only <通道地址|off>        通道里的人只能和这一个地址（公司服务器）通，人和人之间不通；off 是放开
 #   wg-relay.sh remove                     整个撤掉，机器回到装之前的样子（密钥和配置打包留一份在 /root）
 #
 # 它动的东西只有这些：
@@ -56,8 +57,18 @@ rules_off() {
     # shellcheck disable=SC2086
     while iptables -C $spec 2>/dev/null; do iptables -D $spec 2>/dev/null || break; done
   done
+  only_off
   tc qdisc del dev "$IF" root 2>/dev/null || true
   if [ -f "$STATE/ip_forward.was" ]; then sysctl -q -w "net.ipv4.ip_forward=$(cat "$STATE/ip_forward.was")" || true; fi
+}
+# 把「只能和公司服务器通」那条现在生效的规则拿掉（按标记找，有几条删几条）
+only_off() {
+  local spec
+  # 一条都没有时 grep 的返回值不是 0，不能让它把整个脚本带停
+  { iptables -S FORWARD 2>/dev/null || true; } | { grep -- '--comment wg-relay-only' || true; } | sed 's/^-A /-D /' | while read -r spec; do
+    # shellcheck disable=SC2086
+    iptables $spec 2>/dev/null || true
+  done
 }
 fw_off() {
   [ -f "$STATE/firewalld.zone" ] && fw_on || return 0
@@ -325,6 +336,44 @@ cmd_rate() {
   if [ "$rate" = off ]; then echo "不限速了"; else echo "限速改成 $rate 了，已经生效"; fi
 }
 
+# 通道里的人只能和公司服务器通，人和人之间不通。
+# 默认是通道里的互相都通；给很多人发了钥匙以后，其中一台电脑就能去碰另一台开着通道的电脑，用这条命令关掉。
+cmd_only() {
+  need_root; need_init
+  local addr="${1:-}" esc tmp
+  [ -n "$addr" ] || die "要写公司服务器在通道里的地址：$0 only $NET.3，或者 $0 only off"
+  if [ "$addr" != off ]; then
+    case "$addr" in $NET.[0-9]|$NET.[0-9][0-9]|$NET.[0-9][0-9][0-9]) ;; *) die "地址要写成 $NET.3 这样（通道里的地址）" ;; esac
+    esc="${addr//./\\.}"
+    grep -qE "^AllowedIPs = $esc/32\$" "$CONF" || die "通道里没有 $addr 这个地址（先用 $0 list 看公司服务器是哪一个）"
+  fi
+  tmp="$(mktemp "$DIR/.wg0.XXXXXX")"
+  # 先把原来的那两行去掉；要开的话，PostUp 写在放行、拦截那两条后面（它插到最前面），PostDown 写在第一条 PostDown 前面
+  ONLY="$addr" awk '
+    /wg-relay-only/ { next }
+    /^PostDown/ && !down && ENVIRON["ONLY"] != "off" {
+      print "PostDown = iptables -D FORWARD -i %i -o %i ! -s " ENVIRON["ONLY"] " ! -d " ENVIRON["ONLY"] " -m comment --comment wg-relay-only -j DROP"
+      down = 1
+    }
+    { print }
+    /^PostUp = iptables -I FORWARD 2 / && ENVIRON["ONLY"] != "off" {
+      print "PostUp = iptables -I FORWARD 1 -i %i -o %i ! -s " ENVIRON["ONLY"] " ! -d " ENVIRON["ONLY"] " -m comment --comment wg-relay-only -j DROP"
+    }
+  ' "$CONF" > "$tmp"
+  if [ "$addr" != off ] && [ "$(grep -c 'wg-relay-only' "$tmp")" != 2 ]; then
+    rm -f "$tmp"
+    die "配置文件和预想的不一样，没有改动任何东西"
+  fi
+  chmod 600 "$tmp"
+  mv "$tmp" "$CONF"
+  only_off
+  if [ "$addr" = off ]; then echo "放开了：通道里的人又能互相通了"; return 0; fi
+  if ip link show "$IF" >/dev/null 2>&1; then
+    iptables -I FORWARD 1 -i "$IF" -o "$IF" ! -s "$addr" ! -d "$addr" -m comment --comment wg-relay-only -j DROP
+  fi
+  echo "好了：通道里的人现在只能和 $addr 通，人和人之间不通。已经生效，重启后也在。"
+}
+
 cmd_remove() {
   need_root; need_init
   systemctl disable --now "wg-quick@$IF" >/dev/null 2>&1 || true
@@ -348,5 +397,6 @@ case "${1:-}" in
   list) cmd_list ;;
   remove) cmd_remove ;;
   rate) shift; cmd_rate "$@" ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  only) shift; cmd_only "$@" ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
