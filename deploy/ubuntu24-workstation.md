@@ -164,7 +164,8 @@ printf '%s\n' "$MODEL_BIND"
   --language-model-only --enable-prefix-caching \
   --reasoning-parser qwen3 \
   --enable-auto-tool-choice --tool-call-parser qwen3_coder \
-  --default-chat-template-kwargs '{"enable_thinking":false}'
+  --default-chat-template-kwargs '{"enable_thinking":false}' \
+  --speculative-config '{"method":"mtp","num_speculative_tokens":3}'
 ```
 
 这组参数是首次试运行起点，不是已测出的最大并发。每个参数为什么这样设：
@@ -174,6 +175,8 @@ printf '%s\n' "$MODEL_BIND"
 - `--reasoning-parser qwen3`：把思考过程和正文分开，不带的话思考内容会混进回答。
 - `--max-model-len 32768`：FP8 权重约 28GB。这个模型 64 层里只有 16 层是全注意力，上下文占的显存很小（按配置估算每千个 token 约 64MB），32K、4 路并发约 8GB。显存不够时先把 `--max-num-seqs` 降到 2，或加 `--kv-cache-dtype fp8`。
 - `--default-chat-template-kwargs '{"enable_thinking":false}'`：只是没带参数的请求的默认值。助手每次提问都会按思考档位带上思考开关和强度，以请求里的为准。
+- `--speculative-config '{"method":"mtp","num_speculative_tokens":3}'`：打开模型自带的加速（一次多猜 3 个字，猜对的直接用，回答内容不变）。2026-12-25 在服务器上（vLLM 0.30.0，单人提问）实测：平均每算一步出 2.8 个字，猜中率约 61%，出字速度约 60–70 token/秒。同时提问的人多时提升会变小。看效果：`journalctl -u htagent-chat | grep SpecDecoding`。启动报不认识这个参数时去掉它即可，其他不受影响。
+- 服务器上实际跑的是 `--max-num-seqs 8`（上面命令里的 4 是首次试运行的起点）。
 
 启动后到后台「系统设置 · 思考档位」把「模型服务的上下文」改成和 `--max-model-len` 一样的数（32768），深度档才会开放；助手也按这个数算每轮回答还能写多长。若启动报告模型架构或模板参数不支持，核对下载模型的 config.json 和 vLLM 支持情况；若显存不足，查看实际占用与 KV cache 日志，再调整，不能只提高所有服务的利用率。
 
@@ -298,7 +301,7 @@ Requires=docker.service
 [Service]
 User=$HT_RUN_USER
 WorkingDirectory=/srv/htagent
-ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.75 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}'
+ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.75 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}' --speculative-config '{"method":"mtp","num_speculative_tokens":3}'
 Restart=always
 RestartSec=15
 TimeoutStopSec=120
@@ -392,7 +395,7 @@ sudo mkdir -p /etc/systemd/system/htagent-chat.service.d
 sudo tee /etc/systemd/system/htagent-chat.service.d/fp8.conf >/dev/null <<EOF
 [Service]
 ExecStart=
-ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.75 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}'
+ExecStart=/srv/htagent/vllm/bin/vllm serve /srv/htagent/models/Qwen3.8-27B-FP8 --served-model-name Qwen/Qwen3.8-27B --host $MODEL_BIND --port 8000 --gpu-memory-utilization 0.75 --max-model-len 32768 --max-num-seqs 4 --max-num-batched-tokens 8192 --language-model-only --enable-prefix-caching --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --default-chat-template-kwargs '{"enable_thinking":false}' --speculative-config '{"method":"mtp","num_speculative_tokens":3}'
 EOF
 sudo systemctl daemon-reload
 sudo systemctl restart htagent-chat
