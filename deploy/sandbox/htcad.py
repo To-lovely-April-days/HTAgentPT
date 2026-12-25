@@ -1153,7 +1153,7 @@ def build(name, parts, out='out', force=False, colors=None, info=None, fit=True)
             one += '，孔 ' + _holes_text(holes[i])
         lines.append(one)
     if fitted:
-        lines.append('自动配好的地方（实物里两个零件不能占同一块地方。不是你要的，就改零件的位置重新运行）：')
+        lines.append('自动配好的地方（实物里两个零件不能占同一块地方，系统已经按下面处理好了。只有明显放错了位置的才改，改一次就够）：')
         lines += [f'  · {x}' for x in _fit_lines(fitted)[:30]]
     if n > 1:
         lines.append('谁挨着谁（该连着的没连着，比如轴没到电机、管子没到接口，就是位置不对）：')
@@ -1161,7 +1161,7 @@ def build(name, parts, out='out', force=False, colors=None, info=None, fit=True)
             near = '、'.join(items[k][0] for k in sorted(link[i])[:10]) + ('……' if len(link[i]) > 10 else '')
             lines.append(f'  {items[i][0]} — {near or "（没有）"}')
     if checks:
-        lines.append(f'要核对的 {len(checks)} 处（不影响导出；确实有问题就改了重新运行，没问题就在回答里说明）：')
+        lines.append(f'要核对的 {len(checks)} 处（不影响导出。写进回答里告诉用户；明显是尺寸、位置写错了的才改，最多改一次）：')
         lines += [f'  {i + 1}. {p}' for i, p in enumerate(checks[:20])]
     if problems:
         lines.append(f'发现 {len(problems)} 个问题：')
@@ -1169,5 +1169,6 @@ def build(name, parts, out='out', force=False, colors=None, info=None, fit=True)
         lines.append('文件已按 force=True 导出，回答里要告诉用户上面这些问题。' if exported
                      else '把整段代码改好重新运行。改了两次还有、又确认不影响的，build(…, force=True) 照样导出，并在回答里告诉用户还有哪些问题。')
     else:
-        lines.append('检查通过：零件都是完好的实体，都连在一起，没有埋在别的零件里的。再对照上面的尺寸、孔径、谁挨着谁看一眼：比例合不合理，该穿过去的有没有孔，该连着的有没有连上。')
+        lines.append('检查通过，文件已经导出：零件都是完好的实体，都连在一起，没有埋在别的零件里的。对照上面的尺寸、孔径、谁挨着谁看一眼（比例合不合理，该穿过去的有没有孔，该连着的有没有连上）：'
+                     '有明显不对的，改了重新运行一次；没有明显不对的、或者已经改过一次的，直接写回答，剩下的小问题在回答里告诉用户，不要再重跑。')
     return '\n'.join(lines)

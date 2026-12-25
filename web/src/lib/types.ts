@@ -553,7 +553,9 @@ export type ToolArtifact =
   | { kind: 'ocr'; file: string; text: string; note: string }
   | { kind: 'file'; title: string; url: string; detail: string; ok?: boolean;
       /** 助手按模板做的 PPT：每页的预览图、用的模板、检查结果 */
-      pages?: string[]; template?: { id: string; name: string; license?: string; source?: string }; checks?: string[] }
+      pages?: string[]; template?: { id: string; name: string; license?: string; source?: string }; checks?: string[];
+      /** draft：这张文件卡的编号；replaces：这是同名文件改过的一版，换掉编号是它的那一张（回答里只留一张） */
+      draft?: string; replaces?: string | null }
   | { kind: 'estimate'; title: string; subtitle: string; priced: number; count: number; oldest: string | null; stale: boolean;
       total: { taxLow: number; taxHigh: number; netLow: number; netHigh: number };
       groups: { name: string; subLow: number; subHigh: number; lines: EstimateLine[] }[] }

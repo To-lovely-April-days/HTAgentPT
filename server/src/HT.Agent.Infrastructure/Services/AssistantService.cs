@@ -144,6 +144,18 @@ public sealed class AssistantService(
         public readonly Dictionary<string, int> FileFails = new();
         /// <summary>流程模拟这一轮没算成的次数：到 3 次就让模型停下来问人。</summary>
         public int SimFails;
+        /// <summary>这次回答里运行过的代码（去掉空白的原文）：一模一样的不再运行。</summary>
+        public readonly HashSet<string> PySeen = [];
+        /// <summary>这次回答里没做成的运行（报错、该出文件没出、打印的和上次一样），每次的代码有哪些行：同一段改着重跑还是没做成的，最多 Redo.MaxRuns 次。</summary>
+        public readonly List<HashSet<string>> PyStuck = [];
+        /// <summary>这次回答里交出了文件的运行：代码有哪些行、交了哪几个文件。那个文件改过一版以后，同一段代码不再运行。</summary>
+        public readonly List<(HashSet<string> Lines, List<string> Files)> PyDone = [];
+        /// <summary>这次回答里代码运行打印出来的内容：没出文件、没出图、打印的和之前一模一样的，不再多显示一张卡。</summary>
+        public readonly HashSet<string> PyOutputs = [];
+        /// <summary>每个文件名这次回答里交出去了几版、最近那张文件卡（编号和卡片）：同名的第二版换掉第一版，第三版起不收。</summary>
+        public readonly Dictionary<string, (int Count, string Draft, object Card)> FilesMade = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>只读的查询：同样的参数这次回答里查过几次。</summary>
+        public readonly Dictionary<string, int> SameCalls = new();
         /// <summary>回答卡片（show_block）画了几次：按类型、按「类型|标题」各记一个数。管道仪表图、工艺流程图一画就是一整张，同一张最多画两次（画一次、改一次）。</summary>
         public readonly Dictionary<string, int> BlockDraws = new();
         /// <summary>每种卡片因为系统核对有问题而重画过几次：用完了就不再叫模型重画。</summary>
@@ -1457,6 +1469,17 @@ public sealed class AssistantService(
         var label = AssistantLoop.ToolLabel(call.Name);
         var detail = AssistantLoop.Describe(call);
 
+        // 只读的查询：同样的参数这次回答里已经查过两次的，不再查（结果不会变，接着查只会把轮数耗光）
+        if (Redo.ReadOnly(call.Name))
+        {
+            var sameKey = call.Name + "|" + a.ToJsonString();
+            var times = run.SameCalls.GetValueOrDefault(sameKey) + 1;
+            run.SameCalls[sameKey] = times;
+            if (times > Redo.MaxSameCalls)
+                return new ToolOutcome("同样的内容这次回答里已经查过两次，结果不会变，没有再查。用已经查到的往下做；确实没有的，在回答里写明没查到。",
+                    "（同样的内容查过了，没有再查）", label, detail, "查过了，没有再查", Empty: true);
+        }
+
         switch (call.Name)
         {
             case "search_standards":
@@ -2080,6 +2103,23 @@ public sealed class AssistantService(
                 var code = S("code") ?? "";
                 if (code.Length == 0) return new ToolOutcome("没有代码。", "没有代码", label, "", "没有代码");
                 if (MadeFiles.HandDrawnDiagram(code) is { } back) return new ToolOutcome(back, "改用图卡片", label, "", "改用管道仪表图卡片出图");
+                // 不让同一段代码跑了又跑（模型对结果总不满意，改一点重跑一遍，直到轮数用完）：
+                // 一模一样的不再运行；同一段（六成以上的行对得上）改着重跑还是没做成的，最多 Redo.MaxRuns 次；
+                // 它做的文件已经交过两版（做一次、改一次）的，不再运行。换着参数算几个工况这种每次都有新结果的，不算重跑
+                var codeKey = Redo.Squash(code);
+                if (run.PySeen.Contains(codeKey))
+                    return new ToolOutcome("这段代码和这次回答里已经运行过的一模一样，结果不会变，没有再运行。用上一次的结果直接写回答。",
+                        "（一样的代码，没有再运行）", label, "", "和刚才的一样，没有再运行", Empty: true);
+                var codeLines = Redo.Lines(code);
+                var stuck = run.PyStuck.Count(x => Redo.SameJob(x, codeLines));
+                if (stuck >= Redo.MaxRuns)
+                    return new ToolOutcome($"这段代码已经改着运行了 {stuck} 次都没做成，没有再运行。不要再改了重跑：用已经得到的结果写回答，没做成的在回答里如实告诉用户原因，请用户下一句再提。",
+                        "（同一段代码改着运行了几次都没做成，没有再运行）", label, "", "重跑太多次，没有再运行", Empty: true);
+                var doneFile = run.PyDone.Where(x => Redo.SameJob(x.Lines, codeLines)).SelectMany(x => x.Files)
+                    .FirstOrDefault(f => run.FilesMade.GetValueOrDefault(f).Count >= Redo.MaxVersions);
+                if (doneFile is not null)
+                    return new ToolOutcome($"这段代码做的《{doneFile}》这次回答里已经做过、也改过一次了，没有再运行（用户看到的是最后那一版）。不要再重做：还想调整的地方写进回答里，请用户下一句再提。现在直接写回答。",
+                        "（文件已经做过、改过，没有再运行）", label, "", "已经改过一版，没有再运行", Empty: true);
                 var url = await config.GetStringAsync(ConfigKeys.SandboxUrl, "http://sandbox:8000", ct);
                 var timeout = Math.Clamp(await config.GetIntAsync(ConfigKeys.SandboxTimeout, 30, ct), 5, 120);
                 // 要用的附件：只读副本放进 in/（做文件、改客户文件时用）
@@ -2117,10 +2157,18 @@ public sealed class AssistantService(
                     return new ToolOutcome("计算环境现在连不上，这次没法运行代码。可以改用 calculate / convert_unit 做简单计算。", "计算环境不可用", label, "", "计算环境不可用");
                 }
                 foreach (var n in CitationCheck.Numbers(r.Stdout).Take(200)) run.Computed.Add(n);
+                run.PySeen.Add(codeKey);
+                run.PySeen.Add(Redo.Squash(code));          // 系统自动改过的那一版也记上
+                // 没出文件、没出图、打印的内容和之前某次一模一样：这一遍白跑了，不再多显示一张卡
+                var sameOutput = r.Error is null && r.Images.Count == 0 && (r.Files?.Count ?? 0) == 0 && r.Stdout.Trim().Length > 0
+                    && !run.PyOutputs.Add(Redo.Squash(r.Stdout));
                 var card = new { kind = "calc", code, stdout = Clip(r.Stdout, 8000), error = r.Error is null ? null : Clip(r.Error, 3000), images = r.Images, seconds = r.Seconds,
                     attempts = tries.Count > 0 ? tries : null };
-                run.Artifacts.Add(card);
-                await emit(new QaEvent("artifact", card));
+                if (!sameOutput)
+                {
+                    run.Artifacts.Add(card);
+                    await emit(new QaEvent("artifact", card));
+                }
                 var text = new StringBuilder();
                 if (fixes.Count > 0)
                     text.AppendLine($"（这段代码跑出错后，系统自动改了 {fixes.Count} 次重跑，下面是改过之后的结果；以后再写这段代码用改过的写法。改动：）")
@@ -2132,6 +2180,18 @@ public sealed class AssistantService(
                 // 做好的文件：检查过了才交给用户
                 var (fileText, made, failed) = await DeliverFilesAsync(r, run, emit, ct);
                 text.Append(fileText);
+                if (sameOutput) text.AppendLine("（这次的输出和之前那次运行一模一样，没有新结果。不要再运行了，直接写回答。）");
+                // 记一笔：交出文件了的记它交了哪几个；没做成的（报错、文件检查没过、该出文件没出、输出和上次一样）记进重跑次数，快到次数时提前说
+                if (made.Count > 0) run.PyDone.Add((codeLines, made));
+                else if (r.Error is not null || failed.Count > 0 || sameOutput || Redo.WritesFile(code))
+                {
+                    run.PyStuck.Add(codeLines);
+                    if (stuck + 1 >= Redo.MaxRuns)
+                        text.AppendLine($"（这段代码已经改着运行了 {stuck + 1} 次都没做成，不能再运行了。用已经得到的结果写回答，没做成的在回答里如实告诉用户原因。）");
+                    else if (stuck + 2 == Redo.MaxRuns)
+                        text.AppendLine($"（这段代码已经改着运行了 {stuck + 1} 次都没做成，最多还能再运行 1 次：最后一次要把结果交出来（做三维模型的加 force=True 导出文件），"
+                            + "然后直接写回答，没解决的问题在回答里告诉用户。）");
+                }
                 if (text.Length == 0) text.Append("运行完了，但没有输出。要用 print 把结果打印出来。");
                 var firstLine = Clip(code.Split('\n').FirstOrDefault(l => l.Trim().Length > 0 && !l.TrimStart().StartsWith("import") && !l.TrimStart().StartsWith("from ")) ?? "Python", 80);
                 if (made.Count > 0 || failed.Count > 0)
@@ -2856,15 +2916,32 @@ public sealed class AssistantService(
                 failed.Add(f.Name);
                 continue;
             }
+            // 不让同一个文件做了又做：同名的一次回答里最多交两版（做一次、改一次），第二版换掉第一版，回答里只留一张文件卡；第三版起不收
+            var prior = run.FilesMade.GetValueOrDefault(row.FileName);
+            if (prior.Count >= Redo.MaxVersions)
+            {
+                text.AppendLine($"《{row.FileName}》这次回答里已经做过、也改过一次了，这一版没有收下（用户看到的是上一版）。不要再重做这个文件："
+                    + "还想调整的地方写进回答里，请用户下一句再提。现在直接写回答。");
+                continue;
+            }
             row.FileKey = await storage.SaveAsync(new MemoryStream(data), $"made/{row.Id:N}{Path.GetExtension(f.Name)}", ct);
             db.MadeFiles.Add(row);
             await db.SaveChangesAsync(ct);
-            var card = new { kind = "file", title = row.FileName, url = $"/api/chat/made-files/{row.Id}", detail = MadeFiles.Detail(kind, info, full), ok = true };
+            var draft = "f" + row.Id.ToString("N");
+            string? replaces = null;
+            if (prior.Count > 0)
+            {
+                run.Artifacts.Remove(prior.Card);
+                replaces = prior.Draft;
+            }
+            var card = new { kind = "file", title = row.FileName, url = $"/api/chat/made-files/{row.Id}", detail = MadeFiles.Detail(kind, info, full), ok = true, draft, replaces };
             run.Artifacts.Add(card);
+            run.FilesMade[row.FileName] = (prior.Count + 1, draft, card);
             await emit(new QaEvent("artifact", card));
             await audit.WriteAsync(new AuditEntry("qa.file.made", AuditResult.Success, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
                 TargetType: "made_file", TargetId: row.Id.ToString(), Detail: new { kind, name = row.FileName, size = row.Size }), ct);
             text.AppendLine($"《{row.FileName}》已做好并检查通过（{card.detail}），用户可以在文件卡上预览、下载。回答里简单说明做了什么、关键数字是多少，不要再把整个文件内容贴一遍。");
+            if (prior.Count > 0) text.AppendLine($"（这是《{row.FileName}》改过的一版，已经换掉上一版。这个文件这次不能再重做了，直接写回答。）");
             made.Add(row.FileName);
         }
         return (text.ToString(), made, failed);
