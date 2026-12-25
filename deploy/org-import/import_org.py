@@ -67,6 +67,8 @@ def show(r, apply, verb='导入'):
         print('  · ' + line)
     if 'titlesSet' in r:
         print(f"设了职位 {r['titlesSet']} 个账号（新建职位 {r['positionsCreated']} 个）")
+    if r.get('avatarsSet'):
+        print(f"头像有变化的账号 {r['avatarsSet']} 个（只记下地址，图片在第一次显示时下载到服务器存一份）")
     gone = r.get('notInSource') or []
     if gone:
         print(f"系统里在用、这次名单里没对上的员工账号 {len(gone)} 个（没动，离职的请到「用户管理」里停用）：" + '、'.join(gone))

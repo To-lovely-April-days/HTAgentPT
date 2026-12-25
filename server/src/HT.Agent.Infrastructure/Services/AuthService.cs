@@ -116,7 +116,7 @@ public class AuthService(
             user.Id, user.Username, user.DisplayName, role.Code, role.Name,
             user.CompanyId, user.Company?.Name ?? "-",
             role.Classifications, driveOnly ? DriveOnlyMode.Filter(role.Permissions) : role.Permissions, user.CustomerNo, driveOnly,
-            user.MustChangePassword);
+            user.MustChangePassword, Avatars.Path(user.Id, user.AvatarUrl));
     }
 
     public async Task ChangePasswordAsync(Guid userId, string oldPassword, string newPassword, CancellationToken ct = default)

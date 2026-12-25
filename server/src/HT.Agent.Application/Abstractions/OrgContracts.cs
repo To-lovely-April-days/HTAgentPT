@@ -55,9 +55,10 @@ public interface IOrgImportService
 
 public record OrgImportDept(string Key, string Name, string? ParentKey, string? HeadKey);
 /// <summary>DeptKeys：这个人在名单里挂的全部部门（DeptKey 是其中选定的那个）。已有账号现在的部门在这里面就不挪。
-/// Title：职位名，名单里没有就不填、不动。</summary>
+/// Title：职位名，名单里没有就不填、不动。
+/// Avatar：头像的图片地址。null 是名单里不带头像（表格导入），不动；空字符串是这个人没设头像，清掉。</summary>
 public record OrgImportUser(string Key, string Username, string DisplayName, string? DeptKey,
-    IReadOnlyList<string>? DeptKeys = null, string? Title = null);
+    IReadOnlyList<string>? DeptKeys = null, string? Title = null, string? Avatar = null);
 /// <summary>Source = DingTalk：名单是从钉钉接口拉的，Key 是钉钉里的编号（部门 dept_id、人员 userid），认上了记在部门和账号上，
 /// 以后按编号认；账号名是按姓名现算的，新建时挑一个没被占的。Binds：人工指定的「账号名 → 钉钉人员编号」（重名分不清时用）。</summary>
 public record OrgImportData(string? Company, IReadOnlyList<OrgImportDept> Departments, IReadOnlyList<OrgImportUser> Users,
@@ -66,8 +67,9 @@ public record OrgImportData(string? Company, IReadOnlyList<OrgImportDept> Depart
     public const string DingTalk = "dingtalk";
 }
 /// <summary>UsersMoved：换了部门的已有账号（「谁：原部门 → 新部门」）。NotInSource：系统里在用、名单里没有的员工账号（没动）。
-/// UsersNew：新建的账号（「账号名（姓名）」）。DeptChanges：部门改名、挪位置、钉钉里已经没有的部门。</summary>
+/// UsersNew：新建的账号（「账号名（姓名）」）。DeptChanges：部门改名、挪位置、钉钉里已经没有的部门。
+/// AvatarsSet：头像有变化的账号数（新同步到的、换了的、清掉的）。</summary>
 public record OrgImportReport(bool DryRun, int DeptsCreated, int DeptsExisting, int UsersCreated, IReadOnlyList<string> UsersExisting,
     int HeadsSet, string RoleName, bool RoleCreated, IReadOnlyList<string> Problems,
     IReadOnlyList<string> UsersMoved, int PositionsCreated, int TitlesSet, IReadOnlyList<string> NotInSource,
-    IReadOnlyList<string> UsersNew, IReadOnlyList<string> DeptChanges);
+    IReadOnlyList<string> UsersNew, IReadOnlyList<string> DeptChanges, int AvatarsSet = 0);

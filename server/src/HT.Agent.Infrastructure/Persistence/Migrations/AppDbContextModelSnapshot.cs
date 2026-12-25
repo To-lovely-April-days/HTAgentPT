@@ -150,6 +150,10 @@ namespace HT.Agent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("department_id");
 
+                    b.Property<string>("AvatarUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("avatar_url");
+
                     b.Property<string>("DingUserId")
                         .HasColumnType("text")
                         .HasColumnName("ding_user_id");

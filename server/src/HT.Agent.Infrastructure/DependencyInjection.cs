@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.AddHttpClient("dingtalk", c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
         services.AddSingleton<DingTalkClient>();
         services.AddScoped<DingTalkSyncService>();
+        services.AddScoped<AvatarService>();   // 头像：第一次用到时从钉钉下载存一份
         services.AddScoped<IOrgService, OrgService>();
         services.AddScoped<IMemoryService, MemoryService>();
         services.AddScoped<IPriceService, PriceService>();

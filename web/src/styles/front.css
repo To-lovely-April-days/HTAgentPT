@@ -82,6 +82,8 @@
 .fs-me-btn:hover { background: #ECEEF2; }
 .fs-min .fs-me-btn { width: 40px; padding: 0; justify-content: center; }
 .fs-ava { width: 34px; height: 37px; flex-shrink: 0; display: block; }
+/* 自己的头像（从钉钉同步来的照片）：圆的，裁成正方形 */
+.fs-ava.real { height: 34px; border-radius: 50%; object-fit: cover; }
 .fs-me-n { flex: 1; min-width: 0; text-align: left; font-size: 15px; line-height: 18px; color: #474747; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-dot { width: 7px; height: 7px; border-radius: 50%; background: #E5484D; flex-shrink: 0; }
 .fs-me-go { margin-right: 6px; flex-shrink: 0; }

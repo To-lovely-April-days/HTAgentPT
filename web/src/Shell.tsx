@@ -67,6 +67,8 @@ export default function Shell() {
   const nav = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  // 自己的头像（从钉钉同步来的）取不到时，退回默认头像
+  const [avaBad, setAvaBad] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [min, setMin] = useState(() => {
@@ -228,7 +230,9 @@ export default function Shell() {
             <span className="app-me fs-me">
               <button type="button" className="fs-me-btn" aria-haspopup="menu" aria-expanded={menuOpen} title={profile.displayName}
                 onClick={() => setMenuOpen((v) => !v)}>
-                <img className="fs-ava" src="/front/avatar.png" alt="" width={34} height={37} />
+                {profile.avatar && !avaBad
+                  ? <img className="fs-ava real" src={profile.avatar} alt="" width={34} height={34} onError={() => setAvaBad(true)} />
+                  : <img className="fs-ava" src="/front/avatar.png" alt="" width={34} height={37} />}
                 {!min && <span className="fs-me-n">{profile.displayName}</span>}
                 {!min && !!menuBadges && <em className="fs-dot" aria-label={`${menuBadges} 件待办`} />}
                 {!min && <Icon name="arrowRight" size={16} stroke={1.8} className="fs-me-go" />}

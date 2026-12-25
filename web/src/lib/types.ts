@@ -18,6 +18,8 @@ export interface UserProfile {
   driveOnly?: boolean;
   /** 默认口令、被重置过：先改口令才能用 */
   mustChangePassword?: boolean;
+  /** 头像的地址（从钉钉同步来、服务器存着的）；没有头像是 null，显示默认的 */
+  avatar?: string | null;
 }
 
 export interface LoginResponse {
@@ -368,6 +370,8 @@ export interface UserRow {
   department: string | null; roleCode: string | null; roleName: string | null;
   companyName: string; kind: 'Employee' | 'Customer'; customerNo: string | null;
   isActive: boolean; lastLoginAt: string | null; createdAt: string; departmentId?: string | null;
+  /** 头像的地址；没有头像是 null，显示姓名的第一个字 */
+  avatar?: string | null;
 }
 export interface RoleRow {
   id: string; code: string; name: string; classifications: Classification[];

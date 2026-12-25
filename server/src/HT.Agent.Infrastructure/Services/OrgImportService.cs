@@ -11,7 +11,7 @@ namespace HT.Agent.Infrastructure.Services;
 /// <summary>整批导入组织架构（见 IOrgImportService），可以反复跑。新建的账号都是「员工」角色（没有就建一个：能交资料、能用内部问答，
 /// 以后在「角色与功能权限」里改），默认口令，登录后必须先改；已有的账号口令、账号名、角色不动，只把部门和职位对上名单。
 /// 全部在一个事务里，出错整批不落。</summary>
-public partial class OrgImportService(AppDbContext db, IPasswordHasher hasher, IAuditWriter audit, ICurrentUser me) : IOrgImportService
+public partial class OrgImportService(AppDbContext db, IPasswordHasher hasher, IAuditWriter audit, ICurrentUser me, IFileStorage storage) : IOrgImportService
 {
     public const string StaffRole = "staff";
 
@@ -157,7 +157,8 @@ public partial class OrgImportService(AppDbContext db, IPasswordHasher hasher, I
         var newNames = new List<string>();
         var moved = new List<string>();
         var matched = new HashSet<Guid>();
-        int usersCreated = 0, positionsCreated = 0, titlesSet = 0;
+        int usersCreated = 0, positionsCreated = 0, titlesSet = 0, avatarsSet = 0;
+        var staleAvatars = new List<string>();   // 换了、清掉了头像的：服务器存的旧图，落库以后删
         var deptNames = existing.ToDictionary(d => d.Id, d => d.Name);
         foreach (var u in incoming)
         {
@@ -208,6 +209,18 @@ public partial class OrgImportService(AppDbContext db, IPasswordHasher hasher, I
             }
             userId[u.Key] = user.Id;
 
+            // 头像：名单里带了才动（钉钉同步带，表格导入不带）。只记地址，图片等第一次有人看时再下载存一份
+            if (u.Avatar is not null)
+            {
+                var avatar = Avatars.Usable(u.Avatar) ? u.Avatar.Trim() : null;
+                if (user.AvatarUrl != avatar)
+                {
+                    if (Avatars.Token(user.Id, user.AvatarUrl) is { } staleToken) staleAvatars.Add(staleToken);
+                    user.AvatarUrl = avatar;
+                    avatarsSet++;
+                }
+            }
+
             // 职位：名单里写了才设。按「部门 + 职位名」找，没有就建一个（通过后的角色先给「员工」，管理岗不勾，以后在职位里改）
             var title = (u.Title ?? "").Trim();
             if (title.Length > 60) title = title[..60];
@@ -255,10 +268,11 @@ public partial class OrgImportService(AppDbContext db, IPasswordHasher hasher, I
             await tx.CommitAsync(ct);
             await audit.WriteAsync(new AuditEntry("org.import", AuditResult.Success, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
                 Detail: new { source = ding ? "dingtalk" : "file", deptsCreated = created, usersCreated, heads, existing = existingNames.Count, roleCreated,
-                    moved = moved.Count, positionsCreated, titlesSet, deptChanges = deptChanges.Count }), ct);
+                    moved = moved.Count, positionsCreated, titlesSet, deptChanges = deptChanges.Count, avatarsSet }), ct);
+            foreach (var stale in staleAvatars) await storage.DeleteAsync(Avatars.Key(stale), ct);
         }
         return new OrgImportReport(dryRun, created, reused, usersCreated, existingNames, heads, role.Name, roleCreated, problems,
-            moved, positionsCreated, titlesSet, notInSource, newNames, deptChanges);
+            moved, positionsCreated, titlesSet, notInSource, newNames, deptChanges, avatarsSet);
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_.\-]{3,32}$")]

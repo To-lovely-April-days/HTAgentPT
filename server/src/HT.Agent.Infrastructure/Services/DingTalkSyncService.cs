@@ -30,7 +30,8 @@ public class DingTalkSyncService(DingTalkClient ding, IOrgImportService import)
             var display = OrgNames.Display(p.Name);
             var mine = p.DeptIds.Where(deptIds.Contains).Distinct().ToList();
             var primary = mine.FirstOrDefault(id => heads[p.UserId].Contains(id)) ?? mine.FirstOrDefault();
-            users.Add(new OrgImportUser(p.UserId, OrgNames.Username(display), display, primary, mine, p.Title));
+            // 头像：钉钉里没设的传空字符串（清掉我们这边存的），不是 null（null 是「不动」）
+            users.Add(new OrgImportUser(p.UserId, OrgNames.Username(display), display, primary, mine, p.Title, p.Avatar ?? ""));
         }
         var company = org.Depts.FirstOrDefault(d => d.ParentId is null)?.Name;
         return new OrgImportData(company, depts, users, OrgImportData.DingTalk, binds);

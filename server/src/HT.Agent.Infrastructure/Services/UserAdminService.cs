@@ -1,4 +1,5 @@
 using HT.Agent.Application.Abstractions;
+using HT.Agent.Application.Logic;
 using HT.Agent.Domain;
 using HT.Agent.Domain.Entities;
 using HT.Agent.Infrastructure.Persistence;
@@ -22,7 +23,7 @@ public class UserAdminService(
                 u.Id, u.Username, u.DisplayName, u.EmployeeNo, u.Department,
                 u.Role == null ? null : u.Role.Code, u.Role == null ? null : u.Role.Name,
                 u.Company == null ? "-" : u.Company.Name,
-                u.Kind, u.CustomerNo, u.IsActive, u.LastLoginAt, u.CreatedAt, u.DepartmentId))
+                u.Kind, u.CustomerNo, u.IsActive, u.LastLoginAt, u.CreatedAt, u.DepartmentId, Avatars.Path(u.Id, u.AvatarUrl)))
             .ToListAsync(ct);
     }
 

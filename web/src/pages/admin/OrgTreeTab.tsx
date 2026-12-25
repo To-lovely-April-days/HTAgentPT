@@ -7,6 +7,7 @@ import { del, get, post, put, ApiError } from '../../lib/api';
 import type { DeptRow, UserRow } from '../../lib/types';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
+import { AvatarMark } from '../../components/AvatarMark';
 
 const UNASSIGNED = '__none__';
 
@@ -211,7 +212,7 @@ function Members({ rows, depts, deptId, headId, onMove, onHead }: {
             <tr key={u.id} style={{ opacity: u.isActive ? 1 : 0.55 }}>
               <td>
                 <span className="us-who">
-                  <i aria-hidden="true" style={u.id === headId ? { background: 'var(--accent)' } : undefined}>{u.displayName.slice(0, 1)}</i>
+                  <AvatarMark src={u.avatar} name={u.displayName} style={u.id === headId ? { background: 'var(--accent)' } : undefined} />
                   <b>{u.displayName}</b>
                   {u.id === headId && <span className="org-tag">主管</span>}
                 </span>

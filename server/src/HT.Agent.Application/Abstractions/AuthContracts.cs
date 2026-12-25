@@ -61,7 +61,9 @@ public record UserProfile(
     /// <summary>只开资料夹对这个人生效（权限已经收掉了聊天这些，前端只摆资料夹）。</summary>
     bool DriveOnly = false,
     /// <summary>要先改口令（默认口令、被重置过的）。</summary>
-    bool MustChangePassword = false);
+    bool MustChangePassword = false,
+    /// <summary>头像的地址（/api/avatars/编号）。没有头像为空，网页显示默认的。</summary>
+    string? Avatar = null);
 
 /// <summary>用户管理（FR-7.1/7.5、决策 2）。全部动作入审计。</summary>
 public interface IUserAdminService
@@ -85,7 +87,7 @@ public interface IUserAdminService
 public record UserRow(
     Guid Id, string Username, string DisplayName, string? EmployeeNo, string? Department,
     string? RoleCode, string? RoleName, string CompanyName, UserKind Kind, string? CustomerNo,
-    bool IsActive, DateTimeOffset? LastLoginAt, DateTimeOffset CreatedAt, Guid? DepartmentId = null);
+    bool IsActive, DateTimeOffset? LastLoginAt, DateTimeOffset CreatedAt, Guid? DepartmentId = null, string? Avatar = null);
 
 public record CreateUserRequest(
     string Username, string DisplayName, string InitialPassword,

@@ -14,7 +14,8 @@ public class DingTalkClient(IHttpClientFactory http, IConfiguration appConfig)
 {
     /// <summary>ManagerIds：钉钉里标的主管（userid），第一个是排在最前面的那个。</summary>
     public record Dept(string Id, string Name, string? ParentId, IReadOnlyList<string> ManagerIds);
-    public record Person(string UserId, string Name, string? Title, IReadOnlyList<string> DeptIds);
+    /// <summary>Avatar：头像的图片地址；这个人没设头像时是 null。</summary>
+    public record Person(string UserId, string Name, string? Title, IReadOnlyList<string> DeptIds, string? Avatar = null);
     public record Org(IReadOnlyList<Dept> Depts, IReadOnlyList<Person> People);
 
     private const string RootDeptId = "1";
@@ -107,7 +108,9 @@ public class DingTalkClient(IHttpClientFactory http, IConfiguration appConfig)
                 var name = Str(u, "name");
                 if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(name)) continue;
                 var title = Str(u, "title")?.Trim();
-                list.Add(new Person(userId, name.Trim(), string.IsNullOrEmpty(title) ? null : title, StrList(u, "dept_id_list")));
+                var avatar = Str(u, "avatar")?.Trim();
+                list.Add(new Person(userId, name.Trim(), string.IsNullOrEmpty(title) ? null : title, StrList(u, "dept_id_list"),
+                    string.IsNullOrEmpty(avatar) ? null : avatar));
             }
         }
         var more = Str(result, "has_more") is { } m && m.Equals("true", StringComparison.OrdinalIgnoreCase);

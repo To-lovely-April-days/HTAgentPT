@@ -10,6 +10,7 @@ import type { Classification, DeptRow, RoleRow, UserRow } from '../../lib/types'
 import { ErrorBox, Spinner } from '../../components/Common';
 import { CLS_ORDER, CLS_TAG, permLabel } from './permCatalog';
 import { Icon } from '../../components/Icons';
+import { AvatarMark } from '../../components/AvatarMark';
 
 /** 部门树拍平成「销售中心 › 售前部 › 华东组」这样的选项，顺序按树。 */
 function deptOptions(depts: DeptRow[]): { id: string; path: string; depth: number }[] {
@@ -169,7 +170,7 @@ export default function AccountsTab() {
                       <td><input type="checkbox" aria-label={`选择 ${u.displayName}`} checked={sel.has(u.id)} onChange={() => toggle(u.id)} /></td>
                       <td>
                         <span className="us-who">
-                          <i aria-hidden="true" style={{ background: isHead ? 'var(--accent)' : u.kind === 'Customer' ? '#8a5a00' : undefined }}>{u.displayName.slice(0, 1)}</i>
+                          <AvatarMark src={u.avatar} name={u.displayName} style={{ background: isHead ? 'var(--accent)' : u.kind === 'Customer' ? '#8a5a00' : undefined }} />
                           <span style={{ display: 'flex', flexDirection: 'column' }}><b>{u.displayName}</b><span className="dash-muted" style={{ fontSize: 12 }}>{u.username}</span></span>
                         </span>
                       </td>
