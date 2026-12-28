@@ -1,5 +1,5 @@
 /* 资料夹（pages/files/FilesPage.tsx）：左边文件夹树、中间文件列表、右边详情 / 审核。主色靛蓝（选中、进度）；红只给删除、驳回、待办数这类提醒。 */
-.dv { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+.dv { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #fff; }
 .dv-head { display: flex; align-items: center; gap: 12px; padding: 18px 24px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .dv-head-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .dv-head-t h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
@@ -397,6 +397,10 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 .rv-doc-h { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .rv-doc-h b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
 .rv-doc-b { flex: 1; min-height: 0; overflow: auto; background: var(--bg-soft); }
+/* Word 原文按这一栏的宽度排（一页 794 宽，笔记本上这一栏只有三四百）：不然只看得到半页，要左右拖着看 */
+.rv-doc-b .fv-doc .docx-wrapper { padding: 12px; }
+.rv-doc-b .fv-doc .docx-wrapper > section.docx { width: 100% !important; max-width: 794px; min-height: 0 !important; padding: 26px 24px !important; }
+.rv-doc-b .fv-doc table { max-width: 100% !important; }
 @media (max-width: 1100px) { .rv-list { width: 190px; } }
 @media (max-width: 760px) { .rv-split { flex-direction: column; } .rv-list { width: auto; max-height: 160px; border-right: 0; border-bottom: 1px solid var(--line); } .rv-doc-b { min-height: 360px; } }
 

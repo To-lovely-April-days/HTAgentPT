@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>教程画面</title>
+<style>#gf-note{position:fixed;left:0;bottom:0;z-index:99999;background:#111;color:#fff;padding:6px 10px;font:12px/1.4 sans-serif;max-width:70vw;opacity:.9}</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="gf-note" data-gf="1">正在加载界面…</div>
+<script>
+  localStorage.clear();  // 上一次留下的（比如上传时选过的范围）不带进来
+  localStorage.setItem('ht.token', 'guide-frames');
+  localStorage.setItem('ht.guide.seen', '99'); localStorage.setItem('ht.guide.later', '1');  // 不要「第一次用？」的小卡片和 ? 上的小点
+  for (const u of ['u-zhangwei', 'u-wangjianguo']) localStorage.setItem('ht.tour.menu.' + u, '1');  // 也不要第一次进来的菜单指引
+  localStorage.removeItem('drive-shared-seen');
+  window.__WEB = '__WEB__';
+</script>
+<script src="/__file?path=__WEBQ__/node_modules/typescript/lib/typescript.js"></script>
+<script src="/__gf/loader.js"></script>
+<script src="/__gf/freeze.js"></script>
+<script src="/__gf/scenes.js"></script>
+<script src="/__gf/run.js"></script>
+<script>
+  try { __load(window.__WEB + '/scripts/guide-frames/entry.tsx'); __play(); }
+  catch (e) { document.getElementById('gf-note').textContent = '加载出错：' + e.message; console.error(e); window.__err = String(e && e.stack || e); }
+</script>
+</body>
+</html>
