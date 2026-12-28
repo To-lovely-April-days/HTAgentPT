@@ -310,6 +310,8 @@ export function SyncView({ data, reload, preset, onOpenWeb }: {
               {s.rootFiles && syncedRow(null, ROOT_NAME, s.rootCount)}
               {synced.length === 0 && !s.rootFiles && <p className="dv-sy-none pad">现在没有在同步的文件夹。点下面的「再同步一个文件夹」选一个。</p>}
             </div>
+            {/* 一个文件夹都还没建：这一页只列得出散放的文件，下面也没有「再同步一个文件夹」，要说一句为什么 */}
+            {s.tops.length === 0 && <p className="dv-sy-none pad">「我的资料夹」里还没有文件夹。新建一个文件夹、把资料放进去，它就会列在这里，可以单独同步到这台电脑。</p>}
             <div className="dv-sy-acts">
               <button type="button" className="dvx-btn" disabled={busy} onClick={() => void run(syncCall('open'))}><Icon name="folderOpen" size={15} />打开本地文件夹</button>
               {canAdd && <button type="button" className={'dvx-btn' + (adding ? '' : ' pri')} onClick={() => setAdding((v) => !v)}><Icon name={adding ? 'x' : 'plus'} size={14} />{adding ? '不加了' : '再同步一个文件夹'}</button>}

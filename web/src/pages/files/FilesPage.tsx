@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, del, download, get, patch, post } from '../../lib/api';
 import type { DocRow, DocVisibility, DriveDept, DriveFileRow, DriveFolderRow, DriveListing, DrivePeople, SharedFileRow, SignupRow, VocabRow } from '../../lib/types';
 import { isEncrypted } from '../../lib/types';
+import { useInClient } from '../../lib/rtqen';
 import { ErrorBox, Spinner } from '../../components/Common';
 import { Icon } from '../../components/Icons';
 import { FileTile } from '../../components/FileTypeIcon';
@@ -701,12 +702,7 @@ export default function FilesPage() {
   const meId = people.data?.me.id ?? null;
   const [view, setView] = useState<View>({ kind: 'drive', owner: null, folder: null });
   // 在 RTQEN 桌面客户端里打开时，左边多一项「本地同步」，点了右边整块切过去（SyncView）；浏览器里问不到这个地址，就不显示
-  const [inClient, setInClient] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    fetch('/__rtqen/ping').then(r => (r.ok ? r.text() : '')).then(t => { if (alive && t === 'rtqen') setInClient(true); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
+  const inClient = useInClient();
   const sync = useSyncStatus(inClient, view.kind === 'sync');
   // 同步还没开过时，在列表里对着某个文件夹点了「同步到电脑」：带着它去「本地同步」那一页，先在那里看清放在哪、再开启
   const [syncPreset, setSyncPreset] = useState<string | null>(null);
@@ -986,7 +982,7 @@ export default function FilesPage() {
       {inClient && (
         <div className={'dv-tr' + (view.kind === 'sync' ? ' on' : '')}>
           <span className="dv-caret" />
-          <button type="button" className="dv-tr-b" onClick={() => { setSyncPreset(null); go({ kind: 'sync' }); }}>
+          <button type="button" className="dv-tr-b" data-guide="sync" onClick={() => { setSyncPreset(null); go({ kind: 'sync' }); }}>
             <Icon name="refresh" size={15} /><span className="dv-ell">本地同步</span>
             {sync.data?.sync.enabled && <i className={'dv-sy-dot ' + syncTone(sync.data.sync)} title={sync.data.sync.text} />}
           </button>

@@ -1,4 +1,5 @@
 // 使用教程：只讲资料夹。画面是设计稿原样生成的 1440 × 900 静态画面（driveFrames.ts），按时间线一张张换；
+// 「同步到电脑」那一章是后加的，画面照真界面生成（syncFrames.ts，名字以 sy- 开头），只在 RTQEN 桌面客户端里有。
 // 光标走到画面里标了 data-g 的按钮上点一下，点完换成下一张画面；镜头（cam）推近到要看的那一块，字幕讲这一下在干什么。
 // 光标的坐标不写死：播放时按 data-g 在画面里量出来，所以设计稿改了重新生成画面，光标照样点得准。
 
@@ -19,6 +20,8 @@ export interface Beat {
 export type Group = 'enter' | 'drive' | 'review';
 export interface Step {
   id: string; group: Group; title: string; dur: number; beats: Beat[];
+  /** 只在 RTQEN 桌面客户端里有的功能：浏览器里不列这一章（那里没有这些按钮） */
+  clientOnly?: boolean;
   /** 「在真的界面上试试」：按顺序找这些元素，第一个找到的框起来；找不到就先去 path 那一页 */
   tryIt: { sel: string[]; path: 'drive' | 'approvals'; tip: string };
 }
@@ -39,6 +42,9 @@ const NAV: Cam = [330, 160, 2];
 const TREE: Cam = [250, 330, 1.7];
 const DETAIL: Cam = [1250, 480, 1.5];
 const TOAST: Cam = [720, 760, 1.5];
+// 「同步到电脑」那一章（真界面的画面，位置和上面几块不一样）
+const SY_LIST: Cam = [800, 330, 1.45];
+const SY_PAGE: Cam = [860, 350, 1.25];
 
 export const STEPS: Step[] = [
   {
@@ -113,6 +119,26 @@ export const STEPS: Step[] = [
       { at: 6.2, cam: [1250, 420, 1.6], say: '右边看你为什么能看到、谁审核通过的。别人的资料只能看和下载，想改联系分享人。' },
     ],
     tryIt: { sel: ['[data-guide="shared"]'], path: 'drive', tip: '同事分享给你的都在这里。' },
+  },
+  {
+    id: 'd-sync', group: 'drive', title: '把文件夹同步到电脑', dur: 32, clientOnly: true,
+    beats: [
+      { at: 0, frame: 'sy-mine', cam: FULL, cur: [760, 640], say: '在 RTQEN 客户端里，「我的资料夹」最外层的文件夹能同步到这台电脑：电脑上多一份，两边互相跟着变。' },
+      { at: 0.6, cam: SY_LIST },
+      { at: 4.0, to: 'fold-xieyi', say: '图标右下角带标记的就是同步着的：对勾是同步好了，转圈是正在同步，橙色是有文件没同步上。' },
+      { at: 5.6, to: 'fold-baojia' },
+      { at: 6.8, to: 'fold-hetong' },
+      ...tap(8.8, 'go-guifan', 'sy-mine2', { say: '没同步的后面有「同步到电脑」，点一下就开始。第一次用会先让你看清放在电脑的哪里。' }),
+      { at: 11.2, to: 'sub-guifan', say: '开始了，名字下面写着「正在同步」。文件多的话要等一会儿，可以接着干别的。' },
+      ...tap(14.0, 'sy-mgr', 'sy-folders', { say: '同步得怎么样，点工具条上的「同步管理」看；左边栏的「本地同步」是同一个地方。' }),
+      { at: 15.6, cam: SY_PAGE },
+      { at: 17.0, to: 'open-xieyi', say: '「打开本地文件夹」直接到电脑上那一份：往里放文件、用 Word 改了存，都会自己传上来，和网页上传一样交主管审。' },
+      { at: 22.0, to: 'unsync-xieyi', say: '不想同步了点「取消同步」，两边的文件都不会动。' },
+      ...tap(25.0, 'tab-log', 'sy-log', { say: '「同步记录」里，没同步上的排在最上面，写着原因。' }),
+      { at: 26.8, to: 'skipped' },
+      { at: 29.0, to: 'pause', say: '右上角能暂停同步，再点一下接着同步。' },
+    ],
+    tryIt: { sel: ['.dv-sy-mgr', '[data-guide="sync"]'], path: 'drive', tip: '点这里看哪些文件夹在和这台电脑同步。' },
   },
   {
     id: 'd-review', group: 'review', title: '主管：审核', dur: 15,

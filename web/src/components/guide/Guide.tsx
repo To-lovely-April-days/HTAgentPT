@@ -10,6 +10,7 @@ import { PixelSprite } from '../pet/PixelSprite';
 import { GUIDE_VERSION, guide, useGuide } from './guideStore';
 import { FULL, GROUP_LABEL, STAGE_H, STAGE_W, STEPS } from './steps';
 import type { Beat, Group, Step } from './steps';
+import { useInClient } from '../../lib/rtqen';
 
 export type GuidePaths = Partial<Record<Step['tryIt']['path'], string>>;
 
@@ -51,7 +52,8 @@ export function GuideHost({ groups, here, paths, canTry = true, tour = false }: 
   const g = useGuide();
   const nav = useNavigate();
   const loc = useLocation();
-  const steps = useMemo(() => STEPS.filter((s) => groups.includes(s.group)), [groups]);
+  const inClient = useInClient();
+  const steps = useMemo(() => STEPS.filter((s) => groups.includes(s.group) && (!s.clientOnly || inClient)), [groups, inClient]);
   const [spot, setSpot] = useState<{ sel: string[]; tip: string; path?: string } | null>(null);
 
   // 键盘 ?：不在输入框里时打开教程
@@ -97,16 +99,21 @@ export function GuideHost({ groups, here, paths, canTry = true, tour = false }: 
   );
 }
 
-// 画面：打开教程时才下载（一个单独的包）；下载过就留在内存里
+// 画面：打开教程时才下载（一个单独的包）；下载过就留在内存里。
+// 「同步到电脑」那一章的画面另是一个包，只在 RTQEN 客户端里（有这一章时）才下载。
 let FRAMES: Record<string, string> | null = null;
-function useFrames() {
-  const [f, setF] = useState(FRAMES);
+let hasSync = false;
+function useFrames(withSync: boolean) {
+  const [f, setF] = useState(FRAMES && (hasSync || !withSync) ? FRAMES : null);
   useEffect(() => {
-    if (f) return;
+    if (FRAMES && (hasSync || !withSync)) { setF(FRAMES); return; }
     let live = true;
-    void import('./driveFrames').then((m) => { FRAMES = m.FRAMES; if (live) setF(m.FRAMES); });
+    void Promise.all([import('./driveFrames'), withSync ? import('./syncFrames') : null]).then(([d, s]) => {
+      FRAMES = { ...d.FRAMES, ...(s ? s.FRAMES : {}) }; hasSync = hasSync || !!s;
+      if (live) setF(FRAMES);
+    });
     return () => { live = false; };
-  }, [f]);
+  }, [withSync]);
   return f;
 }
 
@@ -144,7 +151,7 @@ function Player({ steps, start, done, onTry, tour }: { steps: Step[]; start: num
   const [playing, setPlaying] = useState(true);
   const [auto, setAuto] = useState(true);
   const step = steps[i];
-  const frames = useFrames();
+  const frames = useFrames(steps.some((s) => s.clientOnly));
   const stageBox = useRef<HTMLDivElement>(null);
   const frBox = useRef<HTMLDivElement>(null);
   const [base, setBase] = useState(0.5);
