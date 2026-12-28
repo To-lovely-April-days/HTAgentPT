@@ -251,7 +251,9 @@ func main() {
 			case "forget":
 				a.forget()
 			case "sync":
-				shell.Eval(`window.open("/__rtqen/ui/sync.html","rtqen_sync","width=560,height=720")`)
+				// 同步的设置在网页的资料夹里（左边栏「本地同步」，右边整块切过去）：叫页面自己切过去。
+				// 页面还是老版本（公司服务器没更新）、或者现在显示的不是公司系统（还在登录页、报错页）时，没有那个记号，照旧弹自带的小窗口。
+				shell.Eval(`if (window.__rtqenSyncInPage) window.dispatchEvent(new Event("rtqen-open-sync")); else window.open("/__rtqen/ui/sync.html","rtqen_sync","width=560,height=720")`)
 			case "about":
 				shell.Eval(`window.open("/__rtqen/ui/about.html","rtqen_about","width=460,height=560")`)
 			}

@@ -399,3 +399,51 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 .rv-doc-b { flex: 1; min-height: 0; overflow: auto; background: var(--bg-soft); }
 @media (max-width: 1100px) { .rv-list { width: 190px; } }
 @media (max-width: 760px) { .rv-split { flex-direction: column; } .rv-list { width: auto; max-height: 160px; border-right: 0; border-bottom: 1px solid var(--line); } .rv-doc-b { min-height: 360px; } }
+
+/* ── 本地同步（只在 RTQEN 桌面客户端里有，SyncView.tsx）：左边栏那一项后面的小圆点，和右边整块的设置页 ── */
+.dv-sy-dot { margin-left: auto; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.dv-sy-dot.warn { background: #D9822B; } .dv-sy-dot.bad { background: var(--brand); } .dv-sy-dot.off { background: var(--line-strong); }
+.dv-sy { flex: 1; min-height: 0; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+.dv-sy-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 34px; }
+.dv-sy-st { display: flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink-3); }
+.dv-sy-st b { font-weight: 600; color: var(--ink); }
+.dv-sy-st > i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex-shrink: 0; }
+.dv-sy-st.ok > i { background: var(--ok); } .dv-sy-st.warn > i { background: #D9822B; } .dv-sy-st.bad > i { background: var(--brand); }
+.dv-sy-st.bad b { color: var(--brand-fg); }
+.dv-sy-top-a { margin-left: auto; display: flex; gap: 8px; }
+.dv-sy .dvx-btn { min-width: 0; height: 32px; padding: 0 14px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.dv-sy-msg { padding: 9px 12px; border-radius: 8px; background: #FFF6E8; color: #8A5A12; font-size: 12.5px; line-height: 1.6; }
+.dv-sy-msg.bad { background: var(--brand-bg); color: var(--brand-fg); }
+.dv-sy-ask { padding: 14px 16px; border: 1px solid #F0D5A8; border-radius: 10px; background: #FFFAF1; font-size: 13px; line-height: 1.7; }
+.dv-sy-ask b { font-size: 14px; font-weight: 600; }
+.dv-sy-ask p { margin: 4px 0 0; }
+.dv-sy-cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.dv-sy-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dv-sy-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.dv-sy-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.dv-sy-card h3 .dv-link { margin-left: auto; color: var(--accent); font-weight: 400; }
+.dv-sy-n { font-style: normal; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 9px; background: #FFF0D9; color: #8A5A12; line-height: 18px; font-variant-numeric: tabular-nums; }
+.dv-sy-p { margin: 0 0 6px; font-size: 13px; line-height: 1.7; }
+.dv-sy-rules { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.9; color: var(--ink-2); }
+.dv-sy-path { display: flex; align-items: center; gap: 8px; }
+.dv-sy-path code { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 6px; background: var(--bg-soft); font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-sy-cur { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.dv-sy-cur small { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dv-sy-cur .dv-prog > i { background: var(--accent); }
+.dv-sy-picks { display: flex; flex-direction: column; }
+.dv-sy-picks label { display: flex; align-items: center; gap: 9px; min-height: 34px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--line-soft); }
+.dv-sy-picks label:last-child { border-bottom: 0; }
+.dv-sy-picks input { width: 15px; height: 15px; margin: 0; flex-shrink: 0; accent-color: var(--fs-primary, var(--accent)); cursor: pointer; }
+.dv-sy-picks em { margin-left: auto; flex-shrink: 0; font-style: normal; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dv-sy-acts { display: flex; gap: 8px; margin-top: 10px; }
+.dv-sy-acts:empty { display: none; }
+.dv-sy-foot { margin: 0; padding: 0 2px; font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 10px; }
+.dv-sy-foot .dv-link { color: var(--brand-fg); }
+.dv-sy-none { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+.dv-sy-list { display: flex; flex-direction: column; }
+.dv-sy-list > div { display: flex; flex-direction: column; gap: 1px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; min-width: 0; }
+.dv-sy-list > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.dv-sy-list small { font-size: 12px; color: var(--ink-3); }
+.dv-sy-list small b { font-weight: 500; color: #8A5A12; }
+@media (max-width: 980px) { .dv-sy-cols { grid-template-columns: minmax(0, 1fr); } }

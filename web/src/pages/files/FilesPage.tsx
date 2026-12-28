@@ -13,6 +13,7 @@ import { FileTile } from '../../components/FileTypeIcon';
 import { DocPreviewModal } from '../chat/ResultCards';
 import { FileView } from '../../components/FileView';
 import { pickedFromDrop, uploadOne, type Picked } from './driveUpload';
+import { SyncView, syncTone, useSyncStatus } from './SyncView';
 import '../../styles/drive.css';
 
 // ── 小工具 ───────────────────────────────────────────
@@ -692,19 +693,30 @@ function FolderBranch({ folders, parent, depth, active, open, onToggle, onOpen }
 // ── 页面 ─────────────────────────────────────────────
 type SharedKind = 'all' | 'company' | 'dept';
 type View = { kind: 'drive'; owner: string | null; folder: string | null } | { kind: 'trash' } | { kind: 'queue' } | { kind: 'signups' }
-  | { kind: 'shared'; sub: SharedKind };
+  | { kind: 'shared'; sub: SharedKind } | { kind: 'sync' };
 
 export default function FilesPage() {
   const qc = useQueryClient();
   const people = useQuery({ queryKey: ['drive-people'], queryFn: () => get<DrivePeople>('/api/drive/people') });
   const meId = people.data?.me.id ?? null;
   const [view, setView] = useState<View>({ kind: 'drive', owner: null, folder: null });
-  // 在 RTQEN 桌面客户端里打开时，左边多一项「本地同步」（客户端自己的设置窗口）；浏览器里问不到这个地址，就不显示
+  // 在 RTQEN 桌面客户端里打开时，左边多一项「本地同步」，点了右边整块切过去（SyncView）；浏览器里问不到这个地址，就不显示
   const [inClient, setInClient] = useState(false);
   useEffect(() => {
     let alive = true;
     fetch('/__rtqen/ping').then(r => (r.ok ? r.text() : '')).then(t => { if (alive && t === 'rtqen') setInClient(true); }).catch(() => {});
     return () => { alive = false; };
+  }, []);
+  const sync = useSyncStatus(inClient, view.kind === 'sync');
+  // 客户端菜单里点「本地同步…」：main.tsx 的 RtqenBridge 先把人带到资料夹，再用这个记号 / 这个事件叫这一页切过去
+  useEffect(() => {
+    const show = () => { try { sessionStorage.removeItem('rtqen.openSync'); } catch { /* 存不了就算了 */ } setView({ kind: 'sync' }); setSel(null); };
+    let asked = false;
+    try { asked = sessionStorage.getItem('rtqen.openSync') === '1'; } catch { /* 读不了就当没有 */ }
+    if (asked) show();
+    window.addEventListener('rtqen-sync-show', show);
+    return () => window.removeEventListener('rtqen-sync-show', show);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const owner = view.kind === 'drive' ? view.owner ?? meId : meId;
   const viewingMine = view.kind === 'drive' && owner === meId;
@@ -970,10 +982,11 @@ export default function FilesPage() {
         <button type="button" className="dv-tr-b" data-guide="trash" onClick={() => go({ kind: 'trash' })}><Icon name="trash" size={15} /><span className="dv-ell">最近删除</span></button>
       </div>
       {inClient && (
-        <div className="dv-tr">
+        <div className={'dv-tr' + (view.kind === 'sync' ? ' on' : '')}>
           <span className="dv-caret" />
-          <button type="button" className="dv-tr-b" onClick={() => window.open('/__rtqen/ui/sync.html', 'rtqen_sync', 'width=560,height=720')}>
+          <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'sync' })}>
             <Icon name="refresh" size={15} /><span className="dv-ell">本地同步</span>
+            {sync.data?.sync.enabled && <i className={'dv-sy-dot ' + syncTone(sync.data.sync)} title={sync.data.sync.text} />}
           </button>
         </div>
       )}
@@ -1004,6 +1017,7 @@ export default function FilesPage() {
   );
   const info: { title: React.ReactNode; count: string; desc: string } =
     view.kind === 'trash' ? { title: '最近删除', count: `${trash.data?.length ?? 0}个文件`, desc: '删除 30 天后自动彻底删掉；找回的文件要重新交主管审核' }
+      : view.kind === 'sync' ? { title: '本地同步', count: sync.data?.sync.enabled ? `${sync.data.sync.tracked}个文件` : '还没开启', desc: '把「我的资料夹」放一份到这台电脑上，两边互相跟着变；只在 RTQEN 客户端里有' }
       : view.kind === 'signups' ? { title: '注册申请', count: `${signupRows.length}个申请`, desc: '选了本部门（含下级部门）非管理岗职位的人；通过后就能登录' }
         : view.kind === 'queue' ? { title: '待我审核', count: `${queueRows.length}个文件`, desc: '本部门（含下级部门）同事交上来的资料；选中一份，右边审' }
           : view.kind === 'shared' ? { title: dq ? `找「${dq}」` : sharedTitle, count: `${shared.data?.length ?? 0}个文件`, desc: '同事分享给全公司、给你们部门的资料；只能看和下载' }
@@ -1029,7 +1043,8 @@ export default function FilesPage() {
   const downloadMany = async (list: DriveFileRow[]) => {
     for (const f of list) { try { await download(`/api/files/${f.id}`, f.fileName); } catch (e) { setError(errText(e, `「${f.fileName}」下载失败`)); } }
   };
-  const bar = (
+  // 「本地同步」这一页没有搜索、上传这些，整条不要
+  const bar = view.kind === 'sync' ? null : (
     <div className="dvx-bar">
       {(view.kind === 'drive' || view.kind === 'shared') && (
         <label className="dv-search"><Icon name="search" size={18} stroke={1.6} />
@@ -1125,7 +1140,9 @@ export default function FilesPage() {
   );
 
   let middle: React.ReactNode;
-  if (view.kind === 'trash') {
+  if (view.kind === 'sync') {
+    middle = <SyncView data={sync.data} reload={sync.reload} />;
+  } else if (view.kind === 'trash') {
     const rows = trash.data ?? [];
     middle = (
       <div className="dv-mid">

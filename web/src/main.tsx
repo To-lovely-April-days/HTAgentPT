@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './styles/fonts.css'
 import './styles/global.css'
@@ -84,8 +84,30 @@ function HomeRedirect() {
   return <Navigate to={to} replace />
 }
 
+/** RTQEN 桌面客户端的菜单里点「本地同步…」：客户端往页面里发一个 rtqen-open-sync 事件，这里把人带到资料夹的「本地同步」那一页。
+ * window.__rtqenSyncInPage 是告诉客户端「这个版本的网页里有这一页」；没有这个记号（公司服务器还没更新）客户端照旧弹它自己的小窗口。 */
+function RtqenBridge() {
+  const nav = useNavigate()
+  const { profile } = useAuth()
+  React.useEffect(() => {
+    if (!profile) return
+    const w = window as unknown as { __rtqenSyncInPage?: boolean }
+    w.__rtqenSyncInPage = true
+    const open = () => {
+      try { sessionStorage.setItem('rtqen.openSync', '1') } catch { /* 存不了：资料夹那一页已经开着的话，下面的事件也够了 */ }
+      nav(profile.driveOnly ? '/drive' : '/files')
+      window.dispatchEvent(new Event('rtqen-sync-show'))
+    }
+    window.addEventListener('rtqen-open-sync', open)
+    return () => { w.__rtqenSyncInPage = false; window.removeEventListener('rtqen-open-sync', open) }
+  }, [nav, profile])
+  return null
+}
+
 function App() {
   return (
+    <>
+    <RtqenBridge />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
@@ -147,6 +169,7 @@ function App() {
         <Route path="*" element={<HomeRedirect />} />
       </Route>
     </Routes>
+    </>
   )
 }
 

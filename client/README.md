@@ -75,7 +75,7 @@ go test ./internal/filesync/ ./internal/lan/
 
 ## 本地同步
 
-把「我的资料夹」里勾选的最外层文件夹放一份到电脑上的「RTQEN资料夹」里，两边互相跟着变。入口：网页「资料夹」左边栏的「本地同步」（只在客户端里显示），或者菜单里的「本地同步…」（macOS 在左上角 RTQEN 菜单，Windows 在标题栏右键）。设置页面是 `internal/local/ui/sync.html`。
+把「我的资料夹」里勾选的最外层文件夹放一份到电脑上的「RTQEN资料夹」里，两边互相跟着变。入口：网页「资料夹」左边栏的「本地同步」（只在客户端里显示），或者菜单里的「本地同步…」（macOS 在左上角 RTQEN 菜单，Windows 在标题栏右键）。两个入口到的是同一个地方：资料夹页面里右边整块切成「本地同步」这一页（网页那头的 `web/src/pages/files/SyncView.tsx`，读写的是本机入口的 `/__rtqen/sync/…`），不另开窗口。`internal/local/ui/sync.html` 是老的小窗口，只在公司服务器的网页还没更新到带这一页的版本、或者窗口里显示的还不是公司系统时，菜单才会弹它。
 
 规矩（`internal/filesync/plan.go` 开头写着，和这里一样）：
 
