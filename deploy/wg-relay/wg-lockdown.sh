@@ -75,6 +75,10 @@ cmd_on() {
   if [ -n "$ssh_from" ]; then add "INPUT -i %i -s $ssh_from -p tcp --dport 22 $MARK -j ACCEPT"; fi
   if [ -n "$docker" ]; then
     # 网页这类跑在容器里的服务，流量不走 INPUT，走 Docker 的转发：在它留给用户的链里按「原本要去的端口」放行
+    # 开机时通道和 Docker 一起启动，通道常常先到：那时 DOCKER-USER 这条链还没有，下面的规则加不上，
+    # wg-quick 就把通道整个撤掉，重启一次服务器外面就全进不来了。所以先等 Docker 把链建出来，最多等 60 秒；
+    # 60 秒还没有（Docker 没起来）就自己先建一条空的，Docker 起来以后会接着用，里面的规则不会被它清掉。
+    up+=("PostUp = n=0; until iptables -S DOCKER-USER >/dev/null 2>&1 || [ \$n -ge 300 ]; do sleep 0.2; n=\$((n+1)); done; iptables -S DOCKER-USER >/dev/null 2>&1 || iptables -N DOCKER-USER; : wg-lock")
     add "DOCKER-USER -i %i $MARK -j DROP"
     for p in "${ports[@]}"; do add "DOCKER-USER -i %i -p tcp -m conntrack --ctorigdstport $p $MARK -j RETURN"; done
   fi

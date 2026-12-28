@@ -791,7 +791,11 @@ sudo bash /tmp/wg-lockdown.sh status                   # 现在放行了什么
 sudo bash /tmp/wg-lockdown.sh off                      # 放开
 ```
 
-它在 `/etc/wireguard/wg0.conf` 里加几条随通道开关的防火墙规则，然后把通道重启一下（断几秒）；通道要是因此起不来，自动把配置改回去。只管从通道进来的流量，公司内网的访问不受影响。云服务器上开着 firewalld 时，通道里的人 ping 不通云服务器本身（10.8.0.1）是正常的，测通不通看 `wg show` 的握手时间，或者在云服务器上 `curl -I http://公司服务器的通道地址:8080`。
+它在 `/etc/wireguard/wg0.conf` 里加几条随通道开关的防火墙规则，然后把通道重启一下（断几秒）；通道要是因此起不来，自动把配置改回去。只管从通道进来的流量，公司内网的访问不受影响。
+
+公司服务器重启以后外面全进不来、`systemctl is-active wg-quick@wg0` 回 `failed`、`sudo journalctl -u wg-quick@wg0 -n 15 --no-pager` 里有 `iptables: No chain/target/match by that name`：是 2026-12-28 以前的收紧脚本留下的毛病——开机时通道比 Docker 先启动，Docker 的那条链还没有，规则加不上，通道就被撤掉了。先 `sudo systemctl restart wg-quick@wg0` 恢复，再用新的脚本重新 `on` 一次（新脚本会等 Docker，最多等 60 秒），以后重启就不会再这样。
+
+云服务器上开着 firewalld 时，通道里的人 ping 不通云服务器本身（10.8.0.1）是正常的，测通不通看 `wg show` 的握手时间，或者在云服务器上 `curl -I http://公司服务器的通道地址:8080`。
 
 ### 19.7 桌面客户端 RTQEN：同事不用装 WireGuard，用账号登录就行
 
