@@ -7,35 +7,112 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#ECEDF1" />
     <title>霍桐实验仪器 · 企业智能体</title>
-    <!-- 界面的脚本有好几兆，网慢时（比如桌面客户端经中转进来、第一次打开还没有缓存）要下好几秒，
-         这段时间原来是一片空白。这里先画一个不靠脚本的占位画面：灰色的标志和「正在打开…」，
-         样子和位置对着开场动画的第一帧（global.css 的 .splash / .sl），脚本到了、界面一画出来它就被换掉。 -->
+    <!-- 加载画面：界面的脚本有好几兆，网慢时（比如桌面客户端经中转进来、第一次打开还没有缓存）要下好几秒到十几秒，
+         这段时间原来是一片空白。这里先画一个不靠脚本、不靠别的文件的画面：深色底上一只玻璃烧瓶，
+         一滴试剂落进去，红色的液体带着波浪升起来，之后一直晃、冒泡、隔一会儿再落一滴；下面是 LOADING 和三个点。
+         整个画面都写在这一页里（一张矢量图加几段样式），所以入口页一到就能看到，不用再等别的东西下载。
+         样子是用户定的（2026-12-28，照他给的一张参考图的风格画的）。界面画出来以后，页面最后那段脚本把它淡出、拿掉。 -->
     <style>
-      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
-        background-color: #ECEDF1;
-        background-image: linear-gradient(#E2E4E9 1px, transparent 1px), linear-gradient(90deg, #E2E4E9 1px, transparent 1px);
-        background-size: 28px 28px; background-position: center;
-        font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: #8A8D96; }
-      .boot img { width: min(420px, 76vw); aspect-ratio: 1552 / 292; filter: grayscale(1) brightness(1.5); opacity: .26;
-        animation: boot-breathe 1.6s ease-in-out infinite alternate; user-select: none; -webkit-user-drag: none; }
-      .boot span { letter-spacing: .08em; }
-      @keyframes boot-breathe { from { opacity: .16; } to { opacity: .32; } }
-      @media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }
+      .boot { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px;
+        background: #1E1E1E; color: #fff; opacity: 0; animation: boot-in .25s ease .35s forwards; }
+      /* 0.35 秒后才显出来：有缓存时一眨眼就开了，不让它闪一下 */
+      @keyframes boot-in { to { opacity: 1; } }
+      .boot svg { width: 168px; height: 202px; overflow: visible; }
+      .boot-t { display: flex; align-items: center; gap: 10px; font: 600 16px/1 Bahnschrift, "DIN Alternate", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: .34em; }
+      .boot-t b { display: flex; gap: 6px; width: 32px; }
+      .boot-t i { width: 6px; height: 6px; border-radius: 50%; background: #FF4D4F; opacity: 0; animation: boot-d1 1.8s steps(1) infinite; }
+      .boot-t i:nth-child(2) { animation-name: boot-d2; } .boot-t i:nth-child(3) { animation-name: boot-d3; }
+      @keyframes boot-d1 { 0% { opacity: 0; } 20%, 100% { opacity: 1; } }
+      @keyframes boot-d2 { 0%, 44% { opacity: 0; } 45%, 100% { opacity: 1; } }
+      @keyframes boot-d3 { 0%, 69% { opacity: 0; } 70%, 100% { opacity: 1; } }
+      .boot-slow { position: absolute; bottom: 34px; font: 12.5px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: #8C8C8C; min-height: 1.5em; }
+      /* 液面：从瓶底升上来，之后停在那里，只剩波浪在动（不会灌满了又清空重来） */
+      .boot-lvl { transform: translateY(160px); animation: boot-lvl 2.6s cubic-bezier(.3, .6, .3, 1) .9s backwards; }
+      @keyframes boot-lvl { from { transform: translateY(236px); } }
+      .boot-w1 { animation: boot-wv 2.3s linear infinite; } .boot-w2 { animation: boot-wv 3.6s linear infinite reverse; }
+      @keyframes boot-wv { to { transform: translateX(-100px); } }
+      /* 液滴：第一滴落到瓶底，液面升起来；之后每隔一会儿再落一滴，落在液面上荡开一圈 */
+      .boot-dp { opacity: 0; }
+      .boot-dp1 { animation: boot-dp1 .66s cubic-bezier(.55, 0, .9, .5) .4s both; }
+      @keyframes boot-dp1 { 0% { opacity: 0; transform: translate(100px, 44px); } 12% { opacity: 1; } 90% { opacity: 1; transform: translate(100px, 204px); } 100% { opacity: 0; transform: translate(100px, 208px) scale(1.6, .3); } }
+      .boot-dp2 { animation: boot-dp2 2.8s cubic-bezier(.55, 0, .9, .5) 4s infinite; }
+      @keyframes boot-dp2 { 0% { opacity: 0; transform: translate(100px, 44px); } 3% { opacity: 1; } 17% { opacity: 1; transform: translate(100px, 150px); } 20%, 100% { opacity: 0; transform: translate(100px, 154px) scale(1.6, .3); } }
+      .boot-rip { opacity: 0; transform-box: fill-box; transform-origin: center; animation: boot-rip 2.8s ease-out 4s infinite; }
+      @keyframes boot-rip { 0%, 18% { opacity: 0; transform: scale(.15); } 20% { opacity: .9; } 44%, 100% { opacity: 0; transform: scale(1.5); } }
+      /* 气泡：从液体里冒出来，顺着瓶颈往上走，散掉 */
+      .boot-bb { opacity: 0; animation: boot-bb 3s ease-in 3.4s infinite; }
+      .boot-bb2 { animation-delay: 4.4s; animation-duration: 3.5s; } .boot-bb3 { animation-delay: 5.3s; animation-duration: 2.7s; }
+      @keyframes boot-bb { 0% { opacity: 0; transform: translate(0, 30px) scale(.4); } 15% { opacity: .95; transform: translate(2px, 10px) scale(1); }
+        55% { opacity: .85; transform: translate(calc(var(--dx) * .7), -54px); } 100% { opacity: 0; transform: translate(var(--dx), -118px) scale(.7); } }
+      /* 系统开了「减少动态效果」：液体直接在那里，不落滴、不冒泡、不晃 */
+      @media (prefers-reduced-motion: reduce) {
+        .boot-lvl, .boot-w1, .boot-w2 { animation: none; }
+        .boot-dp, .boot-rip, .boot-bb { display: none; }
+        .boot-t i { animation: none; opacity: 1; }
+      }
     </style>
   </head>
   <body>
-    <div id="root">
-      <div class="boot" aria-live="polite">
-        <img src="/front/logo-rtqen-lg.png" alt="" draggable="false" />
-        <span id="boot-t">正在打开…</span>
-      </div>
+    <div id="root"></div>
+    <div class="boot" id="boot" aria-live="polite">
+      <svg viewBox="0 0 200 240" aria-hidden="true">
+        <defs>
+          <clipPath id="boot-in"><path d="M71 27 V92.4 L25.4 196.4 Q18 213 40.4 216.6 Q100 226 159.6 216.6 Q182 213 174.6 196.4 L129 92.4 V27 Z" /></clipPath>
+          <linearGradient id="boot-glass" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#fff" stop-opacity="0" /><stop offset="1" stop-color="#fff" stop-opacity=".2" /></linearGradient>
+        </defs>
+        <g clip-path="url(#boot-in)">
+          <rect x="10" y="20" width="180" height="210" fill="url(#boot-glass)" />
+          <g class="boot-lvl">
+            <path class="boot-w2" d="M-100 0 Q-75 -9 -50 0 T0 0 T50 0 T100 0 T150 0 T200 0 T250 0 T300 0 T350 0 T400 0 V110 H-100 Z" fill="#C9383A" transform="translate(0 -5)" />
+            <path class="boot-w1" d="M-100 0 Q-75 -9 -50 0 T0 0 T50 0 T100 0 T150 0 T200 0 T250 0 T300 0 T350 0 T400 0 V110 H-100 Z" fill="#FF5A5C" />
+          </g>
+          <circle class="boot-bb" style="--dx: 22px" cx="78" cy="166" r="7" fill="#FF5A5C" fill-opacity=".5" />
+          <circle class="boot-bb boot-bb2" style="--dx: -18px" cx="118" cy="170" r="4" fill="#FF4D4F" />
+          <circle class="boot-bb boot-bb3" style="--dx: 0px" cx="100" cy="164" r="3" fill="#FF4D4F" />
+          <ellipse class="boot-rip" cx="100" cy="158" rx="20" ry="4.4" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.3" />
+        </g>
+        <path class="boot-dp boot-dp1" d="M0 -9 C5 -2 6.4 2 6.4 4.6 A6.4 6.4 0 0 1 -6.4 4.6 C-6.4 2 -5 -2 0 -9Z" fill="#FF4D4F" />
+        <path class="boot-dp boot-dp2" d="M0 -9 C5 -2 6.4 2 6.4 4.6 A6.4 6.4 0 0 1 -6.4 4.6 C-6.4 2 -5 -2 0 -9Z" fill="#FF4D4F" />
+        <path d="M68 112 L72.5 114 L40.5 190 L35.5 186 Z" fill="#fff" fill-opacity=".72" />
+        <path d="M132 112 L127.5 114 L159.5 190 L164.5 186 Z" fill="#fff" fill-opacity=".5" />
+        <g fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M70 28 V92 L24 196 Q16 214 40 218 Q100 228 160 218 Q184 214 176 196 L130 92 V28" />
+          <ellipse cx="100" cy="21" rx="34" ry="6" />
+          <ellipse cx="100" cy="21" rx="27" ry="3.6" stroke-opacity=".5" />
+          <path d="M66 21 V27 A34 6 0 0 0 134 27 V21" />
+        </g>
+      </svg>
+      <div class="boot-t">LOADING<b><i></i><i></i><i></i></b></div>
+      <span class="boot-slow" id="boot-slow"></span>
     </div>
     <script>
-      // 等了 8 秒还没打开：说一声网慢，免得以为卡死了。界面画出来后这个字已经不在了，什么也不做。
-      setTimeout(function () {
-        var t = document.getElementById('boot-t');
-        if (t) t.textContent = '网络比较慢，还在加载，请稍等…';
-      }, 8000);
+      (function () {
+        var boot = document.getElementById('boot'), root = document.getElementById('root');
+        if (!boot || !root) return;
+        // 等了 8 秒还没打开：说一声网慢，免得以为卡死了
+        var slow = setTimeout(function () {
+          var t = document.getElementById('boot-slow');
+          if (t) t.textContent = '网络比较慢，还在加载，请稍等…';
+        }, 8000);
+        // 界面画出来了（#root 里有了东西）：把加载画面淡出、拿掉。还没来得及显出来就直接拿掉，不闪。
+        function done() {
+          clearTimeout(slow);
+          var shown = parseFloat(getComputedStyle(boot).opacity) || 0;
+          if (shown < 0.05) { boot.remove(); return; }
+          boot.style.animation = 'none';
+          boot.style.opacity = String(shown);
+          void boot.offsetWidth;
+          boot.style.transition = 'opacity .4s ease';
+          boot.style.opacity = '0';
+          setTimeout(function () { boot.remove(); }, 450);
+        }
+        if (root.firstChild) { done(); return; }
+        var seen = new MutationObserver(function () {
+          if (root.firstChild) { seen.disconnect(); done(); }
+        });
+        seen.observe(root, { childList: true });
+      })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
