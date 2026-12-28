@@ -7,9 +7,36 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#ECEDF1" />
     <title>霍桐实验仪器 · 企业智能体</title>
+    <!-- 界面的脚本有好几兆，网慢时（比如桌面客户端经中转进来、第一次打开还没有缓存）要下好几秒，
+         这段时间原来是一片空白。这里先画一个不靠脚本的占位画面：灰色的标志和「正在打开…」，
+         样子和位置对着开场动画的第一帧（global.css 的 .splash / .sl），脚本到了、界面一画出来它就被换掉。 -->
+    <style>
+      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+        background-color: #ECEDF1;
+        background-image: linear-gradient(#E2E4E9 1px, transparent 1px), linear-gradient(90deg, #E2E4E9 1px, transparent 1px);
+        background-size: 28px 28px; background-position: center;
+        font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: #8A8D96; }
+      .boot img { width: min(420px, 76vw); aspect-ratio: 1552 / 292; filter: grayscale(1) brightness(1.5); opacity: .26;
+        animation: boot-breathe 1.6s ease-in-out infinite alternate; user-select: none; -webkit-user-drag: none; }
+      .boot span { letter-spacing: .08em; }
+      @keyframes boot-breathe { from { opacity: .16; } to { opacity: .32; } }
+      @media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" aria-live="polite">
+        <img src="/front/logo-rtqen-lg.png" alt="" draggable="false" />
+        <span id="boot-t">正在打开…</span>
+      </div>
+    </div>
+    <script>
+      // 等了 8 秒还没打开：说一声网慢，免得以为卡死了。界面画出来后这个字已经不在了，什么也不做。
+      setTimeout(function () {
+        var t = document.getElementById('boot-t');
+        if (t) t.textContent = '网络比较慢，还在加载，请稍等…';
+      }, 8000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
