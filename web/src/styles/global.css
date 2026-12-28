@@ -2396,3 +2396,15 @@ ul.pkv .pkv-v .pcite { font-family: var(--font); }
 .chat-opening::before { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: #340FF7; animation: chat-opening 1s ease-in-out infinite; }
 @keyframes chat-opening { to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .chat-opening::before { animation: none; left: 0; width: 100%; opacity: .5; } }
+
+/* RTQEN 桌面客户端的更新提醒（components/ClientUpdate.tsx）：页面最上面单独占一行，不盖页面上的东西。
+   出这一行的时候 html 上带 has-cu：#root 改成上下排，这一行在上，原来占满整个窗口的界面占剩下的高度。 */
+.has-cu #root { display: flex; flex-direction: column; }
+.has-cu #root > * { flex: 1 1 0; min-height: 0; }
+.has-cu #root > .cu { flex: none; }
+.cu { display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; min-height: 38px; padding: 5px 16px;
+  background: var(--accent-bg); border-bottom: 1px solid var(--line-strong); font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+.cu svg { flex-shrink: 0; }
+.cu-t { min-width: 0; overflow-wrap: anywhere; }
+.cu-t b { font-weight: 600; color: var(--ink); margin-right: 8px; }
+.cu .gbtn { flex-shrink: 0; height: 26px; background: var(--panel); }

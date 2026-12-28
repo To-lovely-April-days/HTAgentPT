@@ -283,4 +283,8 @@ public static class ConfigKeys
     // ── 桌面客户端 ──────────────────────────────────
     /// <summary>公司服务器在内网的地址（如 http://192.168.1.20:8080）。填了以后，桌面客户端在公司里同步资料夹时直接连这个地址，不绕中转。空着就一直走中转。</summary>
     public const string RemoteLanUrl = "remote.lan_url";
+    /// <summary>桌面客户端最新的版本号（如 2026.12.28，客户端「关于」里显示的那个）。填了以后，用着更旧版本的人在客户端里会看到一条「有新版本」的提醒。空着就不提醒。</summary>
+    public const string RemoteClientVersion = "remote.client_version";
+    /// <summary>提醒里告诉同事去哪拿新版的那句话（如「到钉钉群的群文件里下载」）。空着就写「请向管理员要新的安装包」。</summary>
+    public const string RemoteClientNote = "remote.client_note";
 }

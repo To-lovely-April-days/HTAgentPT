@@ -10,6 +10,7 @@ import { ToolLoadingCard } from './ToolLoadingCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post, put, ApiError } from '../../lib/api';
 import { ErrorBox, InfoBox, Spinner } from '../../components/Common';
+import { useClientVersion } from '../../lib/rtqen';
 
 interface BackupStatus {
   rows: { kind: string; configured: boolean; last: null | {
@@ -629,6 +630,7 @@ function RemoteKeysView() {
         </div>
       ))}
       <LanUrlRow />
+      <ClientVersionRow />
     </>
   );
 }
@@ -669,6 +671,53 @@ function LanUrlRow() {
           onChange={(e) => setText(e.target.value)} />
         <button className="pbtn" style={{ height: 30, padding: '0 16px', flexShrink: 0 }} disabled={busy || q.isLoading || value.trim() === saved} onClick={() => void save(value.trim())}>保存</button>
         {here && here !== saved && <button className="gbtn" style={{ flexShrink: 0 }} disabled={busy} onClick={() => void save(here)}>用现在这个地址（{here}）</button>}
+      </div>
+      {msg && <InfoBox>{msg}</InfoBox>}
+      {err && <div className="hint" style={{ color: 'var(--cls-conf)', marginBottom: 8 }}>{err}</div>}
+    </>
+  );
+}
+
+/** 客户端最新的版本号：填了以后，用着更旧版本的人在客户端里会看到一条更新提醒。 */
+function ClientVersionRow() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['client-latest'], queryFn: () => get<{ version: string; note: string }>('/api/remote/client') });
+  const mine = useClientVersion();
+  const [version, setVersion] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const saved = q.data ?? { version: '', note: '' };
+  const v = version ?? saved.version;
+  const n = note ?? saved.note;
+  const save = async (nextVersion: string) => {
+    setBusy(true); setMsg(null); setErr(null);
+    try {
+      const r = await put<{ version: string; note: string }>('/api/ops/remote-keys/client', { version: nextVersion, note: n.trim() });
+      setVersion(null); setNote(null);
+      setMsg(r.version ? `存好了。客户端比 ${r.version} 旧的人，一小时内会在客户端里看到更新提醒` : '清掉了。不再提醒更新');
+      void qc.invalidateQueries({ queryKey: ['client-latest'] });
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : '没存成');
+    } finally { setBusy(false); }
+  };
+  const field = { height: 30, padding: '0 10px', border: '1px solid var(--line)', borderRadius: 6, fontSize: 12.5 };
+  return (
+    <>
+      <div style={{ fontSize: 13, fontWeight: 600, margin: '22px 0 8px' }}>客户端更新提醒</div>
+      <div className="hint" style={{ lineHeight: 1.7, marginBottom: 10 }}>
+        把新的安装包发给同事以后，在这里填上新版本的版本号（客户端菜单「关于」里显示的那个）。还在用旧版的人会在客户端顶上看到一条提醒，换上新版就没有了；已经发出去的旧客户端也能看到。空着就是不提醒。
+      </div>
+      {q.error && <ErrorBox message={q.error instanceof Error ? q.error.message : '读不出来'} />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+        <input className="m" style={{ ...field, width: 130 }} aria-label="最新的版本号"
+          placeholder="2026.12.28" value={v} disabled={busy || q.isLoading} onChange={(e) => setVersion(e.target.value)} />
+        <input style={{ ...field, flexGrow: 1, minWidth: 220, maxWidth: 420 }} aria-label="去哪拿新版" maxLength={200}
+          placeholder="去哪拿新版，比如：到钉钉群的群文件里下载（不填就写「请向管理员要新的安装包」）" value={n} disabled={busy || q.isLoading} onChange={(e) => setNote(e.target.value)} />
+        <button className="pbtn" style={{ height: 30, padding: '0 16px', flexShrink: 0 }}
+          disabled={busy || q.isLoading || (v.trim() === saved.version && n.trim() === saved.note)} onClick={() => void save(v.trim())}>保存</button>
+        {mine && mine !== saved.version && <button className="gbtn" style={{ flexShrink: 0 }} disabled={busy} onClick={() => void save(mine)}>用我现在这一版（{mine}）</button>}
       </div>
       {msg && <InfoBox>{msg}</InfoBox>}
       {err && <div className="hint" style={{ color: 'var(--cls-conf)', marginBottom: 8 }}>{err}</div>}

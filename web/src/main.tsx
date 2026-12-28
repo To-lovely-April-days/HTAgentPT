@@ -12,6 +12,7 @@ import './styles/guide.css'
 import './styles/front.css'
 import { AuthProvider, useAuth } from './lib/auth'
 import { Spinner } from './components/Common'
+import { ClientUpdateNotice } from './components/ClientUpdate'
 import LoginPage from './pages/Login'
 import RegisterPage from './pages/Register'
 import DriveShell from './DriveShell'
@@ -108,6 +109,7 @@ function App() {
   return (
     <>
     <RtqenBridge />
+    <ClientUpdateNotice />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />

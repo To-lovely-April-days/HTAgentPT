@@ -76,6 +76,19 @@ public class RemoteController(IAuthService auth, IRemoteKeyService keys, LoginTh
         });
     }
 
+    /// <summary>
+    /// 登录后问：客户端最新是哪一版、去哪拿新版（管理员在后台填的）。网页开在更旧的客户端里时，据此出一条提醒。
+    /// 提醒做在网页里、不做在客户端里：已经发出去的旧客户端不用换也能看到。后台没填就是空的，不提醒。
+    /// </summary>
+    [HttpGet("client")]
+    [Authorize]
+    public async Task<IActionResult> ClientVersion(CancellationToken ct)
+    {
+        var version = (await config.GetStringAsync(ConfigKeys.RemoteClientVersion, "", ct)).Trim();
+        var note = (await config.GetStringAsync(ConfigKeys.RemoteClientNote, "", ct)).Trim();
+        return Ok(new { version, note });
+    }
+
     public record LanProofBody(string? Uid, string? Nonce);
 
     /// <summary>
@@ -131,6 +144,34 @@ public class RemoteKeysController(IRemoteKeyService keys, IRuntimeConfig config,
         await audit.WriteAsync(new AuditEntry("remote.lan_url", AuditResult.Success, UserId: me.UserId, Username: me.Username,
             CompanyId: me.CompanyId, Detail: new { url }, Ip: me.Ip, TerminalId: me.TerminalId), ct);
         return Ok(new { url });
+    }
+
+    public record ClientBody(string? Version, string? Note);
+
+    /// <summary>
+    /// 填客户端最新的版本号和「去哪拿新版」那句话（读是 GET /api/remote/client，登录了都能读）。
+    /// 版本号只收 2026.12.28 这个样子：两到四段数字，用点隔开；空的就是不提醒。
+    /// </summary>
+    [HttpPut("client")]
+    public async Task<IActionResult> SetClient([FromBody] ClientBody body, CancellationToken ct)
+    {
+        var version = (body.Version ?? "").Trim();
+        var note = (body.Note ?? "").Trim();
+        if (version.Length > 0)
+        {
+            var parts = version.Split('.');
+            var ok = parts.Length >= 2 && parts.Length <= 4
+                && parts.All(p => p.Length >= 1 && p.Length <= 4 && p.All(c => c >= '0' && c <= '9'));
+            if (!ok)
+                return BadRequest(new { code = "BAD_CLIENT_VERSION", message = "版本号要写成 2026.12.28 这个样子（客户端「关于」里显示的那个）" });
+        }
+        if (note.Length > 200)
+            return BadRequest(new { code = "BAD_CLIENT_NOTE", message = "「去哪拿新版」那句话写短一点，200 个字以内" });
+        await config.SetAsync(ConfigKeys.RemoteClientVersion, version, me.UserId, ct);
+        await config.SetAsync(ConfigKeys.RemoteClientNote, note, me.UserId, ct);
+        await audit.WriteAsync(new AuditEntry("remote.client_version", AuditResult.Success, UserId: me.UserId, Username: me.Username,
+            CompanyId: me.CompanyId, Detail: new { version, note }, Ip: me.Ip, TerminalId: me.TerminalId), ct);
+        return Ok(new { version, note });
     }
 
     [HttpGet]
