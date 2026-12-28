@@ -6,9 +6,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -138,6 +140,7 @@ func (a *app) syncHTTP(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	var body struct {
 		Path      string
+		Sub       string // 「打开文件夹」时：只打开同步文件夹里最外层的这一个（不写就是打开整个同步文件夹）
 		Picks     []string
 		RootFiles bool
 		Paused    bool
@@ -166,6 +169,19 @@ func (a *app) syncHTTP(w http.ResponseWriter, r *http.Request, name string) {
 		if root == "" {
 			bad(errors.New("本地同步还没开"))
 			return
+		}
+		if body.Sub != "" {
+			// 只认最外层的一个名字：带斜杠、点点的一律不认，免得被用来打开同步文件夹以外的地方
+			if strings.ContainsAny(body.Sub, `/\`) || body.Sub == "." || body.Sub == ".." {
+				bad(errors.New("文件夹名字不对"))
+				return
+			}
+			sub := filepath.Join(root, body.Sub)
+			if st, err := os.Stat(sub); err != nil || !st.IsDir() {
+				bad(errors.New("电脑上还没有这个文件夹，等它同步完再打开"))
+				return
+			}
+			root = sub
 		}
 		done(openFolder(root))
 	case "choose":

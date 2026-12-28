@@ -400,50 +400,82 @@ i.dv-red { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; bor
 @media (max-width: 1100px) { .rv-list { width: 190px; } }
 @media (max-width: 760px) { .rv-split { flex-direction: column; } .rv-list { width: auto; max-height: 160px; border-right: 0; border-bottom: 1px solid var(--line); } .rv-doc-b { min-height: 360px; } }
 
-/* ── 本地同步（只在 RTQEN 桌面客户端里有，SyncView.tsx）：左边栏那一项后面的小圆点，和右边整块的设置页 ── */
+/* ── 本地同步（只在 RTQEN 桌面客户端里有，SyncView.tsx）。样子参考的是钉钉的本地同步：文件夹图标上带同步标记，同步管理分三个页签、一行一个文件夹 ── */
+/* 小圆点：左边栏那一项、工具条「同步管理」按钮后面 */
 .dv-sy-dot { margin-left: auto; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-.dv-sy-dot.warn { background: #D9822B; } .dv-sy-dot.bad { background: var(--brand); } .dv-sy-dot.off { background: var(--line-strong); }
-.dv-sy { flex: 1; min-height: 0; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
-.dv-sy-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 34px; }
-.dv-sy-st { display: flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink-3); }
+.dv-sy-dot.busy { background: var(--accent); } .dv-sy-dot.warn { background: #D9822B; } .dv-sy-dot.bad { background: var(--brand); }
+.dv-sy-dot.paused, .dv-sy-dot.off { background: var(--line-strong); }
+.dv-sy-mgr { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.dv-sy-mgr .dv-sy-dot { margin-left: 2px; }
+/* 文件夹（或文件）图标右下角的标记：对勾是同步好了，转圈是正在同步，i 是有没同步上的，叉是出错，两竖是暂停 */
+.dv-fold, .dv-sy-ft { position: relative; }
+.dv-sy-ft { display: inline-flex; flex-shrink: 0; }
+.dv-sy-mark { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--ok); color: #fff; box-shadow: 0 0 0 2px #fff; }
+.dv-sy-mark.busy { background: var(--accent); } .dv-sy-mark.busy svg { animation: dv-sy-spin 1.4s linear infinite; }
+.dv-sy-mark.warn { background: #D9822B; } .dv-sy-mark.bad { background: var(--brand); } .dv-sy-mark.paused { background: var(--ink-4); }
+.dv-fold.big .dv-sy-mark { width: 18px; height: 18px; right: -5px; bottom: -5px; }
+@keyframes dv-sy-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dv-sy-mark.busy svg { animation: none; } }
+/* 资料夹列表里，文件夹那一行的「同步到电脑 / 取消同步」 */
+.dv-sy-tog { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; font: inherit; font-size: 13.5px; color: var(--ink-3); cursor: pointer; white-space: nowrap; }
+.dv-sy-tog:hover { color: var(--ink); text-decoration: underline; }
+.dv-sy-tog.go { color: #6F5BFF; } .dv-sy-tog.go:hover { color: var(--fs-primary, var(--accent)); }
+/* 同步管理这一页 */
+.dv-sy { flex: 1; min-height: 0; padding: 10px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+.dv-sy-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 40px; border-bottom: 1px solid var(--line); }
+.dv-sy-tabs { display: flex; align-self: stretch; gap: 22px; }
+.dv-sy-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0 2px; font: inherit; font-size: 14.5px; color: var(--ink-3); cursor: pointer; }
+.dv-sy-tabs button:hover { color: var(--ink); }
+.dv-sy-tabs button.on { color: var(--ink); font-weight: 600; }
+.dv-sy-tabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--fs-primary, var(--accent)); }
+.dv-sy-top-a { margin-left: auto; display: flex; align-items: center; gap: 12px; padding: 4px 0; }
+.dv-sy-st { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-3); }
 .dv-sy-st b { font-weight: 600; color: var(--ink); }
 .dv-sy-st > i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex-shrink: 0; }
-.dv-sy-st.ok > i { background: var(--ok); } .dv-sy-st.warn > i { background: #D9822B; } .dv-sy-st.bad > i { background: var(--brand); }
+.dv-sy-st.ok > i { background: var(--ok); } .dv-sy-st.busy > i { background: var(--accent); } .dv-sy-st.warn > i { background: #D9822B; } .dv-sy-st.bad > i { background: var(--brand); }
 .dv-sy-st.bad b { color: var(--brand-fg); }
-.dv-sy-top-a { margin-left: auto; display: flex; gap: 8px; }
 .dv-sy .dvx-btn { min-width: 0; height: 32px; padding: 0 14px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .dv-sy-msg { padding: 9px 12px; border-radius: 8px; background: #FFF6E8; color: #8A5A12; font-size: 12.5px; line-height: 1.6; }
 .dv-sy-msg.bad { background: var(--brand-bg); color: var(--brand-fg); }
 .dv-sy-ask { padding: 14px 16px; border: 1px solid #F0D5A8; border-radius: 10px; background: #FFFAF1; font-size: 13px; line-height: 1.7; }
 .dv-sy-ask b { font-size: 14px; font-weight: 600; }
 .dv-sy-ask p { margin: 4px 0 0; }
+.dv-sy-cur { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 8px; background: var(--bg-soft); font-size: 13px; }
+.dv-sy-cur small { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dv-sy-cur .dv-prog > i { background: var(--accent); }
+/* 一行一个文件夹（或一个文件）：图标、名字和下面一行小字、右边的操作 */
+.dv-sy-rows { display: flex; flex-direction: column; }
+.dv-sy-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border-bottom: 1px solid #EFEFEF; }
+.dv-sy-row:last-child { border-bottom: 0; }
+.dv-sy-row:hover { background: #FAFAFB; }
+.dv-sy-row.pick { cursor: pointer; } .dv-sy-row.pick.on { background: #F4F2FF; }
+.dv-sy-row > input { width: 15px; height: 15px; margin: 0 0 0 2px; flex-shrink: 0; accent-color: var(--fs-primary, var(--accent)); cursor: pointer; }
+.dv-sy-row .dv-fold.plain { background: #F1F2F5; color: var(--ink-3); }
+.dv-sy-row-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dv-sy-row-t b { font-size: 14px; font-weight: 500; }
+.dv-sy-row-t small { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-sy-row-t small.warn { color: #8A5A12; }
+.dv-sy-row-a { flex-shrink: 0; display: flex; gap: 14px; }
+.dv-sy-row-a button { border: 0; padding: 0; background: none; font: inherit; font-size: 13.5px; color: #6F5BFF; cursor: pointer; white-space: nowrap; }
+.dv-sy-row-a button:hover { color: var(--fs-primary, var(--accent)); text-decoration: underline; }
+.dv-sy-row-a button:last-child:not(:only-child) { color: var(--ink-3); }
+.dv-sy-row-a button:disabled { opacity: .5; cursor: default; }
 .dv-sy-cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .dv-sy-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dv-sy-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .dv-sy-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .dv-sy-card h3 .dv-link { margin-left: auto; color: var(--accent); font-weight: 400; }
+.dv-sy-card .dv-sy-row { padding-left: 0; padding-right: 0; }
+.dv-sy-card .dv-sy-row.pick { padding-left: 6px; padding-right: 6px; border-radius: 6px; }
 .dv-sy-n { font-style: normal; font-size: 11.5px; font-weight: 600; padding: 0 7px; border-radius: 9px; background: #FFF0D9; color: #8A5A12; line-height: 18px; font-variant-numeric: tabular-nums; }
 .dv-sy-p { margin: 0 0 6px; font-size: 13px; line-height: 1.7; }
 .dv-sy-rules { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.9; color: var(--ink-2); }
 .dv-sy-path { display: flex; align-items: center; gap: 8px; }
 .dv-sy-path code { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 6px; background: var(--bg-soft); font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12.5px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dv-sy-cur { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.dv-sy-cur small { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.dv-sy-cur .dv-prog > i { background: var(--accent); }
-.dv-sy-picks { display: flex; flex-direction: column; }
-.dv-sy-picks label { display: flex; align-items: center; gap: 9px; min-height: 34px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--line-soft); }
-.dv-sy-picks label:last-child { border-bottom: 0; }
-.dv-sy-picks input { width: 15px; height: 15px; margin: 0; flex-shrink: 0; accent-color: var(--fs-primary, var(--accent)); cursor: pointer; }
-.dv-sy-picks em { margin-left: auto; flex-shrink: 0; font-style: normal; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.dv-sy-acts { display: flex; gap: 8px; margin-top: 10px; }
-.dv-sy-acts:empty { display: none; }
-.dv-sy-foot { margin: 0; padding: 0 2px; font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 10px; }
-.dv-sy-foot .dv-link { color: var(--brand-fg); }
+.dv-sy-acts { display: flex; gap: 8px; }
+.dv-sy-card .dv-sy-acts, .dv-sy-ask .dv-sy-acts { margin-top: 10px; }
 .dv-sy-none { margin: 0; font-size: 12.5px; color: var(--ink-3); }
-.dv-sy-list { display: flex; flex-direction: column; }
-.dv-sy-list > div { display: flex; flex-direction: column; gap: 1px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; min-width: 0; }
-.dv-sy-list > div:last-child { border-bottom: 0; padding-bottom: 0; }
-.dv-sy-list small { font-size: 12px; color: var(--ink-3); }
-.dv-sy-list small b { font-weight: 500; color: #8A5A12; }
-@media (max-width: 980px) { .dv-sy-cols { grid-template-columns: minmax(0, 1fr); } }
+.dv-sy-none.pad { padding: 18px 8px; }
+@media (max-width: 980px) { .dv-sy-cols { grid-template-columns: minmax(0, 1fr); } .dv-sy-row-a { gap: 10px; } }

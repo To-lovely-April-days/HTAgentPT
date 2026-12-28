@@ -13,7 +13,7 @@ import { FileTile } from '../../components/FileTypeIcon';
 import { DocPreviewModal } from '../chat/ResultCards';
 import { FileView } from '../../components/FileView';
 import { pickedFromDrop, uploadOne, type Picked } from './driveUpload';
-import { SyncView, syncTone, useSyncStatus } from './SyncView';
+import { SyncMark, SyncView, confirmUnsync, syncCall, syncTone, topStatus, useSyncStatus } from './SyncView';
 import '../../styles/drive.css';
 
 // ── 小工具 ───────────────────────────────────────────
@@ -708,6 +708,8 @@ export default function FilesPage() {
     return () => { alive = false; };
   }, []);
   const sync = useSyncStatus(inClient, view.kind === 'sync');
+  // 同步还没开过时，在列表里对着某个文件夹点了「同步到电脑」：带着它去「本地同步」那一页，先在那里看清放在哪、再开启
+  const [syncPreset, setSyncPreset] = useState<string | null>(null);
   // 客户端菜单里点「本地同步…」：main.tsx 的 RtqenBridge 先把人带到资料夹，再用这个记号 / 这个事件叫这一页切过去
   useEffect(() => {
     const show = () => { try { sessionStorage.removeItem('rtqen.openSync'); } catch { /* 存不了就算了 */ } setView({ kind: 'sync' }); setSel(null); };
@@ -984,7 +986,7 @@ export default function FilesPage() {
       {inClient && (
         <div className={'dv-tr' + (view.kind === 'sync' ? ' on' : '')}>
           <span className="dv-caret" />
-          <button type="button" className="dv-tr-b" onClick={() => go({ kind: 'sync' })}>
+          <button type="button" className="dv-tr-b" onClick={() => { setSyncPreset(null); go({ kind: 'sync' }); }}>
             <Icon name="refresh" size={15} /><span className="dv-ell">本地同步</span>
             {sync.data?.sync.enabled && <i className={'dv-sy-dot ' + syncTone(sync.data.sync)} title={sync.data.sync.text} />}
           </button>
@@ -1043,6 +1045,19 @@ export default function FilesPage() {
   const downloadMany = async (list: DriveFileRow[]) => {
     for (const f of list) { try { await download(`/api/files/${f.id}`, f.fileName); } catch (e) { setError(errText(e, `「${f.fileName}」下载失败`)); } }
   };
+  // 本地同步（只在 RTQEN 客户端里）：自己资料夹最外层的文件夹可以同步到这台电脑。客户端报上来的 tops 就是这些文件夹，对得上号的才有同步这回事
+  const syncState = inClient && viewingMine ? sync.data?.sync : undefined;
+  const syncable = (id: string) => !!syncState && syncState.phase !== 'need_login' && syncState.tops.some((t) => t.id === id);
+  const setTopSync = async (f: DriveFolderRow, on: boolean) => {
+    const st = syncState;
+    if (!st) return;
+    if (on && !st.enabled) { setSyncPreset(f.id); go({ kind: 'sync' }); return; }
+    if (!on && !confirmUnsync(f.name)) return;
+    const ids = st.tops.filter((t) => t.picked && t.id !== f.id).map((t) => t.id);
+    if (on) ids.push(f.id);
+    try { await syncCall('picks', { picks: ids, rootFiles: st.rootFiles }); } catch (e) { setError(e instanceof Error ? e.message : '没改成'); }
+    sync.reload();
+  };
   // 「本地同步」这一页没有搜索、上传这些，整条不要
   const bar = view.kind === 'sync' ? null : (
     <div className="dvx-bar">
@@ -1064,6 +1079,11 @@ export default function FilesPage() {
             <button type="button" className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} aria-label="列表" title="列表"><Icon name="list" size={16} /></button>
             <button type="button" className={layout === 'grid' ? 'on' : ''} onClick={() => setLayout('grid')} aria-label="大图标" title="大图标"><Icon name="grid" size={16} /></button>
           </span>
+        )}
+        {view.kind === 'drive' && viewingMine && inClient && (
+          <button type="button" className="dvx-btn dv-sy-mgr" title="本地同步：哪些文件夹在和这台电脑同步、同步记录、设置" onClick={() => { setSyncPreset(null); go({ kind: 'sync' }); }}>
+            <Icon name="refresh" size={15} />同步管理{syncState?.enabled && <i className={'dv-sy-dot ' + syncTone(syncState)} />}
+          </button>
         )}
         {view.kind === 'drive' && viewingMine && (
           <button type="button" className="dvx-btn" disabled={checkedFiles.length === 0} title={checkedFiles.length ? `删除勾上的 ${checkedFiles.length} 个文件` : '先在列表里勾上文件'}
@@ -1121,14 +1141,22 @@ export default function FilesPage() {
       </div>
     );
   };
-  const folderRow = (f: DriveFolderRow) => (
+  const folderRow = (f: DriveFolderRow) => {
+    const can = syncable(f.id);
+    const ss = can ? topStatus(syncState, f.id) : null;
+    return (
     <div key={f.id} className="dv-row dvx-r" onClick={() => go({ kind: 'drive', owner: view.kind === 'drive' ? view.owner : null, folder: f.id })}>
       <span className="dvx-ck" />
       <div className="dv-c-name">
-        <span className="dv-fold"><Icon name="folder" size={16} /></span>
-        <div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{f.name}</span></span><span className="dv-sub">{f.files} 个文件{f.pending > 0 ? ` · ${f.pending} 份待审核` : ''}</span></div>
+        <span className="dv-fold"><Icon name="folder" size={16} />{ss && <SyncMark tone={ss.tone} />}</span>
+        <div className="dv-c-t"><span className="dv-c-n"><span className="dv-ell">{f.name}</span></span><span className="dv-sub">{f.files} 个文件{f.pending > 0 ? ` · ${f.pending} 份待审核` : ''}{ss ? ` · ${ss.text}` : ''}</span></div>
       </div>
-      <span /><span /><span className="dvx-scope" />
+      <span /><span />
+      <span className="dvx-scope" onClick={(e) => e.stopPropagation()}>
+        {can && (ss
+          ? <button type="button" className="dv-sy-tog" title="不再让这个文件夹和电脑上那一份互相跟着变；两边的文件都不动" onClick={() => void setTopSync(f, false)}>取消同步</button>
+          : <button type="button" className="dv-sy-tog go" title="在这台电脑上放一份，两边互相跟着变" onClick={() => void setTopSync(f, true)}><Icon name="refresh" size={13} />同步到电脑</button>)}
+      </span>
       <span className="dvx-ops" onClick={(e) => e.stopPropagation()}>
         {viewingMine && <>
           <button type="button" onClick={() => setDlg({ kind: 'renameFolder', f })}>修改名称</button>
@@ -1137,11 +1165,12 @@ export default function FilesPage() {
         </>}
       </span>
     </div>
-  );
+    );
+  };
 
   let middle: React.ReactNode;
   if (view.kind === 'sync') {
-    middle = <SyncView data={sync.data} reload={sync.reload} />;
+    middle = <SyncView data={sync.data} reload={sync.reload} preset={syncPreset} onOpenWeb={(id) => go({ kind: 'drive', owner: null, folder: id })} />;
   } else if (view.kind === 'trash') {
     const rows = trash.data ?? [];
     middle = (
@@ -1276,7 +1305,7 @@ export default function FilesPage() {
             <div className="dv-grid sc">
               {chip === 'all' && folderRows.map((f) => (
                 <button key={f.id} type="button" className="dv-card" onClick={() => go({ kind: 'drive', owner: view.owner, folder: f.id })}>
-                  <span className="dv-fold big"><Icon name="folder" size={26} /></span><b className="dv-ell">{f.name}</b><span className="dv-sub">{f.files} 个文件</span>
+                  <span className="dv-fold big"><Icon name="folder" size={26} />{syncable(f.id) && topStatus(syncState, f.id) && <SyncMark tone={topStatus(syncState, f.id)!.tone} />}</span><b className="dv-ell">{f.name}</b><span className="dv-sub">{f.files} 个文件</span>
                 </button>
               ))}
               {shownFiles.map((f) => (
