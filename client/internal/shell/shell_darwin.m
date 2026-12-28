@@ -72,6 +72,7 @@ static NSString *str(const char *s) { return s ? [NSString stringWithUTF8String:
 - (void)menuRetry:(id)sender { rtqenMenu("retry"); }
 - (void)menuAbout:(id)sender { rtqenMenu("about"); }
 - (void)menuSync:(id)sender { rtqenMenu("sync"); }
+- (void)menuGuide:(id)sender { rtqenMenu("guide"); }
 - (void)menuForget:(id)sender {
     NSAlert *a = [NSAlert new];
     a.messageText = @"退出这台电脑的登录？";
@@ -143,6 +144,13 @@ static NSString *str(const char *s) { return s ? [NSString stringWithUTF8String:
     winItem.submenu = win;
     [bar addItem:winItem];
     NSApp.windowsMenu = win;
+
+    // 帮助：只有「使用教程」一项，打开的是公司系统网页里那套教程（和右上角的 ? 是同一个）
+    NSMenuItem *helpItem = [NSMenuItem new];
+    NSMenu *help = [[NSMenu alloc] initWithTitle:@"帮助"];
+    [help addItem:[self item:@"使用教程" action:@selector(menuGuide:) key:@"" target:self]];
+    helpItem.submenu = help;
+    [bar addItem:helpItem];
 
     NSApp.mainMenu = bar;
 }

@@ -254,6 +254,10 @@ func main() {
 				// 同步的设置在网页的资料夹里（左边栏「本地同步」，右边整块切过去）：叫页面自己切过去。
 				// 页面还是老版本（公司服务器没更新）、或者现在显示的不是公司系统（还在登录页、报错页）时，没有那个记号，照旧弹自带的小窗口。
 				shell.Eval(`if (window.__rtqenSyncInPage) window.dispatchEvent(new Event("rtqen-open-sync")); else window.open("/__rtqen/ui/sync.html","rtqen_sync","width=560,height=720")`)
+			case "guide":
+				// 使用教程是公司系统网页里的（和右上角的 ? 是同一个）：叫页面自己打开。
+				// 页面上有教程可看时会留一个记号；没有（还在登录页、报错页，账号用不了资料夹，或者公司服务器的网页还没更新）就说一句，不让这一下点了没反应。
+				shell.Eval(`if (window.__rtqenGuideInPage) window.dispatchEvent(new Event("rtqen-open-guide")); else alert("这里打不开使用教程。\n\n使用教程讲的是资料夹怎么用，登录进公司系统、账号能用资料夹时才有。")`)
 			case "about":
 				shell.Eval(`window.open("/__rtqen/ui/about.html","rtqen_about","width=460,height=560")`)
 			}

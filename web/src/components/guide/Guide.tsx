@@ -69,6 +69,18 @@ export function GuideHost({ groups, here, paths, canTry = true, tour = false }: 
     return () => window.removeEventListener('keydown', key);
   }, []);
 
+  // RTQEN 桌面客户端菜单里的「使用教程」：客户端往页面里发一个 rtqen-open-guide 事件，这里把教程打开。
+  // window.__rtqenGuideInPage 是告诉客户端「这一页有教程可看」；没有这个记号时客户端自己说一句打不开。
+  const any = steps.length > 0;
+  useEffect(() => {
+    if (!any) return;
+    const w = window as unknown as { __rtqenGuideInPage?: boolean };
+    const open = () => guide.open();
+    w.__rtqenGuideInPage = true;
+    window.addEventListener('rtqen-open-guide', open);
+    return () => { w.__rtqenGuideInPage = false; window.removeEventListener('rtqen-open-guide', open); };
+  }, [any]);
+
   const start = useMemo(() => {
     if (steps.length === 0) return 0;
     const byId = (id: string | null) => (id ? steps.findIndex((s) => s.id === id) : -1);

@@ -81,6 +81,7 @@ const (
 	cmdForget = 0x1010
 	cmdAbout  = 0x1020
 	cmdSync   = 0x1030
+	cmdGuide  = 0x1040
 
 	spiGetWorkArea = 0x0030
 )
@@ -199,6 +200,11 @@ func wndProc(h, m, wp, lp uintptr) uintptr {
 				go opts.OnMenu("sync")
 			}
 			return 0
+		case cmdGuide:
+			if opts.OnMenu != nil {
+				go opts.OnMenu("guide")
+			}
+			return 0
 		case cmdForget:
 			if messageBox(h, "退出这台电脑的登录？", "这台电脑上存的钥匙会删掉。下次打开要重新用账号和口令登录。", mbOKCancel|mbIconWarning) == idOK && opts.OnMenu != nil {
 				go opts.OnMenu("forget")
@@ -288,6 +294,8 @@ func Run(o Options) {
 		pAppendMenu.Call(menu, mfString, cmdSync, uintptr(unsafe.Pointer(u16("本地同步…"))))
 		pAppendMenu.Call(menu, mfString, cmdRetry, uintptr(unsafe.Pointer(u16("重新连接"))))
 		pAppendMenu.Call(menu, mfString, cmdForget, uintptr(unsafe.Pointer(u16("退出这台电脑的登录…"))))
+		pAppendMenu.Call(menu, mfSeparator, 0, 0)
+		pAppendMenu.Call(menu, mfString, cmdGuide, uintptr(unsafe.Pointer(u16("帮助：使用教程"))))
 		pAppendMenu.Call(menu, mfString, cmdAbout, uintptr(unsafe.Pointer(u16("关于 "+o.Title))))
 	}
 	pShowWindow.Call(hwnd, swShow)
