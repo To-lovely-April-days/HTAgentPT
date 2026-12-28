@@ -10,7 +10,7 @@ public interface IRemoteKeyService
     /// <summary>导入：名字或地址已经有的跳过，不覆盖。</summary>
     Task<RemoteKeyImportResult> ImportAsync(RemoteKeyImport file, CancellationToken ct = default);
     Task RevokeAsync(Guid id, CancellationToken ct = default);
-    /// <summary>给这个人的这台电脑发一把钥匙，返回配置原文。同一台电脑再来，拿回的还是原来那把。</summary>
+    /// <summary>给这个人的这台电脑发一把钥匙，返回配置原文。同一台电脑再来，拿回的还是原来那把。登记的电脑满了，最早登记的那台自动被挤掉（钥匙收回）。</summary>
     Task<string> IssueAsync(Guid userId, string username, string deviceId, string? deviceName, string? ip, CancellationToken ct = default);
     /// <summary>门铃钥匙的地址，和要拦的地址（没发出去的、收回了的）。有缓存，改动后立刻失效。</summary>
     Task<RemoteGate> GateAsync(CancellationToken ct = default);

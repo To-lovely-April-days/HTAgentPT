@@ -144,12 +144,14 @@ func (a *app) enrollVia(ctx context.Context, door *wgconf.Conf, body []byte) (js
 }
 
 // revoked 公司服务器说这台电脑的钥匙被收回了：删掉钥匙，回到登录页，页面上说清楚原因。
+// 收回有两种，这里分不出来：这个账号登记的电脑满了、又在别的电脑上登录，最早登记的这台被挤掉；或者管理员在后台收回的。
+// 两种都是重新登录就能接着用（重新登录时登记要是还满着，会再挤掉另一台最早登记的）。
 func (a *app) revoked() {
 	if !a.revoking.CompareAndSwap(false, true) {
 		return
 	}
 	defer a.revoking.Store(false)
 	log.Printf("公司服务器说这台电脑的钥匙被收回了")
-	a.setNotice("这台电脑的使用资格被管理员收回了。重新登录可以再申请；登录不了请联系管理员。")
+	a.setNotice("这台电脑的登录失效了：这个账号登记的电脑满了以后又在别的电脑上登录，最早登记的这台被挤掉了（也可能是管理员收回的）。重新登录就能接着用。")
 	a.forget()
 }

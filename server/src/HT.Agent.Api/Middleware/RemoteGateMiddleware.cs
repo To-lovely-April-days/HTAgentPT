@@ -34,7 +34,7 @@ public class RemoteGateMiddleware(RequestDelegate next)
                 // 客户端看到这个头，就知道是自己的钥匙被收回了，会把钥匙删掉、回到登录页
                 ctx.Response.Headers["X-Rtqen-Key"] = "revoked";
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await ctx.Response.WriteAsJsonAsync(new { code = "REMOTE_KEY_REVOKED", message = "这台电脑的使用资格已经被收回了，请联系管理员" });
+                await ctx.Response.WriteAsJsonAsync(new { code = "REMOTE_KEY_REVOKED", message = "这台电脑的登录已经失效了，请重新登录" });
                 return;
             }
         }

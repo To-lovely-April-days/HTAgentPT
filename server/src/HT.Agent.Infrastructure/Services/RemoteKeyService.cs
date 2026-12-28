@@ -32,8 +32,15 @@ public class RemoteGateCache
 
 public class RemoteKeyService(AppDbContext db, RemoteGateCache cache, IAuditWriter audit, ICurrentUser me) : IRemoteKeyService
 {
-    /// <summary>一个账号最多在几台电脑上登记：防止一个账号把备用钥匙领光。</summary>
+    /// <summary>一个账号最多同时在几台电脑上登记。满了再在新电脑上登录，不拦：最早登记的那台自动被挤掉（收回它的钥匙）。</summary>
     private const int MaxDevices = 3;
+
+    /// <summary>
+    /// 一个账号 24 小时里最多有几把钥匙被收回（挤掉的、管理员收回的都算），到了就不再挤。
+    /// 被挤掉的钥匙不能再发给别人，等于用掉一把备用钥匙；备用钥匙是所有人共用的，
+    /// 不能让一个账号来回换电脑、或者一个出了毛病的客户端（每次打开都当自己是新电脑）把它耗光。
+    /// </summary>
+    private const int MaxRevokedPerDay = 5;
 
     public async Task<RemoteKeyOverview> OverviewAsync(CancellationToken ct = default)
     {
@@ -130,9 +137,16 @@ public class RemoteKeyService(AppDbContext db, RemoteGateCache cache, IAuditWrit
         var mine = await db.RemoteKeys.AsNoTracking()
             .Where(k => !k.IsDoor && k.UserId == userId && k.RevokedAt == null).ToListAsync(ct);
         if (mine.FirstOrDefault(k => k.DeviceId == deviceId) is { Conf: { } existing }) return existing;
+        // 登记满了：这次登录会把最早登记的那台挤掉。先看这一天里已经收回了几把，太多就不再挤
         if (mine.Count >= MaxDevices)
-            throw new DomainRuleException("REMOTE_TOO_MANY_DEVICES",
-                $"这个账号已经在 {MaxDevices} 台电脑上登记过了。请联系管理员收回不用的那台，再来登录。");
+        {
+            var since = DateTimeOffset.UtcNow.AddDays(-1);
+            var recent = await db.RemoteKeys.AsNoTracking()
+                .CountAsync(k => !k.IsDoor && k.UserId == userId && k.RevokedAt != null && k.RevokedAt > since, ct);
+            if (recent >= MaxRevokedPerDay)
+                throw new DomainRuleException("REMOTE_TOO_MANY_SWITCHES",
+                    $"这个账号一天之内已经换了 {recent} 次电脑，暂时不能再在新电脑上登录。请先在已经登记的电脑上用，明天再试；着急的话请联系管理员收回一台不用的。");
+        }
 
         // 两个人同时来领：谁先把「还没人领」的那一行改成自己的谁拿走，另一个换下一把再试
         for (var attempt = 0; attempt < 5; attempt++)
@@ -151,14 +165,46 @@ public class RemoteKeyService(AppDbContext db, RemoteGateCache cache, IAuditWrit
                     .SetProperty(k => k.DeviceName, deviceName)
                     .SetProperty(k => k.IssuedAt, now), ct);
             if (written != 1) continue;
+            // 先领到新钥匙、再挤旧的：备用钥匙发完了的话上面已经报错，不会白白挤掉一台
+            var evicted = await EvictOldestAsync(userId, username, free.Id, ip, ct);
             cache.Clear();
             await audit.WriteAsync(new AuditEntry("remote.key.issue", AuditResult.Success,
                 UserId: userId, Username: username,
                 TargetType: "remote_key", TargetId: free.Id.ToString(),
-                Detail: new { free.Name, free.Address, deviceId, deviceName }, Ip: ip), ct);
+                Detail: new { free.Name, free.Address, deviceId, deviceName, evicted }, Ip: ip), ct);
             return free.Conf ?? "";
         }
         throw new DomainRuleException("REMOTE_BUSY", "同时登录的人太多，请再点一次登录");
+    }
+
+    /// <summary>
+    /// 这个账号手里的钥匙超过 MaxDevices 把时，从最早登记的开始收回，直到不超；刚发的那一把（keep）不动。
+    /// 钥匙上没记「最后一次用是什么时候」，所以按登记的先后挤。被挤掉的那台下次打开会回到登录页，重新登录就能接着用。
+    /// 返回被挤掉的电脑名（记进日志）。
+    /// </summary>
+    private async Task<List<string>> EvictOldestAsync(Guid userId, string username, Guid keep, string? ip, CancellationToken ct)
+    {
+        var others = await db.RemoteKeys.AsNoTracking()
+            .Where(k => !k.IsDoor && k.UserId == userId && k.RevokedAt == null && k.Id != keep)
+            .OrderBy(k => k.IssuedAt).ThenBy(k => k.Name)
+            .Select(k => new { k.Id, k.Name, k.Address, k.DeviceId, k.DeviceName })
+            .ToListAsync(ct);
+        var names = new List<string>();
+        foreach (var old in others.Take(Math.Max(0, others.Count + 1 - MaxDevices)))
+        {
+            var now = DateTimeOffset.UtcNow;
+            // 同一个账号两台新电脑同时登录：谁先把这一行改成「收回」谁算数，另一个不重复记
+            var done = await db.RemoteKeys
+                .Where(k => k.Id == old.Id && k.RevokedAt == null)
+                .ExecuteUpdateAsync(x => x.SetProperty(k => k.RevokedAt, now), ct);
+            if (done != 1) continue;
+            names.Add(old.DeviceName ?? old.Name);
+            await audit.WriteAsync(new AuditEntry("remote.key.evict", AuditResult.Success,
+                UserId: userId, Username: username,
+                TargetType: "remote_key", TargetId: old.Id.ToString(),
+                Detail: new { old.Name, old.Address, deviceId = old.DeviceId, deviceName = old.DeviceName }, Ip: ip), ct);
+        }
+        return names;
     }
 
     public async Task<RemoteGate> GateAsync(CancellationToken ct = default)
