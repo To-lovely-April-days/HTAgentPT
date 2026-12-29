@@ -20,6 +20,11 @@
 同一批题用两种问法各问一遍（要它报 0–1000 的比例、要它报像素），看哪种问法它写得稳。
 另有几道「界面上根本没有这个东西」的题，看它会不会硬指一个地方。
 
+拿真软件的截图测（截图大小不限，PNG、JPG 都行）：
+    python3 locate_test.py pack 放截图的文件夹 /tmp/real-shots.json     # 文件夹里要有 labels.json，写法见 pack 的说明
+    python3 locate_test.py ask /tmp/real-shots.json
+截图里可能有公司资料：放截图的文件夹和打出来的题目文件都不要放进代码仓库。
+
 另：python3 locate_test.py html 目录  —— 只把 6 个界面写成网页文件，自己用浏览器打开看。
 """
 import base64
@@ -285,12 +290,12 @@ PROMPTS = [
 ]
 
 
-def call(url, model, png_b64, say, system):
+def call(url, model, png_b64, say, system, mime="image/png"):
     body = {"model": model, "temperature": 0, "max_tokens": 80, "stream": False,
             "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": [{"type": "text", "text": say},
-                                                      {"type": "image_url", "image_url": {"url": "data:image/png;base64," + png_b64}}]}]}
+                                                      {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (mime, png_b64)}}]}]}
     req = urllib.request.Request(url.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     t = time.time()
     with urllib.request.urlopen(req, timeout=180) as r:
@@ -333,7 +338,10 @@ def ask(path):
     model = os.environ.get("LOCATE_MODEL", "Qwen/Qwen3.8-27B")
     par = max(1, min(8, int(os.environ.get("LOCATE_PARALLEL", "3"))))
     data = json.load(open(path, encoding="utf-8"))
-    w, h = data["w"], data["h"]
+
+    def size(s):       # 真截图每张大小不一样，写在各自那一张里；自己画的 6 张共用一个大小
+        return s.get("w") or data["w"], s.get("h") or data["h"]
+
     jobs = []
     for s in data["shots"]:
         for key, say in s["asks"]:
@@ -344,7 +352,7 @@ def ask(path):
 
     # 先问一道：模型收不收图片、接口通不通，一上来就知道
     try:
-        first, _ = call(url, model, jobs[0][0]["png"], jobs[0][2], PROMPTS[0][1](w, h))
+        first, _ = call(url, model, jobs[0][0]["png"], jobs[0][2], PROMPTS[0][1](*size(jobs[0][0])), jobs[0][0].get("mime", "image/png"))
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:500]
         print("\n模型没有接这张图（HTTP %d）。多半是这个模型不收图片，或者启动时关掉了看图。\n接口的原话：%s" % (e.code, detail))
@@ -356,25 +364,24 @@ def ask(path):
 
     saved, lines = [], []
     for pname, build in PROMPTS:
-        system = build(w, h)
-
-        def one(job):
+        def one(job, build=build):
             s, key, say = job
-            box = s["boxes"].get(key) if key else None
+            w, h = size(s)
+            row = {"screen": s["name"], "say": say, "key": key, "box": s["boxes"].get(key) if key else None, "w": w, "h": h}
             try:
-                reply, sec = call(url, model, s["png"], say, system)
+                reply, sec = call(url, model, s["png"], say, build(w, h), s.get("mime", "image/png"))
             except Exception as e:
-                return {"screen": s["name"], "say": say, "key": key, "reply": "（出错：%s）" % e, "sec": 0, "parsed": ("bad",), "box": box}
-            return {"screen": s["name"], "say": say, "key": key, "reply": reply, "sec": sec, "parsed": parse(reply), "box": box}
+                return dict(row, reply="（出错：%s）" % e, sec=0, parsed=("bad",))
+            return dict(row, reply=reply, sec=sec, parsed=parse(reply))
 
         t0 = time.time()
         with ThreadPoolExecutor(par) as ex:
             results = list(ex.map(one, jobs))
-        got, reading = report(pname, data, results, w, h, time.time() - t0)
+        got, reading = report(pname, data, results, time.time() - t0)
         lines.append("  问法「%s」：%s，读法是%s" % (pname, got, reading))
         for r in results:
             r["parsed"] = list(r["parsed"])
-        saved.append({"prompt": pname, "system": system, "reading": reading, "results": results})
+        saved.append({"prompt": pname, "reading": reading, "results": results})
 
     print("\n═══ 两种问法比一比 ═══")
     print("\n".join(lines))
@@ -384,13 +391,13 @@ def ask(path):
     return 0
 
 
-def report(pname, data, results, w, h, total_sec):
+def report(pname, data, results, total_sec):
     """判分、打印一种问法的结果。返回（指对了几道的说法，坐标的读法）。"""
     real = [r for r in results if r["key"]]
     absent = [r for r in results if not r["key"]]
 
     def at(r, fn):
-        return fn(r["parsed"][1], r["parsed"][2], w, h)
+        return fn(r["parsed"][1], r["parsed"][2], r["w"], r["h"])
 
     # 三种读法各算一遍，取对得最多的
     score = []
@@ -445,6 +452,52 @@ def report(pname, data, results, w, h, total_sec):
     return rate(real), reading
 
 
+def image_size(b):
+    """图片的类型、宽、高（只认 PNG 和 JPG，不用装别的包）。"""
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png", int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+    if b[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(b):
+            if b[i] != 0xFF:
+                i += 1
+                continue
+            m = b[i + 1]
+            if m in (0xC0, 0xC1, 0xC2):
+                return "image/jpeg", int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big")
+            if m in (0xFF, 0x01, 0xD8) or 0xD0 <= m <= 0xD7:      # 没有长度的标记
+                i += 1 if m == 0xFF else 2
+                continue
+            i += 2 + int.from_bytes(b[i + 2:i + 4], "big")
+    raise ValueError("只认 PNG 和 JPG")
+
+
+def pack(folder, out):
+    """真软件的截图 → 题目文件。folder 里放截图和 labels.json：
+        [{"file": "erp-录单.png", "name": "ERP 录单", "asks": [{"say": "点「保存」", "box": [x, y, 宽, 高]}], "absent": ["点「导出 Excel」"]}]
+    box 是目标在这张截图上的位置（像素）。截图里可能有公司资料：这个文件夹和打出来的题目文件都不要放进代码仓库。"""
+    labels = json.load(open(os.path.join(folder, "labels.json"), encoding="utf-8"))
+    shots = []
+    for n, item in enumerate(labels, 1):
+        raw = open(os.path.join(folder, item["file"]), "rb").read()
+        mime, w, h = image_size(raw)
+        boxes, asks = {}, []
+        for k, a in enumerate(item.get("asks") or [], 1):
+            x, y, bw, bh = a["box"]
+            x2, y2 = min(w, x + bw), min(h, y + bh)       # 贴着边的框会差零点几个像素，收进图里
+            x, y = max(0, x), max(0, y)
+            bw, bh = x2 - x, y2 - y
+            if bw < 4 or bh < 4:
+                raise SystemExit("%s 第 %d 题的位置不在图里：%s（图 %d×%d）" % (item["file"], k, a["box"], w, h))
+            boxes["a%d" % k] = [x, y, bw, bh]
+            asks.append(["a%d" % k, a["say"]])
+        shots.append({"id": "s%d" % n, "name": item.get("name") or item["file"], "png": base64.b64encode(raw).decode(), "mime": mime,
+                      "w": w, "h": h, "boxes": boxes, "asks": asks, "absent": item.get("absent") or []})
+        print("%s：%d×%d，%d 道题" % (item["file"], w, h, len(asks) + len(shots[-1]["absent"])))
+    json.dump({"shots": shots}, open(out, "w", encoding="utf-8"), ensure_ascii=False)
+    print("题目文件写到 %s" % out)
+
+
 def html(folder):
     os.makedirs(folder, exist_ok=True)
     for sid, name, build, asks, absent in SCREENS:
@@ -458,6 +511,8 @@ if __name__ == "__main__":
         make()
     elif mode == "ask" and len(sys.argv) > 2:
         sys.exit(ask(sys.argv[2]))
+    elif mode == "pack" and len(sys.argv) > 3:
+        pack(sys.argv[2], sys.argv[3])
     elif mode == "html" and len(sys.argv) > 2:
         html(sys.argv[2])
     else:
