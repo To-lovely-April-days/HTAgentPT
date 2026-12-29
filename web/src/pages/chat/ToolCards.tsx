@@ -14,6 +14,7 @@ import { Icon } from '../../components/Icons';
 import { Btn, FootNote, KvList, ResultCard, Tag } from '../../components/Kit';
 import type { Tone } from '../../components/Kit';
 import { SiteIcon, hostOf } from '../../components/SiteIcon';
+import { AuthImage } from '../../components/Common';
 
 // ── 请你确认 ─────────────────────────────────────────
 export function AskCard({ ask, active, onAnswer }: { ask: AskSpec; active: boolean; onAnswer: (text: string) => void }) {
@@ -346,6 +347,34 @@ function ImageCard({ a }: { a: Extract<ToolArtifact, { kind: 'image' }> }) {
   );
 }
 
+/** 图像模型出的图：两张候选并排，点开放大，每张能下载。过了保留期文件被清掉后，图位置显示「图片加载失败」。 */
+function MadeImageCard({ a }: { a: Extract<ToolArtifact, { kind: 'made_image' }> }) {
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = (i: number) => void download(a.images[i].url, a.images[i].name).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'));
+  return (
+    <ResultCard icon="image" title={a.title} sub={msg ?? (a.basedOn ? `在《${a.basedOn}》上改 · ${a.images.length} 张候选` : `${a.images.length} 张候选`)}
+      foot={<FootNote>图像模型画的，仅供示意：细节可能和原图有出入，图里的中文字可能不对，不能当图纸用。</FootNote>}>
+      <div className="mi-row">
+        {a.images.map((im, i) => (
+          <figure key={im.url} className="mi-pic">
+            <button type="button" className="mi-img" onClick={() => setZoom(i)} title="点开放大"><AuthImage src={im.url} alt={im.name} /></button>
+            <figcaption><span title={im.name}>{im.name}</span><Btn icon="download" onClick={() => save(i)}>下载</Btn></figcaption>
+          </figure>
+        ))}
+      </div>
+      {zoom !== null && a.images[zoom] && (
+        <div className="img-zoom" role="dialog" aria-label={a.images[zoom].name} onClick={() => setZoom(null)}>
+          <figure onClick={(e) => e.stopPropagation()}>
+            <AuthImage src={a.images[zoom].url} alt={a.images[zoom].name} style={{ maxWidth: '88vw', maxHeight: '82vh', borderRadius: 8, background: '#fff' }} />
+            <figcaption>{a.images[zoom].name}<Btn icon="download" onClick={() => save(zoom)} style={{ marginLeft: 12 }}>下载</Btn><Btn icon="x" onClick={() => setZoom(null)} style={{ marginLeft: 6 }}>关掉</Btn></figcaption>
+          </figure>
+        </div>
+      )}
+    </ResultCard>
+  );
+}
+
 function OcrCard({ a }: { a: Extract<ToolArtifact, { kind: 'ocr' }> }) {
   const [msg, setMsg] = useState<string | null>(null);
   const copy = async () => { try { await navigator.clipboard.writeText(a.text); setMsg('已复制'); } catch { setMsg('复制失败'); } };
@@ -436,6 +465,7 @@ export function ArtifactCards({ items, onSend, messageId }: { items: ToolArtifac
           case 'form': return <FormCard key={i} a={a} onSend={onSend} />;
           case 'lit': return <LitCard key={i} a={a} />;
           case 'image': return <ImageCard key={i} a={a} />;
+          case 'made_image': return <MadeImageCard key={i} a={a} />;
           case 'ocr': return <OcrCard key={i} a={a} />;
           case 'file': return <FileCard key={i} a={a} onSend={onSend} />;
           case 'estimate': return <EstimateCard key={i} a={a} />;

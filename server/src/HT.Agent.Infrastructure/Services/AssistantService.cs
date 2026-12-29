@@ -32,6 +32,7 @@ public sealed class AssistantService(
     IAuditWriter audit,
     ICurrentUser me,
     Clients.SandboxClient sandbox,
+    Clients.ImageGenClient imageGen,
     Clients.OfficeCheckClient officeCheck,
     Clients.BrowserClient browser,
     Clients.BrowserActivity browserActivity,
@@ -144,6 +145,8 @@ public sealed class AssistantService(
         public readonly Dictionary<string, int> FileFails = new();
         /// <summary>流程模拟这一轮没算成的次数：到 3 次就让模型停下来问人。</summary>
         public int SimFails;
+        /// <summary>这次回答里让图像模型出了几轮图（一轮两张）：到 2 轮就不再出，让用户先挑。</summary>
+        public int ImageRounds;
         /// <summary>这次回答里运行过的代码（去掉空白的原文）：一模一样的不再运行。</summary>
         public readonly HashSet<string> PySeen = [];
         /// <summary>这次回答里没做成的运行（报错、该出文件没出、打印的和上次一样），每次的代码有哪些行：同一段改着重跑还是没做成的，最多 Redo.MaxRuns 次。</summary>
@@ -247,6 +250,8 @@ public sealed class AssistantService(
         if (attachmentFiles.Count == 0) { ((HashSet<string>)enabled).Remove("view_image"); ((HashSet<string>)enabled).Remove("translate_file"); }
         else if (enabled.Contains("view_image") && !await visionSwitch.EnabledAsync(ct)) ((HashSet<string>)enabled).Remove("view_image");
         if (!has(PermissionKeys.Translate)) ((HashSet<string>)enabled).Remove("translate_file");
+        // 画图、改图：后台没填图像服务的地址就是没装，不给这个工具（提示词里会让助手如实说做不了）
+        if (enabled.Contains("make_image") && (await imageGen.BaseAsync(ct)).Length == 0) ((HashSet<string>)enabled).Remove("make_image");
         // 技能：只列这个人的角色能用、已启用的（后台「试一试」时只开指定的那一个，或一个都不开）
         // 做文件：运行代码开着时，再看这个人能做哪几种（后台每种一个开关和可用角色）
         var fileKinds = enabled.Contains("run_python") ? await FileKindsAsync(config, me, ct) : new HashSet<string>();
@@ -343,7 +348,7 @@ public sealed class AssistantService(
         {
             for (var i = 0; i < mems.Count; i++) run.MemoryRefs[$"M{i + 1}"] = mems[i].Id;
             var hints = QuestionHints.Build(req.Question, await TermEntriesAsync(ct));
-            messages = [new("system", await SystemPromptAsync(req, attachmentFiles.Select(a => a.FileName).ToList(), promptTools, mems, hints, ct) + SkillsPrompt(skills, req.SkillTest, req.Skill)
+            messages = [new("system", await SystemPromptAsync(req, attachmentFiles.Select(a => a.FileName).ToList(), promptTools, enabled.Contains("make_image"), mems, hints, ct) + SkillsPrompt(skills, req.SkillTest, req.Skill)
                 + (!onDemand || loaded.Contains("make_ppt") ? PptPrompt(pptList, req.PptTemplate) : "") + catalogPrompt
                 + await CurrentPageAsync(req, session.Id, enabled, run, ct) + await DrawingPromptAsync(req, session.Id, ct) + await ProjectPromptAsync(session, ct))];
             messages.AddRange(await HistoryAsync(session.Id, ct));
@@ -799,7 +804,7 @@ public sealed class AssistantService(
                 - 客户询价或需求信息不全、需要回头找客户确认时，用 inquiry_form 生成缺项单：列出已知项和缺的项，缺哪些由你根据需求判断，每项写一句为什么要问。
                 """;
 
-    private async Task<string> SystemPromptAsync(QaRequest req, IReadOnlyList<string> attachments, IReadOnlySet<string> enabled,
+    private async Task<string> SystemPromptAsync(QaRequest req, IReadOnlyList<string> attachments, IReadOnlySet<string> enabled, bool canMakeImage,
         IReadOnlyList<MemoryRow> mems, string hints, CancellationToken ct)
     {
         var company = await db.Companies.AsNoTracking().Where(c => c.Id == me.CompanyId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "本公司";
@@ -904,6 +909,10 @@ public sealed class AssistantService(
             - 界面会把代码块直接展示成能看、能用的样子：```html 是可以预览的网页（做小工具、演示页时用；写完整、能直接运行的单个 HTML，样式和脚本写在里面；可用 React 18、Vue 3、ECharts、Tailwind 的常用 CDN 地址，系统换成内网副本）；
               ```mermaid 只画组件里没有的图（如时序图、状态图）；```json 给数据。公式用 LaTeX：行内 $…$，单独一行 $$…$$。普通问题照常写文字。
             """);
+        // 要「好看」的图（形象、海报、配图）：有图像模型就交给它，没有就如实说做不了——不让助手拿方块、代码硬拼一个出来还说「完成了」
+        sb.AppendLine(canMakeImage
+            ? "- 形象、吉祥物、海报底图、配图、宣传用的效果图这类要好看而不是要准的图：用 make_image 交给图像模型画或改（没加载就先用 find_tools 加载 make_image），不要用 Python、show_block 或 HTML 去拼。它画不准结构和尺寸：工程图、流程图、带尺寸的图、数据图表还是走上面几条，它出的图也不能当图纸用。"
+            : "- 形象、吉祥物、海报、宣传用的效果图这类要靠画的图，你现在做不了（没有图像模型）：如实告诉用户做不了，不要用 Python、show_block 或 HTML 拼一个代替，更不要说「调整完成」。能帮的是用文字给出修改建议，或者画工程示意图、数据图表。");
         if (enabled.Contains("search_standards"))
             sb.AppendLine("""
             - 问到标准、规范、条款（如 GB 150、HG、ASME）时优先用 search_standards，回答写清标准号、版本和条款号。
@@ -1100,6 +1109,25 @@ public sealed class AssistantService(
                 "把本对话上传的图片或扫描件里的文字逐行读出来（手写询价单、拍照的铭牌、扫描页）。PDF/Word 附件直接返回已解析出的文字。",
                 Obj(new() { ["file"] = Str("附件文件名") }, "file")));
         }
+        if (enabled.Contains("make_image"))
+            list.Add(new ToolSpec("make_image",
+                "画图、改图：把要求交给图像模型，一次出 2 张候选图给用户挑。只用于要好看的图——形象、吉祥物、海报底图、配图、宣传用的效果图；"
+                + "工程图、流程图、带尺寸的图、数据图表不要用它（它画不准结构和尺寸）。"
+                + "prompt 用英文写，要具体：画面里有什么、什么风格、什么背景。改图时先写保留什么（Keep the helmet design, the colors and the outfit details），再写改什么，"
+                + "改的地方说到能照着画的程度（the head is much smaller, about one third of the total height; the legs are much longer），不要只写「更好看」。"
+                + "图里要出现的英文字用引号写明；它写不对中文字，图里需要中文字时不要让它写，告诉用户字要另外加。换姿势时写明 exactly two arms and two hands。"
+                + "你看不到它出的图：回答里不要描述图里的细节，请用户自己看、挑一张，要改再说。",
+                Obj(new()
+                {
+                    ["title"] = Str("这张图的中文短名，做文件名用，如「吉祥物-调比例」"),
+                    ["prompt"] = Str("给图像模型的要求：英文、具体"),
+                    ["image"] = Str("要在哪张图上改：本对话附件的文件名，或者这个对话里之前出的图的文件名（接着改时用）。从头画就不填"),
+                    ["shape"] = new Dictionary<string, object>
+                    {
+                        ["type"] = "string", ["enum"] = new[] { "square", "wide", "tall" },
+                        ["description"] = "画幅：square 方图、wide 横图（16:9）、tall 竖图（3:4）。不填：改图跟原图一样，从头画出方图",
+                    },
+                }, "title", "prompt")));
         if (enabled.Contains("translate_file"))
             list.Add(new ToolSpec("translate_file",
                 "整份翻译本对话上传的 Word 文件（保留版式，套用已审定术语），生成译文文件给用户下载。",
@@ -1446,7 +1474,7 @@ public sealed class AssistantService(
         if (run.OnDemand && ToolCatalog.GroupOf(call.Name) is { } callGroup && !run.Loaded.Contains(callGroup.Code) && run.AllTools.Any(t => t.Name == call.Name))
             LoadGroups(run, [callGroup.Code]);
         if (call.Name is "ask_user" or "plan" or "make_ppt" or "run_python" or "chemical_info" or "hazard_lookup" or "process_sim" or "dingtalk_org" or "erp_materials" or "web_search" or "fetch_url" or "compare_documents"
-            or "search_literature" or "propose_lit_task" or "view_image" or "ocr_image" or "translate_file" or "inquiry_form" or "remember" or "forget"
+            or "search_literature" or "propose_lit_task" or "view_image" or "ocr_image" or "make_image" or "translate_file" or "inquiry_form" or "remember" or "forget"
             or "search_prices" or "cost_estimate" or "show_table" or "show_block" or "browser_open" or "browser_read" or "browser_act" or "browser_look"
             && !enabled.Contains(call.Name switch { "ocr_image" => "view_image", "forget" => "remember", "cost_estimate" => "search_prices", "propose_lit_task" => "search_literature",
                 "browser_open" or "browser_read" or "browser_act" => "browser", _ => call.Name }))
@@ -2227,6 +2255,8 @@ public sealed class AssistantService(
                 return await HazardLookupAsync(a, run, emit, label, ct);
             case "make_ppt":
                 return await MakePptAsync(a, run, attachments, emit, label, ct);
+            case "make_image":
+                return await MakeImageAsync(a, run, attachments, emit, label, ct);
             case "process_sim":
                 return await ProcessSimAsync(a, run, emit, label, ct);
             case "dingtalk_org":
@@ -2448,6 +2478,7 @@ public sealed class AssistantService(
         if (enabled.Contains("run_python")) c.Add("写代码计算、作图");
         if (fileKinds.Count > 0) c.Add("做文件（" + string.Join("、", fileKinds.Select(k => k switch { "xlsx" => "Excel", "docx" => "Word", "pptx" => "PPT", "pdf" => "PDF", _ => k })) + "）");
         if (enabled.Contains("process_sim")) c.Add("流程模拟");
+        if (enabled.Contains("make_image")) c.Add("画或改形象、海报这类图（图像模型）");
         if (enabled.Contains("dingtalk_org")) c.Add("查钉钉通讯录里的岗位和部门");
         if (enabled.Contains("erp_materials")) c.Add("查 ERP 物料价格（演示数据）");
         if (enabled.Contains("search_literature")) c.Add("查文献和专利（要汇总很多篇的可以开后台文献任务）");
@@ -2470,7 +2501,7 @@ public sealed class AssistantService(
     }
 
     private static readonly string[] OptionalTools = ["ask_user", "plan", "run_python", "chemical_info", "hazard_lookup", "process_sim", "dingtalk_org", "erp_materials", "web_search", "fetch_url", "compare_documents", "browser",
-        "search_literature", "view_image", "translate_file", "inquiry_form", "search_prices", "show_table", "show_block"];
+        "search_literature", "view_image", "make_image", "translate_file", "inquiry_form", "search_prices", "show_table", "show_block"];
 
     /// <summary>这次能用哪些可选工具：系统设置里开着的、角色在允许名单里的。外部客户只给「请用户确认」。</summary>
     /// <summary>这次能翻看的技能：已启用、角色对得上（空 = 所有内部员工）。后台「试一试」只开指定的那一个（草稿也行），或一个都不开。</summary>
@@ -2964,16 +2995,16 @@ public sealed class AssistantService(
 
     /// <summary>这一轮有没有真的交出文件（文件卡）。</summary>
     private static bool MadeAnyFile(Run run)
-        => run.Artifacts.Any(a => a.GetType().GetProperty("kind")?.GetValue(a) as string == "file");
+        => run.Artifacts.Any(a => a.GetType().GetProperty("kind")?.GetValue(a) as string is "file" or "made_image");
 
     /// <summary>两张卡是不是同一张：里面的东西（设备位号、表的行）有一半以上对得上。哪边没有可比的就只看名字。</summary>
     internal static bool SameContent(HashSet<string>? before, HashSet<string> now)
         => before is null || before.Count == 0 || now.Count == 0 || now.Count(before.Contains) * 2 >= Math.Min(before.Count, now.Count);
 
-    /// <summary>这次画出图了没有：show_block 的卡片，或者运行代码画出的图。</summary>
+    /// <summary>这次画出图了没有：show_block 的卡片、运行代码画出的图，或者图像模型出的图。</summary>
     private static bool DrewAny(Run run)
         => run.Artifacts.Any(a => a.GetType().GetProperty("kind")?.GetValue(a) as string is { } k
-            && (k == "block" || k == "calc" && a.GetType().GetProperty("images")?.GetValue(a) is System.Collections.ICollection { Count: > 0 }));
+            && (k == "block" || k == "made_image" || k == "calc" && a.GetType().GetProperty("images")?.GetValue(a) is System.Collections.ICollection { Count: > 0 }));
 
     /// <summary>这条对话最后一条消息若是做到一半断了的，取出存下的进度。</summary>
     private async Task<(QaMessage Message, Checkpoint State)?> InterruptedAsync(Guid sessionId, CancellationToken ct)
@@ -3208,6 +3239,110 @@ public sealed class AssistantService(
                 + "工业、技术交流用「深海蓝」，内部汇报用「石墨橙」。其他是网上的英文模板（配的是人像照片），用户点名才用。");
         sb.AppendLine("用户说「换个风格」「换成某某模板」重做时：make_ppt 的 redo 写上一份的文件名、template 写新模板，内容不变、不要重写。");
         return sb.ToString();
+    }
+
+    /// <summary>画图、改图：把要求（英文）交给图像服务，出两张候选图，存成这个对话做出来的文件（和别的文件一样到期清掉），回答里放一张图片卡。
+    /// 改图的底图按文件名找：先找这个对话里之前出的图（接着改），再找本对话附件里的图片。一次回答最多出两轮。</summary>
+    private async Task<ToolOutcome> MakeImageAsync(JsonObject a, Run run, IReadOnlyList<(Guid Id, string FileName, string? Chunks)> attachments,
+        Func<QaEvent, Task> emit, string label, CancellationToken ct)
+    {
+        string? S(string k) { var v = a[k]?.ToString()?.Trim(); return string.IsNullOrEmpty(v) ? null : v; }
+        var prompt = S("prompt") ?? "";
+        var title = string.Concat((S("title") ?? "图").Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+        if (title.Length > 40) title = title[..40];
+        if (run.ImageRounds >= 2)
+            return new ToolOutcome("这次回答已经出过两轮图了，不再出：请用户先从已有的图里挑一张，或者说清楚还要怎么改。", "不再出", label, title, "不再出", Failed: true);
+
+        byte[]? baseImage = null;
+        string? baseName = null;
+        if (S("image") is { } want)
+        {
+            var made = await db.MadeFiles.AsNoTracking()
+                .Where(f => f.SessionId == run.SessionId && f.UserId == me.UserId && f.Kind == "png" && f.Ok && f.FileKey != null)
+                .OrderByDescending(f => f.CreatedAt).Take(40).Select(f => new { f.FileName, f.FileKey }).ToListAsync(ct);
+            var prev = made.FirstOrDefault(f => f.FileName.Equals(want, StringComparison.OrdinalIgnoreCase))
+                ?? made.FirstOrDefault(f => Path.GetFileNameWithoutExtension(f.FileName).Equals(want, StringComparison.OrdinalIgnoreCase));
+            string? key;
+            if (prev is not null)
+            {
+                key = prev.FileKey;
+                baseName = prev.FileName;
+            }
+            else
+            {
+                var att = attachments.Count > 0 ? await AttachmentAsync(want, attachments, ct) : null;
+                if (att is null)
+                    return new ToolOutcome($"找不到叫「{want}」的图：image 要写本对话附件的文件名，或者这个对话里之前出的图的文件名；从头画就不要填 image。", "找不到图", label, want, "找不到图", Failed: true);
+                if (!(att.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || AttachmentLimits.IsImage(att.FileName)))
+                    return new ToolOutcome($"《{att.FileName}》不是图片，不能在它上面改图。", "不是图片", label, att.FileName, "不是图片", Failed: true);
+                key = att.FileKey;
+                baseName = att.FileName;
+            }
+            if (string.IsNullOrEmpty(key))
+                return new ToolOutcome($"《{baseName}》已经过了保留期被清掉了，没法在它上面改：请用户重新上传，或者从头画。", "图已清掉", label, want, "图已清掉", Failed: true);
+            await using (var st = await storage.OpenAsync(key, ct))
+            using (var ms = new MemoryStream()) { await st.CopyToAsync(ms, ct); baseImage = ms.ToArray(); }
+        }
+
+        int? width = null, height = null;
+        switch (S("shape"))
+        {
+            case "square": width = 1024; height = 1024; break;
+            case "wide": width = 1024; height = 576; break;
+            case "tall": width = 768; height = 1024; break;
+        }
+
+        run.ImageRounds++;
+        Clients.ImageGenClient.Result r;
+        try { r = await imageGen.GenerateAsync(prompt, baseImage, width, height, 2, ct); }
+        catch (Clients.ImageGenClient.ImageGenException ex)
+        {
+            return ex.Unavailable
+                ? new ToolOutcome($"图像服务现在用不了（{ex.Message}）。如实告诉用户这次没出成图、过一会儿再试，不要用代码或组件拼一个代替。", "出图不可用", label, title, "出图不可用", Failed: true)
+                : new ToolOutcome($"图没出成：{ex.Message}。改一下再调用一次，或者如实告诉用户。", "没出成", label, title, "没出成", Failed: true);
+        }
+
+        // 存成这个对话做出来的文件；同一个短名这个对话里用过了就接着往后编号，文件名不重（接着改时要按文件名找）
+        var keepDays = Math.Clamp(await config.GetIntAsync(ConfigKeys.FileKeepDays, 7, ct), 1, 90);
+        var taken = (await db.MadeFiles.AsNoTracking().Where(f => f.SessionId == run.SessionId && f.Kind == "png").Select(f => f.FileName).ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var info = JsonSerializer.Serialize(new { tool = "make_image", prompt = Clip(prompt, 1500), basedOn = baseName });
+        var pics = new List<object>();
+        var names = new List<string>();
+        var firstId = Guid.Empty;
+        var next = 1;
+        foreach (var data in r.Images)
+        {
+            while (taken.Contains($"{title}-{next}.png")) next++;
+            var name = $"{title}-{next}.png";
+            taken.Add(name);
+            var row = new MadeFile
+            {
+                Id = Guid.NewGuid(), CompanyId = me.CompanyId, UserId = me.UserId, SessionId = run.SessionId, MessageId = run.MessageId,
+                FileName = name, Kind = "png", Size = data.Length, Ok = true, Info = info,
+                CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddDays(keepDays),
+            };
+            row.FileKey = await storage.SaveAsync(new MemoryStream(data), $"made/{row.Id:N}.png", ct);
+            db.MadeFiles.Add(row);
+            await db.SaveChangesAsync(ct);
+            if (firstId == Guid.Empty) firstId = row.Id;
+            pics.Add(new { name, url = $"/api/chat/made-files/{row.Id}" });
+            names.Add(name);
+        }
+
+        var card = new { kind = "made_image", title, basedOn = baseName, prompt = Clip(prompt, 600), images = pics, seconds = r.Seconds };
+        run.Artifacts.Add(card);
+        await emit(new QaEvent("artifact", card));
+        await audit.WriteAsync(new AuditEntry("qa.image.made", AuditResult.Success, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
+            TargetType: "made_file", TargetId: firstId.ToString(), Detail: new { title, count = names.Count, edit = baseName is not null }), ct);
+
+        var list = string.Join("、", names.Select(n => $"《{n}》"));
+        var basedNote = baseName is null ? "" : $"（在《{baseName}》上改的）";
+        var text = $"已经出了 {names.Count} 张图并显示给用户：{list}{basedNote}。"
+            + "你看不到这些图，回答里不要描述图里的细节：一两句话说明是按什么要求出的，请用户自己看、挑一张。"
+            + "提醒一句：图是图像模型画的，细节可能和原图有出入，图里的中文字可能不对。"
+            + "用户要接着改某一张时，下次调用把 image 写成那张的文件名。";
+        return new ToolOutcome(text, $"出了 {names.Count} 张图：{list}", label, title, $"出了 {names.Count} 张");
     }
 
     /// <summary>做 PPT：查每页内容 → 挑模板 → 沙箱里套模板 → office 检查能不能打开 → 每页转图 → 文件卡。

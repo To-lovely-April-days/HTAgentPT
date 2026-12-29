@@ -859,6 +859,93 @@ client/build.sh
 
 **安全上要知道的**：拿到客户端的人都能碰到「核对账号口令」那一个入口，所以保护靠的是口令和上面的次数限制；进到系统里面仍然要自己的钥匙加账号。拿着门铃钥匙的人在通道里，所以云服务器上要做过 `only`（上面第 1 步），不然他能去碰别的开着通道的电脑。门铃钥匙的限制靠公司服务器认通道地址（nginx 的 X-Real-IP）；后端要是看不到通道地址，登录换钥匙会直接失败并提示「这个入口只给 RTQEN 客户端第一次登录时用」，不会悄悄放开。这个限制只管经网页端口（8080）进来的请求，所以公司服务器上 19.6 的收紧必须一直开着：后端自己的端口（8090）不经 nginx，没有这层把关。「在公司里直连内网」的对暗号也靠这一条：服务器只答从内网直接来的题，认的同样是 nginx 写的来源地址；8090 上来源地址可以随便写，总部节点的端口（8081、8091）也不该让通道里的人碰到，所以收紧开着时这几个口都够不着才行。内网里的那段路是不加密的 http（和在公司用浏览器一样），对暗号防的是在外面的网络里认错机器，不防公司内网里有人动手脚。
 
+## 20. 升级：画图、改图（形象、海报、配图）
+
+助手多一个「画图、改图」的工具：形象、海报、配图这类要好看的图交给一个专门的图像模型；工程图（流程图、设备示意图、图表）照旧用代码画。没装图像服务、或者后台没填地址时，助手遇到这类要求会如实说现在做不了，不会再用方块拼一个出来。
+
+模型是 FLUX.2 klein 4B：Apache 2.0 许可，可以商用（它的 9B 版本是非商用许可，不要换成那个）。2026-12-29 在服务器上实测：一张图约 7 秒，出图时显存峰值约 9 GB，不出图时不占显卡（模型平时放在内存里，约占十几 GB 内存）。它的短处：图里的中文字写不对（英文可以）；换姿势时偶尔多画一只手，所以助手每次出两张让人挑。
+
+### 装图像服务
+
+服务器连不上 Hugging Face，模型从魔搭下（23.7 GB）。diffusers 只装到旁边的 lib 目录，不动对话模型的环境：
+
+```bash
+sudo mkdir -p /srv/htagent/imagegen && sudo chown -R "$(id -un)" /srv/htagent/imagegen
+/srv/htagent/vllm/bin/python -m pip install --no-deps --target /srv/htagent/imagegen/lib diffusers accelerate modelscope
+PYTHONPATH=/srv/htagent/imagegen/lib /srv/htagent/vllm/bin/python -c "from modelscope import snapshot_download; snapshot_download('black-forest-labs/FLUX.2-klein-4B', local_dir='/srv/htagent/models/FLUX.2-klein-4B')"
+```
+
+试用时已经下到 /srv/htagent/imgtest 的，直接挪过来，不用重下：
+
+```bash
+sudo mkdir -p /srv/htagent/imagegen && sudo chown -R "$(id -un)" /srv/htagent/imagegen
+mv /srv/htagent/imgtest/lib /srv/htagent/imagegen/lib && mv /srv/htagent/imgtest/model /srv/htagent/models/FLUX.2-klein-4B
+```
+
+### 给它让出显存
+
+出图要 10 GB 左右，文件解析（MinerU）干活时要 8.5 GB，两样可能同时发生，所以显卡上要常年空着 19 GB 左右。72 GB 的卡按原来的分法只空 14.5 GB，要把对话模型的份额从 0.75 降到 0.68（让出约 5 GB）。`--max-num-seqs` 不用动：28 GB 权重加 8 路 32K 上下文约 16 GB，0.68（约 50 GB）够用。
+
+先看启动命令写在哪个文件里、现在是多少：
+
+```bash
+sudo grep -rn -o "gpu-memory-utilization [0-9.]*" /etc/systemd/system/htagent-chat.service /etc/systemd/system/htagent-chat.service.d/ 2>/dev/null
+```
+
+挑没人用的时候改（会重启对话模型，一两分钟内助手答不了）。把上一条命令显示的文件路径填进 FILE：
+
+```bash
+FILE=/etc/systemd/system/htagent-chat.service.d/fp8.conf
+sudo cp "$FILE" "$FILE.bak-$(date +%Y%m%d)" && sudo sed -i 's/--gpu-memory-utilization 0\.75/--gpu-memory-utilization 0.68/' "$FILE" && sudo systemctl daemon-reload && sudo systemctl restart htagent-chat
+sleep 90; sudo journalctl -u htagent-chat -n 20 --no-pager; nvidia-smi --query-gpu=memory.used,memory.total --format=csv
+```
+
+日志里出现 `Application startup complete`、显存已用降到 54 GB 上下（原来约 59 GB）就对了。起不来的话把备份文件拷回去再重启，就回到原来的样子。
+
+### 把图像服务挂成常驻
+
+和三个模型服务一样只绑在 Docker 网桥地址上，端口 8003：
+
+```bash
+MODEL_BIND="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')" || exit 1
+: "${MODEL_BIND:?未取得 Docker 网桥地址，请先检查 Docker 网络}"
+HT_RUN_USER="$(id -un)"
+sudo tee /etc/systemd/system/htagent-imagegen.service >/dev/null <<EOF
+[Unit]
+Description=HTAgent image generation service (FLUX.2 klein 4B)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+User=$HT_RUN_USER
+WorkingDirectory=/srv/htagent/imagegen
+Environment=PYTHONPATH=/srv/htagent/imagegen/lib
+ExecStart=/srv/htagent/vllm/bin/python /srv/htagent/app/deploy/imagegen/server.py --model /srv/htagent/models/FLUX.2-klein-4B --host $MODEL_BIND --port 8003
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now htagent-imagegen
+sleep 20; sudo journalctl -u htagent-imagegen -n 20 --no-pager; curl -fsS "http://$MODEL_BIND:8003/healthz"
+```
+
+最后一条返回 `{"ok": true, ...}` 就是起来了。以后更新程序目录（rsync）以后，图像服务的程序也跟着换了，要让它用上新的：`sudo systemctl restart htagent-imagegen`。
+
+### 在后台打开
+
+1. 后台「系统设置 → 画图、改图」把图像服务地址填成 `http://host.docker.internal:8003`（不要填 127.0.0.1，那在后端容器里指向容器自己），保存。
+2. 后台「工具」页「画图 · 改图」那一行应显示「图像服务正常」；这里也能关掉这个工具、限定哪些角色能用。
+3. 在对话里试：传一张图，说「保持这个形象，把头画小一点、腿画长一点」；或者不传图，说「画一张不锈钢高压反应釜的宣传图」。回答里应出现一张带两张候选图的卡片，能点开放大、下载。
+
+要知道的：
+- 一次回答最多出两轮图（一轮两张），之后助手会请同事先挑；接着说「第二张头再小一点」，它就在那张上接着改。
+- 出的图和别的做出来的文件一样，过了保留期（默认 7 天，`assistant.file.keep_days`）会清掉，要留的让同事及时下载。
+- 地址留空就等于没装：助手遇到这类要求会直接说现在做不了。
+
 ## 排错所需信息
 
 出现问题时，提供 GPU 型号/驱动版本、失败命令、错误日志尾部即可。不要发送 compose.env、管理员密码或 API key。

@@ -83,6 +83,8 @@ public class RuntimeConfig(IServiceScopeFactory scopeFactory, IMemoryCache cache
         [ConfigKeys.ToolErp] = "off",         // ERP 现在接的是演示数据：演示时在后台「工具」里打开
         [ConfigKeys.SandboxUrl] = "http://sandbox:8000",
         [ConfigKeys.DwsimUrl] = "http://dwsim:5901",
+        [ConfigKeys.ImageGenUrl] = "",        // 图像服务没装时留空：助手不给「画图、改图」工具
+        [ConfigKeys.ToolMakeImage] = "on",
         [ConfigKeys.DwsimFilesDir] = "/dwsim-files",
         [ConfigKeys.SandboxTimeout] = "30",
         [ConfigKeys.DriveOnly] = "on",     // 现阶段默认只开资料夹（系统管理员不受影响）；要开放聊天在系统设置里关掉

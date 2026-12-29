@@ -554,6 +554,8 @@ export type ToolArtifact =
   | { kind: 'lit'; query: string; patents: number; papers: number; notes: string[];
       items: { n: number; kind: string; title: string; meta: string; abstract: string; url: string; fullText?: string | null }[] }
   | { kind: 'image'; file: string; question: string; answer: string; thumb: string | null }
+  /** 图像模型出的图（make_image）：一次两张候选；basedOn 是在哪张图上改的（从头画是 null）；prompt 是交给图像模型的英文要求 */
+  | { kind: 'made_image'; title: string; basedOn: string | null; prompt: string; images: { name: string; url: string }[]; seconds: number }
   | { kind: 'ocr'; file: string; text: string; note: string }
   | { kind: 'file'; title: string; url: string; detail: string; ok?: boolean;
       /** 助手按模板做的 PPT：每页的预览图、用的模板、检查结果 */

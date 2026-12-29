@@ -179,6 +179,7 @@ public static class TaskFlow
     public const string NoDiagramNote =
         "系统核对：你在回答里说要出图，但这一轮没有调用 show_block，图并没有画出来，用户只看到了文字。"
         + "现在就用 show_block 把图画出来（管道仪表图用 pid，工艺流程图用 pfd，其他图按对应的 kind），画好后把完整回答重写一遍；"
+        + "形象、海报这类要好看的图不归 show_block：有 make_image 就用它，没有就如实说做不了。"
         + "确实画不了的，如实告诉用户没画成、为什么。";
 
     // ── 中断后接着做 ─────────────────────────────────────

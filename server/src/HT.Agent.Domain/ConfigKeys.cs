@@ -179,6 +179,11 @@ public static class ConfigKeys
     public const string SandboxUrl = "assistant.sandbox_url";
     /// <summary>流程模拟（DWSIM 官方无界面服务 dwsim-mcp）的地址；访问口令走环境变量 DWSIM_TOKEN，不进数据库。</summary>
     public const string DwsimUrl = "assistant.dwsim_url";
+    /// <summary>图像服务的地址（助手「画图、改图」工具用，deploy/imagegen/server.py）。空 = 没装，助手不给这个工具、遇到这类要求如实说做不了。</summary>
+    public const string ImageGenUrl = "assistant.image_gen_url";
+    /// <summary>「画图、改图」工具的开关（on/off）和可用角色。</summary>
+    public const string ToolMakeImage = "assistant.tool.make_image";
+    public const string ToolMakeImageRoles = "assistant.tool.make_image.roles";
     /// <summary>DWSIM 服务和后端共用的目录（两边挂同一个卷、同一个路径），模拟文件存在这里交给后端。</summary>
     public const string DwsimFilesDir = "assistant.dwsim_files_dir";
     /// <summary>外部系统接入的 MCP 服务地址，后面接服务名（dingtalk、erp）。空 = 用后端自带的；公司有了真的 ERP，把它的 MCP 地址填到 assistant.mcp.url.erp。</summary>

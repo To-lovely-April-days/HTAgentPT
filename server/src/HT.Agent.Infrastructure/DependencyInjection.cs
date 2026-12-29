@@ -115,6 +115,8 @@ public static class DependencyInjection
         // 运行代码（最长 120 秒）和检查做好的文件（LibreOffice 转一遍）要更久，另起一个
         services.AddHttpClient("sandbox", c => c.Timeout = TimeSpan.FromSeconds(240));
         services.AddHttpClient("dwsim", c => c.Timeout = TimeSpan.FromSeconds(200));
+        // 图像服务：一张约 7 秒，一次出两张，前面有人在出还要排队
+        services.AddHttpClient("imagegen", c => c.Timeout = TimeSpan.FromSeconds(180));
         // 内置浏览器的实时画面：一直开着的流，不设超时（员工关掉面板就断）
         services.AddHttpClient("browser-stream", c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient("webfetch", c => c.Timeout = TimeSpan.FromSeconds(15))
@@ -130,6 +132,7 @@ public static class DependencyInjection
         services.AddSingleton<CnJournalService>();   // 化工学报、化工进展：从期刊官网取新论文
         services.AddSingleton<BrowserClient>();
         services.AddSingleton<DwsimClient>();
+        services.AddSingleton<ImageGenClient>();
         // 钉钉、ERP 的 MCP 接入：客户端、后端自带的两个 MCP 服务、它们之间的口令
         services.AddHttpClient("mcp", c => c.Timeout = TimeSpan.FromSeconds(120));
         services.AddSingleton<ConnectorMcpSecret>();

@@ -107,6 +107,9 @@ public class ToolsController(AppDbContext db, IRuntimeConfig config, SandboxClie
             sandbox = sb, search, hazchem, office, epo = epoSet,
             dwsim = await HttpContext.RequestServices.GetRequiredService<HT.Agent.Infrastructure.Clients.DwsimClient>().HealthyAsync(ct),
             browser = await HttpContext.RequestServices.GetRequiredService<HT.Agent.Infrastructure.Clients.BrowserClient>().HealthyAsync(ct),
+            // 画图、改图：后台填没填图像服务的地址、连不连得上
+            imagegenSet = (await HttpContext.RequestServices.GetRequiredService<HT.Agent.Infrastructure.Clients.ImageGenClient>().BaseAsync(ct)).Length > 0,
+            imagegen = await HttpContext.RequestServices.GetRequiredService<HT.Agent.Infrastructure.Clients.ImageGenClient>().HealthyAsync(ct),
             vision = await vision.EnabledAsync(ct),
             memory = new { users = memUsers, total = memTotal } // 只给条数，不给内容
         });

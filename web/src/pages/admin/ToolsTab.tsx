@@ -9,7 +9,7 @@ import { KbMultiSelect } from '../../components/KbMultiSelect';
 import { Icon } from '../../components/Icons';
 
 interface Stats { total: number; asks: number; tools: { tool: string; calls: number; failed: number; avgMs: number }[]; files?: { kind: string; made: number; failed: number }[] }
-interface Health { sandbox: boolean; search: boolean; hazchem: boolean; office: boolean; epo: boolean; vision: boolean; browser?: boolean; dwsim?: boolean; memory: { users: number; total: number } }
+interface Health { sandbox: boolean; search: boolean; hazchem: boolean; office: boolean; epo: boolean; vision: boolean; browser?: boolean; dwsim?: boolean; imagegen?: boolean; imagegenSet?: boolean; memory: { users: number; total: number } }
 
 interface ToolDef { key: string; name: string; ic: string; tone: 'in' | 'calc' | 'ext'; tag?: string; desc: string; fixed?: boolean; settings?: Panel;
   /** 开关用的配置键（默认 assistant.tool.{key}）；noRoles：不按角色分配。 */ cfgKey?: string; noRoles?: boolean;
@@ -32,6 +32,7 @@ const GROUPS: { title: string; note: string; tools: ToolDef[] }[] = [
     { key: 'process_sim', name: '流程模拟（DWSIM）', ic: '模', tone: 'calc', tag: '开源', desc: '物料和热量衡算、闪蒸、反应器、换热和泵功率；结果出流程图、物流表，可下载 DWSIM 文件。要起 dwsim 容器（DWSIM 官方无界面版，GPL-3）' },
     { key: 'compare_documents', name: '文件对比', ic: '比', tone: 'calc', tag: '免费', desc: '两份文件逐条对照：需求书对方案，找没满足的' },
     { key: 'view_image', name: '看图 · 识别文字', ic: '图', tone: 'calc', desc: '看上传的图纸、照片、截图；把扫描件和手写单的文字读出来（用看图模型）' },
+    { key: 'make_image', name: '画图 · 改图', ic: '画', tone: 'calc', tag: '开源', desc: '形象、海报底图、配图这类要好看的图，交给图像模型画或改，一次出两张候选；工程图不走这里。要在服务器上装图像服务，并在「系统设置 → 画图、改图」里填它的地址；没填时助手会如实说做不了' },
     { key: 'translate_file', name: '整份翻译', ic: '译', tone: 'calc', desc: '上传的 Word 整份翻译，保留版式、套用已审定术语；需要「翻译」权限' },
     { key: 'show_table', name: '按场景排版表格', ic: '表', tone: 'calc', tag: '免费', desc: '比价、涨跌、历史项目、方案对比、参数清单各用各的表格样式，可导出 Excel' },
     { key: 'show_block', name: '回答里的组件', ic: '件', tone: 'calc', tag: '免费', desc: '关键数字、提示框、图表、步骤、清单、数据表、偏离表、操作窗口、甘特图等 28 种（含工艺流程图、管道仪表图、反应热安全评估），助手按内容选用' },
@@ -92,6 +93,7 @@ export default function ToolsTab() {
     if (t.key === 'browser') return h.browser ? ['浏览器服务正常', 'ok'] : ['浏览器服务连不上（browser 容器没起来？）', 'warn'];
     if (t.key === 'run_python') return health.data ? (health.data.sandbox ? ['运行环境正常', 'ok'] : ['运行环境连不上（sandbox 容器没起来？）', 'warn']) : ['检查中…', 'off'];
     if (t.key === 'web_search') return health.data ? (health.data.search ? ['搜索服务正常', 'ok'] : ['搜索服务连不上（searxng 容器没起来？）', 'warn']) : ['检查中…', 'off'];
+    if (t.key === 'make_image') return health.data ? (!health.data.imagegenSet ? ['没填图像服务的地址，助手遇到这类要求会说做不了', 'warn'] : health.data.imagegen ? ['图像服务正常', 'ok'] : ['图像服务连不上（服务没起来，或地址填得不对？）', 'warn']) : ['检查中…', 'off'];
     if (t.key === 'process_sim') return health.data ? (health.data.dwsim ? ['DWSIM 服务正常', 'ok'] : ['DWSIM 服务连不上（dwsim 容器没起来，或口令不一致？）', 'warn']) : ['检查中…', 'off'];
     if (t.key === 'hazard_lookup') return health.data ? (health.data.hazchem ? ['目录已导入', 'ok'] : ['目录还没导入（重启后端会自动导入）', 'warn']) : ['检查中…', 'off'];
     if (t.key === 'chemical_info') return health.data ? (health.data.hazchem ? ['正常', 'ok'] : ['正常 · 本地危化品目录还没导入（重启后端会自动导入）', 'warn']) : ['检查中…', 'off'];

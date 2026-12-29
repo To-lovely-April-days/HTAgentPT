@@ -58,6 +58,14 @@ const GROUPS: { title: string; keys: [string, string][] }[] = [
     ],
   },
   {
+    // 助手的「画图、改图」工具：形象、海报这类要好看的图交给服务器上的图像服务（deploy/imagegen）。
+    // 留空 = 没装：助手不给这个工具，遇到这类要求如实说做不了
+    title: '画图、改图',
+    keys: [
+      ['assistant.image_gen_url', '图像服务地址（如 http://host.docker.internal:8003；留空=没装）'],
+    ],
+  },
+  {
     title: '上传与会话',
     keys: [
       ['upload.max_file_mb', '单文件上限 MB'], ['auth.jwt_lifetime_minutes', '登录有效期（分钟）'],

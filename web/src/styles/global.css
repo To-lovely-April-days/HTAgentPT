@@ -1407,6 +1407,13 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .img-zoom { position: fixed; inset: 0; z-index: 60; background: rgba(20, 20, 20, .72); display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
 .img-zoom figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: default; }
 .img-zoom figcaption { color: #fff; font-size: 13px; display: flex; align-items: center; }
+/* 图像模型出的图：两张候选并排，窄了就上下排 */
+.mi-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.mi-pic { margin: 0; flex: 1 1 220px; max-width: 320px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mi-img { padding: 0; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; overflow: hidden; cursor: zoom-in; min-height: 120px; display: grid; place-items: center; }
+.mi-img img { display: block; width: 100%; height: auto; }
+.mi-pic figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-3); }
+.mi-pic figcaption span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── 回答下面的「有帮助 / 没帮上」 ── */
 .fb { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }

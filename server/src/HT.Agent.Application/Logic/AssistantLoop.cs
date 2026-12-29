@@ -539,6 +539,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         "search_literature" => "文献检索",
         "propose_lit_task" => "建议开文献任务",
         "view_image" => "看图",
+        "make_image" => "画图",
         "ocr_image" => "识别文字",
         "translate_file" => "整份翻译",
         "search_prices" => "查价格",
@@ -564,6 +565,8 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             if (call.Name == "find_tools")
                 return string.Join("、", new[] { node["names"] is JsonArray ns ? string.Join("、", ns.Select(x => x?.ToString())) : node["names"]?.ToString(), node["need"]?.ToString() }.Where(x => !string.IsNullOrEmpty(x)));
             if (call.Name == "delegate") return node["tasks"] is JsonArray ts ? $"{ts.Count} 个子任务，同时进行" : "分头查";
+            if (call.Name == "make_image")
+                return string.Join(" · ", new[] { node["title"]?.ToString(), node["image"] is { } im && im.ToString().Length > 0 ? $"在《{im}》上改" : null }.Where(x => !string.IsNullOrEmpty(x)));
             if (call.Name == "make_ppt")
                 return string.Join(" · ", new[] { node["file_name"]?.ToString(), node["pages"] is JsonArray ps ? $"{ps.Count} 页" : node["redo"] is not null ? $"重做《{node["redo"]}》" : null,
                     node["template"] is { } tp ? $"模板「{tp}」" : null }.Where(x => !string.IsNullOrEmpty(x)));

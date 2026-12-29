@@ -14,9 +14,9 @@ public record SubResult(SubTask Task, string Status, string Answer, string? Note
 /// 解析子任务、子代理看到的说明、交回给主助手的汇总、卡片上的一句话结论。</summary>
 public static class Delegation
 {
-    /// <summary>子代理用不了的工具：不能再拆、不能停下来问人、不能做文件、不往界面上直接放组件、不改记忆。</summary>
+    /// <summary>子代理用不了的工具：不能再拆、不能停下来问人、不能做文件、不能出图、不往界面上直接放组件、不改记忆。</summary>
     public static readonly string[] SubAgentDrops =
-        ["delegate", "ask_user", "plan", "inquiry_form", "show_table", "show_block", "remember", "forget", "translate_file", "note_correction", "make_ppt"];
+        ["delegate", "ask_user", "plan", "inquiry_form", "show_table", "show_block", "remember", "forget", "translate_file", "note_correction", "make_ppt", "make_image"];
 
     /// <summary>子代理交回的结论最长多少字（再长主助手的上下文装不下）。</summary>
     public const int MaxAnswer = 1500;

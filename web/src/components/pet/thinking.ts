@@ -41,6 +41,7 @@ const TOOL_ACT: Record<string, Act> = {
   search_documents: 'read', read_document: 'read', search_standards: 'read', search_literature: 'read',
   read_attachments: 'read', list_catalog: 'read', translate_file: 'read',
   propose_lit_task: 'read',
+  make_image: 'write',
   search_prices: 'mag', query_projects: 'mag', view_image: 'mag', ocr_image: 'mag', compare_documents: 'mag',
   calculate: 'calc', convert_unit: 'calc', run_python: 'calc', cost_estimate: 'calc',
   web_search: 'web', fetch_url: 'web', chemical_info: 'web', dingtalk_org: 'web', erp_materials: 'web',
