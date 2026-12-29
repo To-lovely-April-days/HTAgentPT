@@ -507,10 +507,11 @@ function UploadDialog({ picked, dest, categories, value, depts, myDeptId, myDept
   );
 }
 
-/** 别人分享给我的一份：谁分享的、什么时候、分享给谁、谁审核通过的；只能看和下载。 */
-function SharedDetail({ f, myDeptName, onPreview, onClose }: { f: SharedFileRow; myDeptName: string | null; onPreview: () => void; onClose: () => void }) {
+/** 分享给我的一份：谁分享的、什么时候、分享给谁、谁审核通过的；只能看和下载。mine：是我自己分享出去的。 */
+function SharedDetail({ f, mine, myDeptName, onPreview, onClose }: { f: SharedFileRow; mine: boolean; myDeptName: string | null; onPreview: () => void; onClose: () => void }) {
   const [err, setErr] = useState<string | null>(null);
-  const why = f.visibility === 'Company' ? '分享给了全公司，所以你能看到。'
+  const why = mine ? '这是你自己分享的，同事在这里看到的就是这一份。'
+    : f.visibility === 'Company' ? '分享给了全公司，所以你能看到。'
     : f.visibility === 'Department' ? `你和${f.sharerName}在同一个部门，所以能看到。`
       : `分享给了你所在的部门${myDeptName ? `（${myDeptName}）` : ''}或它的上级部门，所以你能看到。`;
   return (
@@ -520,7 +521,7 @@ function SharedDetail({ f, myDeptName, onPreview, onClose }: { f: SharedFileRow;
       <div className="dv-name"><b>{f.fileName}</b><span>{fmtSize(f.fileSize)}{f.docCategory ? ` · ${f.docCategory}` : ''}</span></div>
       <div className="dv-sharer">
         <span className="dv-ava">{f.sharerName.slice(0, 1)}</span>
-        <div><b>{f.sharerName}{f.sharerDept && <small>{f.sharerDept}</small>}</b><span>{when(f.sharedAt)} 分享</span></div>
+        <div><b>{f.sharerName}{mine ? '（我）' : ''}{f.sharerDept && <small>{f.sharerDept}</small>}</b><span>{when(f.sharedAt)} 分享</span></div>
       </div>
       <div className="dv-kv"><span>分享给</span>
         {f.visibility === 'Departments'
@@ -534,7 +535,7 @@ function SharedDetail({ f, myDeptName, onPreview, onClose }: { f: SharedFileRow;
         <button type="button" className="gbtn dv-b" onClick={onPreview}><Icon name="eye" size={15} />预览</button>
         <button type="button" className="gbtn dv-b" onClick={() => void download(`/api/files/${f.id}`, f.fileName).catch((e) => setErr(errText(e, '下载失败')))}><Icon name="download" size={15} />下载</button>
       </div>
-      <span className="dv-foot">别人分享的只能看和下载，不能改、不能删。有问题直接找{f.sharerName}。</span>
+      <span className="dv-foot">{mine ? '这是你自己分享的。要改名、改分享范围或删除，到「我的资料夹」里找到它再改。' : `别人分享的只能看和下载，不能改、不能删。有问题直接找${f.sharerName}。`}</span>
     </aside>
   );
 }
@@ -780,7 +781,9 @@ export default function FilesPage() {
     queryFn: () => get<SharedFileRow[]>(`/api/drive/shared?kind=${sharedSub}${dq ? `&q=${encodeURIComponent(dq)}` : ''}`),
   });
   const allShared = sharedAll.data ?? [];
-  const newShared = seenAt ? allShared.filter((r) => Date.parse(r.sharedAt) > Date.parse(seenAt)).length : allShared.length;
+  // 自己分享的也在列表里，但不算「新分享给我的」
+  const fromOthers = allShared.filter((r) => r.sharerId !== meId);
+  const newShared = seenAt ? fromOthers.filter((r) => Date.parse(r.sharedAt) > Date.parse(seenAt)).length : fromOthers.length;
   const selShared = view.kind === 'shared' ? (shared.data ?? []).find((r) => r.id === sel) ?? null : null;
   const cats = useQuery({ queryKey: ['vocab', 'doc_category'], queryFn: () => get<VocabRow[]>('/api/vocab/doc_category'), staleTime: 60_000 });
   const categories = useMemo(() => (cats.data ?? []).filter((v) => v.isActive).map((v) => v.value), [cats.data]);
@@ -1219,13 +1222,14 @@ export default function FilesPage() {
           <div className="dv-list sc">
             <div className="dv-row dv-hd shared"><span>名称</span><span>分享人</span><span>分享给</span><span>资料类型</span><span>分享时间</span></div>
             {rowsS.map((r) => {
-              const isNew = !!seenBase && Date.parse(r.sharedAt) > Date.parse(seenBase);
+              const mine = r.sharerId === meId;
+              const isNew = !mine && !!seenBase && Date.parse(r.sharedAt) > Date.parse(seenBase);
               return (
                 <div key={r.id} className={'dv-row shared' + (sel === r.id ? ' on' : '')} onClick={() => setSel(r.id)} onDoubleClick={() => setPreview({ id: r.id, name: r.fileName })}>
                   <div className="dv-c-name"><ExtBadge name={r.fileName} /><div className="dv-c-t"><span className="dv-c-n">
                     <span className="dv-ell" style={isNew ? { fontWeight: 600 } : undefined}>{r.fileName}</span>{isNew && <i className="dv-newdot" title="新分享的" />}
                   </span></div></div>
-                  <span className="dv-who"><span className="dv-ava sm">{r.sharerName.slice(0, 1)}</span><span><b>{r.sharerName}</b><small>{r.sharerDept ?? ''}</small></span></span>
+                  <span className="dv-who"><span className="dv-ava sm">{r.sharerName.slice(0, 1)}</span><span><b>{r.sharerName}{mine ? '（我）' : ''}</b><small>{r.sharerDept ?? ''}</small></span></span>
                   <span><ScopeTag v={r.visibility} names={r.shareDepts.map((d) => d.name)} /></span>
                   <span className="dv-m">{r.docCategory ?? '—'}</span>
                   <span className="dv-m">{when(r.sharedAt)}</span>
@@ -1329,7 +1333,7 @@ export default function FilesPage() {
   // ── 渲染：右边 ──
   let side: React.ReactNode = null;
   if (view.kind === 'shared' && selShared) {
-    side = <SharedDetail f={selShared} myDeptName={p?.myDept ?? null} onPreview={() => setPreview({ id: selShared.id, name: selShared.fileName })} onClose={() => setSel(null)} />;
+    side = <SharedDetail f={selShared} mine={selShared.sharerId === meId} myDeptName={p?.myDept ?? null} onPreview={() => setPreview({ id: selShared.id, name: selShared.fileName })} onClose={() => setSel(null)} />;
   } else if (view.kind === 'signups' && signupIdx >= 0) {
     const r = signupRows[signupIdx];
     side = <SignupPanel r={r} pos={signupIdx + 1} total={signupRows.length}

@@ -399,10 +399,17 @@ public class DriveService(
     public async Task<IReadOnlyList<SharedFileRow>> SharedAsync(string? kind, string? q, CancellationToken ct = default)
     {
         var v = await access.ViewerAsync(ct);
+        var uid = me.UserId;
+        var chain = v.DeptChain;
+        IQueryable<DocShare> shareQ = db.DocShares;
+        // 自己分享的也列在里面（和同部门同事看到的一样）：分享给全公司、给本部门的都列；
+        // 分享给指定部门的，只有其中有自己所在的部门或它的上级时才列——只分享给别的部门的不算「分享到我这儿」。
         var docsQ = db.Documents.AsNoTracking()
-            .Where(d => d.InDrive && d.UploadedById != me.UserId && d.Review == ReviewStatus.Approved && !d.IsWithdrawn
+            .Where(d => d.InDrive && d.Review == ReviewStatus.Approved && !d.IsWithdrawn
                         && d.DeletedAt == null && d.SupersededAt == null && d.Visibility != DocVisibility.Owner)
-            .VisibleTo(v, db.DocShares);
+            .VisibleTo(v, shareQ)
+            .Where(d => d.UploadedById != uid || d.Visibility != DocVisibility.Departments
+                        || shareQ.Any(s => s.DocumentId == d.Id && chain.Contains(s.DepartmentId)));
         if (kind == "company") docsQ = docsQ.Where(d => d.Visibility == DocVisibility.Company);
         else if (kind == "dept") docsQ = docsQ.Where(d => d.Visibility != DocVisibility.Company);
         var rows = await docsQ

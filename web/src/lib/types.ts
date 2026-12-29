@@ -616,7 +616,7 @@ export interface PptTemplateRow { id: string; name: string; tags: string[]; slid
 export type DocVisibility = 'Company' | 'Department' | 'Departments' | 'Owner';
 export interface ShareDept { id: string; name: string }
 export interface DriveDept { id: string; name: string; parentId: string | null; members: number }
-/** 别人分享给我的一份文件：谁分享的、分享给谁、什么时候。 */
+/** 分享给我的一份文件：谁分享的、分享给谁、什么时候。自己分享出去的也在里面（sharerId 是自己）。 */
 export interface SharedFileRow {
   id: string; fileName: string; fileSize: number; docCategory: string | null; sharerId: string; sharerName: string; sharerDept: string | null;
   visibility: DocVisibility; shareDepts: ShareDept[]; sharedAt: string; reviewerName: string | null; reviewedAt: string | null; parseStatus: ParseStatus;

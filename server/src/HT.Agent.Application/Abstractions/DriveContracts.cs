@@ -28,7 +28,7 @@ public interface IDriveService
     Task UpdateFileAsync(Guid id, DriveFilePatch patch, CancellationToken ct = default);
     Task DeleteFileAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<DriveFileRow>> TrashAsync(CancellationToken ct = default);
-    /// <summary>别人分享给我的（全公司、我所在部门或上级部门、本部门同事）：kind = all / company / dept；q 按文件名或分享人找。</summary>
+    /// <summary>分享到我这儿的（全公司、我所在部门或上级部门、本部门同事），自己分享出去的也在里面（SharerId 是自己）：kind = all / company / dept；q 按文件名或分享人找。</summary>
     Task<IReadOnlyList<SharedFileRow>> SharedAsync(string? kind, string? q, CancellationToken ct = default);
     /// <summary>选「指定部门」用的部门树（本公司）。</summary>
     Task<IReadOnlyList<DriveDept>> DepartmentsAsync(CancellationToken ct = default);
@@ -45,7 +45,7 @@ public record DrivePeople(DrivePerson Me, string? MyDept, bool AutoApprove, stri
 public record ShareDept(Guid Id, string Name);
 public record DriveDept(Guid Id, string Name, Guid? ParentId, int Members);
 
-/// <summary>分享给我的一份文件：谁分享的（名字、部门）、分享给谁、什么时候、谁审核通过的。</summary>
+/// <summary>分享给我的一份文件（也可能是我自己分享的）：谁分享的（名字、部门）、分享给谁、什么时候、谁审核通过的。</summary>
 public record SharedFileRow(Guid Id, string FileName, long FileSize, string? DocCategory, Guid SharerId, string SharerName, string? SharerDept,
     DocVisibility Visibility, IReadOnlyList<ShareDept> ShareDepts, DateTimeOffset SharedAt, string? ReviewerName, DateTimeOffset? ReviewedAt,
     ParseStatus ParseStatus);

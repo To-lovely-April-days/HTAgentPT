@@ -47,7 +47,7 @@ public class DriveController(IDriveService drive) : ControllerBase
             visibility, shareDeptIds), stream, ct));
     }
 
-    /// <summary>别人分享给我的：kind = all / company / dept，q 找文件名或分享人。</summary>
+    /// <summary>分享到我这儿的（含自己分享出去的）：kind = all / company / dept，q 找文件名或分享人。</summary>
     [HttpGet("shared")]
     public async Task<IActionResult> Shared([FromQuery] string? kind, [FromQuery] string? q, CancellationToken ct) => Ok(await drive.SharedAsync(kind, q, ct));
 
