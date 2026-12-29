@@ -1,7 +1,7 @@
 // 前台「商机线索」：系统每天用联网搜索找最近的招标、采购、采购意向、环评公告，模型挑出和公司设备有关的，列在这里。
 // 样子照用户给的参考图：浅灰底、大圆角白卡片、胶囊形的页签和按钮、深绿主色、能展开的表格行。
-// 从上到下：标题和搜索 → 种类页签（胶囊，带条数）→「最近一轮」信息卡（什么时候更新的、现在找一次）→
-// 表格卡（公告时间、来源、关键词三个筛选；点一行展开看详情：打开原文、搜出处、复制标题）。
+// 从上到下：标题和搜索 →「最近一轮」信息卡（什么时候更新的、现在找一次）→ 表格卡：种类页签（带下划线、带条数）、
+// 一行筛选（公告时间、来源是分段按钮，关键词是下拉）、表格（点一行展开看详情：打开原文、搜出处、复制标题）。
 // 只有标题和搜索引擎给的摘要里的信息；来自转载站的会标出来（看全文多半要登录，可以拿标题去找原始的发布网站）。
 // 有「系统设置」权限的人可以改关键词、手动找一轮。
 import { useMemo, useState } from 'react';
@@ -109,41 +109,6 @@ export default function LeadsPage() {
       {data.isError && <div className="ldp-card ldp-empty">{data.error instanceof ApiError ? data.error.message : '取不到商机线索'}</div>}
       {d && (
         <>
-          <div className="ldp-tabs" role="tablist" aria-label="线索的种类">
-            {[{ code: 'all' as const, label: '全部', hint: '所有种类' }, ...TYPES].map((t) => (
-              <button key={t.code} type="button" role="tab" aria-selected={tab === t.code} title={t.hint}
-                className={'ldp-pill' + (tab === t.code ? ' on' : '')} onClick={() => setTab(t.code)}>
-                {t.label}<small>{t.code === 'all' ? pool.length : pool.filter((l) => l.type === t.code).length}</small>
-              </button>
-            ))}
-            <span className="sp" />
-            <button type="button" className={'ldp-pill' + (words ? ' on' : '')} aria-expanded={words} onClick={() => { setWords(!words); setEditing(null); }}>
-              <Icon name="sliders" size={15} />关键词<small>{d.keywords.length}</small>
-            </button>
-          </div>
-
-          {words && (
-            <section className="ldp-card ldp-words" aria-label="找线索用的关键词">
-              <span className="ldp-words-t">找线索用的关键词</span>
-              {editing === null ? (
-                <>
-                  {d.keywords.map((k) => <span key={k} className="ldp-chip plain">{k}</span>)}
-                  {d.canManage && <button type="button" className="ldp-pill sm" onClick={() => { setMsg(null); setEditing(d.keywords.join('、')); }}><Icon name="edit" size={13} />改关键词</button>}
-                  <span className="ldp-words-h">每个词配「招标公告、采购公告、采购意向、环评公示」各搜一次，只要最近一个月的。{!d.canManage && '要改请找有系统设置权限的同事。'}</span>
-                </>
-              ) : (
-                <>
-                  <input className="ldp-words-in" value={editing} autoFocus aria-label="关键词，用顿号或逗号隔开，最多 12 个"
-                    onChange={(e) => setEditing(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveWords.mutate(editing); if (e.key === 'Escape') setEditing(null); }} />
-                  <button type="button" className="ldp-pill sm pri" disabled={saveWords.isPending} onClick={() => saveWords.mutate(editing)}>保存</button>
-                  <button type="button" className="ldp-pill sm" onClick={() => setEditing(null)}>取消</button>
-                  <span className="ldp-words-h">用顿号或逗号隔开，最多 12 个，每个 2 到 20 个字；清空就恢复默认的。下一轮开始用。</span>
-                </>
-              )}
-            </section>
-          )}
-
           <section className="ldp-card ldp-info" aria-label="最近一轮">
             <div className="ldp-info-l">
               <div className="ldp-info-t"><Icon name="target" size={19} />最近一轮</div>
@@ -171,27 +136,71 @@ export default function LeadsPage() {
             </div>
           </section>
 
+          {words && (
+            <section className="ldp-card ldp-words" aria-label="找线索用的关键词">
+              <span className="ldp-words-t">找线索用的关键词</span>
+              {editing === null ? (
+                <>
+                  {d.keywords.map((k) => <span key={k} className="ldp-chip plain">{k}</span>)}
+                  {d.canManage && <button type="button" className="ldp-pill sm" onClick={() => { setMsg(null); setEditing(d.keywords.join('、')); }}><Icon name="edit" size={13} />改关键词</button>}
+                  <span className="ldp-words-h">每个词配「招标公告、采购公告、采购意向、环评公示」各搜一次，只要最近一个月的。{!d.canManage && '要改请找有系统设置权限的同事。'}</span>
+                </>
+              ) : (
+                <>
+                  <input className="ldp-words-in" value={editing} autoFocus aria-label="关键词，用顿号或逗号隔开，最多 12 个"
+                    onChange={(e) => setEditing(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveWords.mutate(editing); if (e.key === 'Escape') setEditing(null); }} />
+                  <button type="button" className="ldp-pill sm pri" disabled={saveWords.isPending} onClick={() => saveWords.mutate(editing)}>保存</button>
+                  <button type="button" className="ldp-pill sm" onClick={() => setEditing(null)}>取消</button>
+                  <span className="ldp-words-h">用顿号或逗号隔开，最多 12 个，每个 2 到 20 个字；清空就恢复默认的。下一轮开始用。</span>
+                </>
+              )}
+            </section>
+          )}
+
           <section className="ldp-card ldp-board">
-            <div className="ldp-bar">
-              <span className="ldp-select">
-                <select value={range} aria-label="公告时间" onChange={(e) => setRange(Number(e.target.value) as 0 | 7 | 30)}>
-                  <option value={0}>公告时间：全部</option><option value={7}>公告时间：近 7 天</option><option value={30}>公告时间：近 30 天</option>
-                </select><Icon name="down" size={15} />
+            <div className="ldp-utabs" role="tablist" aria-label="线索的种类">
+              {[{ code: 'all' as const, label: '全部', hint: '所有种类' }, ...TYPES].map((t) => (
+                <button key={t.code} type="button" role="tab" aria-selected={tab === t.code} title={t.hint}
+                  className={'t' + (tab === t.code ? ' on' : '')} onClick={() => setTab(t.code)}>
+                  {t.label}<small>{t.code === 'all' ? pool.length : pool.filter((l) => l.type === t.code).length}</small>
+                </button>
+              ))}
+              <span className="sp" />
+              <button type="button" className={'ldp-utabs-r' + (words ? ' on' : '')} aria-expanded={words} title="找线索用的关键词"
+                onClick={() => { setWords(!words); setEditing(null); }}>
+                <Icon name="sliders" size={14} />关键词 {d.keywords.length} 个
+              </button>
+            </div>
+
+            <div className="ldp-frow">
+              <span className="ldp-fg">
+                <span>公告时间</span>
+                <span className="ldp-seg">
+                  {([[0, '全部'], [7, '近 7 天'], [30, '近 30 天']] as const).map(([v, label]) => (
+                    <button key={v} type="button" className={range === v ? 'on' : ''} aria-pressed={range === v} onClick={() => setRange(v)}>{label}</button>
+                  ))}
+                </span>
               </span>
-              <span className="ldp-select">
-                <select value={src} aria-label="来源" onChange={(e) => setSrc(e.target.value as 'all' | 'official' | 'aggregator')}>
-                  <option value="all">来源：全部</option><option value="official">来源：官方网站</option><option value="aggregator">来源：转载站</option>
-                </select><Icon name="down" size={15} />
+              <span className="ldp-fg">
+                <span>来源</span>
+                <span className="ldp-seg">
+                  {([['all', '全部'], ['official', '官方网站'], ['aggregator', '转载站']] as const).map(([v, label]) => (
+                    <button key={v} type="button" className={src === v ? 'on' : ''} aria-pressed={src === v} onClick={() => setSrc(v)}>{label}</button>
+                  ))}
+                </span>
               </span>
               {usedWords.length > 1 && (
-                <span className="ldp-select">
-                  <select value={kw} aria-label="关键词" onChange={(e) => setKw(e.target.value)}>
-                    <option value="">关键词：全部</option>
-                    {usedWords.map((w) => <option key={w} value={w}>关键词：{w}</option>)}
-                  </select><Icon name="down" size={15} />
+                <span className="ldp-fg">
+                  <span>关键词</span>
+                  <span className="ldp-select">
+                    <select value={kw} aria-label="搜到它的关键词" onChange={(e) => setKw(e.target.value)}>
+                      <option value="">全部</option>
+                      {usedWords.map((w) => <option key={w} value={w}>{w}</option>)}
+                    </select><Icon name="down" size={14} />
+                  </span>
                 </span>
               )}
-              <span className="sp" />
               <span className="ldp-foot">共 {shown.length} 条，按公告日期从新到旧</span>
             </div>
 

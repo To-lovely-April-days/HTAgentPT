@@ -1,7 +1,8 @@
 /* 前台「商机线索」。版式照用户给的参考图（一个招标比价系统的界面）：浅灰底、白卡片带一点投影、一排页签、
    带小圆点的状态片、能展开的表格行。用户看过后定：主色用系统自己的靛蓝（不用参考图的深绿），圆角收小、方一点（不要大圆角和胶囊）。
    主色和圆角只在这里定一次（--ac、--r、--r-card）。
-   从上到下：标题和搜索 → 种类页签（胶囊）→ 「最近一轮」信息卡 → 表格卡（筛选、表格，点一行展开看详情）。 */
+   从上到下：标题和搜索 → 「最近一轮」信息卡 → 表格卡：种类页签（带下划线）、一行筛选（公告时间、来源是分段按钮，关键词是下拉）、表格（点一行展开看详情）。
+   筛选区出过五种样子给用户挑（.tmp-preview/leads-filters.html），用户定的是「下划线页签 + 分段按钮」。 */
 .ldp { --ac: #340FF7; --ac-dark: #2A08D8; --ac-soft: #ECEBFF; --bg: #F4F5F7; --card: #fff; --line: #E6E8EC; --ink: #2B2B2B; --ink2: #575757; --ink3: #8A8C99;
   --r: 4px; --r-card: 6px;
   --sh: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
@@ -29,8 +30,29 @@
 .ldp-pill small { font-size: 13px; font-weight: 400; color: var(--ink3); font-variant-numeric: tabular-nums; }
 .ldp-pill.on small { color: rgba(255, 255, 255, .75); }
 .ldp-pill.sm { height: 34px; padding: 0 13px; font-size: 13px; }
-.ldp-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ldp-tabs .sp { flex: 1; }
+/* 种类页签：一行字，选中的是主色加一道下划线，后面跟条数 */
+.ldp-utabs { display: flex; align-items: center; gap: 28px; margin: -4px 0 0; padding: 0 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.ldp-utabs button.t { position: relative; flex: none; height: 42px; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.ldp-utabs button.t small { margin-left: 6px; font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.ldp-utabs button.t:hover { color: var(--ink); }
+.ldp-utabs button.t.on { color: var(--ac); font-weight: 600; }
+.ldp-utabs button.t.on small { color: var(--ac); }
+.ldp-utabs button.t.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ac); }
+.ldp-utabs .sp { flex: 1; }
+.ldp-utabs-r { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: var(--r); background: none; font: inherit; font-size: 13.5px; color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.ldp-utabs-r:hover, .ldp-utabs-r.on { background: var(--ac-soft); color: var(--ac); }
+/* 一行筛选：每组是「说明 + 分段按钮」 */
+.ldp-frow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; padding: 0 4px; }
+.ldp-fg { display: inline-flex; align-items: center; gap: 10px; }
+.ldp-fg > span:first-child { font-size: 13.5px; color: var(--ink3); }
+.ldp-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--card); }
+.ldp-seg button { height: 32px; padding: 0 13px; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.ldp-seg button + button { border-left: 1px solid var(--line); }
+.ldp-seg button:hover { color: var(--ac); }
+.ldp-seg button.on { background: var(--ac-soft); color: var(--ac); font-weight: 600; }
+.ldp-frow .ldp-select select { height: 34px; padding: 0 32px 0 12px; border: 1px solid var(--line); box-shadow: none; font-size: 13.5px; }
+.ldp-frow .ldp-select svg { right: 10px; }
+.ldp-frow .ldp-foot { margin-left: auto; }
 .ldp-select { position: relative; display: inline-flex; align-items: center; }
 .ldp-select select { appearance: none; -webkit-appearance: none; height: 40px; padding: 0 36px 0 16px; border: 0; border-radius: var(--r); background: var(--card); box-shadow: var(--sh); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; outline: none; }
 .ldp-select svg { position: absolute; right: 13px; pointer-events: none; color: var(--ink2); }
@@ -54,8 +76,6 @@
 
 /* 表格卡 */
 .ldp-board { padding: 18px 18px 14px; display: flex; flex-direction: column; gap: 14px; min-height: 360px; }
-.ldp-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ldp-bar .sp { flex: 1; }
 .ldp-table { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
 .ldp-th, .ldp-tr { display: grid; grid-template-columns: 52px minmax(0, 1fr) 112px minmax(0, 190px) minmax(0, 190px) 110px 118px; align-items: center; }
 .ldp-th { height: 46px; border-bottom: 1px solid var(--line); font-size: 12.5px; letter-spacing: .04em; color: var(--ink3); }
