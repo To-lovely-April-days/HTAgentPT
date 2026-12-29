@@ -29,6 +29,7 @@ func (a *app) pcHTTP(w http.ResponseWriter, r *http.Request, name string) {
 		if !body.On {
 			shell.StopKey(false)
 		}
+		log.Printf("电脑助手：页面要%s", map[bool]string{true: "收成小窗口", false: "回到主窗口"}[body.On])
 		shell.Compact(body.On)
 		if body.On {
 			pc.Resync()

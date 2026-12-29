@@ -4,6 +4,7 @@ package shell
 // 下载、选文件、页面的提示框 WebView2 自己都管；这里只管窗口、标题栏右键菜单里的几项，和把外面的链接交给系统浏览器。
 
 import (
+	"log"
 	"net/url"
 	"runtime"
 	"strings"
@@ -49,7 +50,6 @@ var (
 	pIsZoomed             = user32.NewProc("IsZoomed")
 	pRegisterHotKey       = user32.NewProc("RegisterHotKey")
 	pUnregisterHotKey     = user32.NewProc("UnregisterHotKey")
-	pSetWindowAffinity    = user32.NewProc("SetWindowDisplayAffinity")
 	pShellExecute         = shell32.NewProc("ShellExecuteW")
 	pSHBrowseForFolder    = shell32.NewProc("SHBrowseForFolderW")
 	pSHGetPathFromIDList  = shell32.NewProc("SHGetPathFromIDListW")
@@ -81,7 +81,6 @@ const (
 	// 电脑助手的小窗口
 	swpNoActivate = 0x0010
 	swpShowWindow = 0x0040
-	wdaExclude    = 0x11   // 截屏时当这个窗口不存在（Windows 10 2004 起）
 	hotkeyStop    = 1      // 自己给「停下」这个快捷键起的编号
 	modNoRepeat   = 0x4000 // 按住不放只算一次
 	vkEscape      = 0x1B
@@ -154,7 +153,6 @@ var (
 	compact   bool
 	savedRect rect // 收起来之前窗口在哪、多大
 	savedMax  bool // 收起来之前是不是最大化
-	excluded  bool // 截屏时系统肯不肯把小窗口去掉
 	stopKeyOn bool
 )
 
@@ -508,7 +506,11 @@ func placeCompact(left bool) {
 	if left {
 		x = work.left + m
 	}
-	pSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(work.bottom-h-m), uintptr(w), uintptr(h), swpShowWindow)
+	y := work.bottom - h - m
+	ok, _, err := pSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpShowWindow)
+	// 小窗口没出来时靠这一行查：放到哪了、多大、屏幕能用的地方是哪一块、系统答应了没有
+	log.Printf("电脑助手：小窗口放在 (%d,%d) 大小 %d×%d，屏幕可用区域 (%d,%d)-(%d,%d)，缩放 %.2f，系统回 %d（%v）",
+		x, y, w, h, work.left, work.top, work.right, work.bottom, scale, ok, err)
 }
 
 func setStopKey(on bool) {
@@ -539,19 +541,11 @@ func setCompact(on bool) {
 		pGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&savedRect)))
 		compact = true // 先记上，窗口才允许缩到这么小
 		placeCompact(false)
-		excluded = false
-		if pSetWindowAffinity.Find() == nil {
-			r, _, _ := pSetWindowAffinity.Call(hwnd, wdaExclude)
-			excluded = r != 0
-		}
 		return
 	}
 	setStopKey(false)
-	if pSetWindowAffinity.Find() == nil {
-		pSetWindowAffinity.Call(hwnd, 0)
-	}
-	excluded = false
 	compact = false
+	log.Printf("电脑助手：回到主窗口")
 	pSetWindowPos.Call(hwnd, hwndNoTopmost, uintptr(savedRect.left), uintptr(savedRect.top),
 		uintptr(savedRect.right-savedRect.left), uintptr(savedRect.bottom-savedRect.top), swpShowWindow)
 	if savedMax {
@@ -559,7 +553,7 @@ func setCompact(on bool) {
 	}
 }
 
-// Compact 主窗口收成右下角的小窗口（一直在最上面，截屏时系统会把它去掉），或者还原。
+// Compact 主窗口收成右下角的小窗口（一直在最上面），或者还原。
 func Compact(on bool) { dispatchWait(func() { setCompact(on) }) }
 
 // StopKey 开关「按 Esc 停下」。只在助手干活时开：开着的时候别的软件收不到 Esc。
@@ -587,23 +581,25 @@ func AvoidPoint(x, y int) {
 	}
 }
 
-// BeforeShot / AfterShot 夹在截屏前后：系统不肯把小窗口从截屏里去掉的老系统上，截之前先藏起来，截完再露出来。
+// BeforeShot / AfterShot 夹在截屏前后：截之前把小窗口藏起来，截完再露出来，这样模型看到的屏幕上没有它，也不会被它挡住底下的东西。
+// 不用系统的「截屏时当这个窗口不存在」：那样一来远程协助、屏幕共享、录屏里也看不到小窗口了——
+// 用远程桌面软件看着这台电脑的人会以为小窗口根本没出来（2026-12-29 第一版就是这么做的，用户反映「小窗口没有出现」）。
 func BeforeShot() {
 	hidden := false
 	dispatchWait(func() {
-		if compact && !excluded && hwnd != 0 {
+		if compact && hwnd != 0 {
 			pShowWindow.Call(hwnd, swHide)
 			hidden = true
 		}
 	})
 	if hidden {
-		time.Sleep(160 * time.Millisecond)
+		time.Sleep(120 * time.Millisecond) // 等系统把它从屏幕上擦掉
 	}
 }
 
 func AfterShot() {
 	dispatchWait(func() {
-		if compact && !excluded && hwnd != 0 {
+		if compact && hwnd != 0 {
 			pShowWindow.Call(hwnd, swShowNA)
 		}
 	})
