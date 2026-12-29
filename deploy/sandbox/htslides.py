@@ -6,7 +6,7 @@
     htslides.sample('out/样页.pptx')                      # 模板库里的缩略图用
 
 检查和导出用的是 PPT Master（MIT 许可，Copyright (c) 2025-2026 Hugo He，https://github.com/hugohe3/ppt-master），
-原样放在 /opt/ppt-master：它的检查程序量每行字有没有超出卡片和画布，转换程序把 SVG 转成 PowerPoint 里的文本框和形状。
+原样放在 /opt/ppt-master/skills/ppt-master：它的检查程序量每行字有没有超出卡片和画布，转换程序把 SVG 转成 PowerPoint 里的文本框和形状。
 
 这里自己加的三件事：
 1. 标题、页脚、页码由这里统一画（封面、过渡页、结尾除外），模型只画中间的内容区，全篇写法一致；
@@ -29,7 +29,9 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-ROOT = "/opt/ppt-master"
+# 目录要照它仓库的层级放（…/skills/ppt-master）：它把这个目录往上两级当成自己的仓库，运行目录在那下面时会把项目建到「仓库」的 projects/ 里。
+# 直接放在 /opt/ppt-master 的话往上两级是根目录，项目就建到了 /projects（只读，而且每次同名）。
+ROOT = "/opt/ppt-master/skills/ppt-master"
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG_NS)
@@ -492,11 +494,14 @@ def run(spec, out, final=False):
 
     work = tempfile.mkdtemp(prefix="deck-", dir=os.getcwd())
     try:
-        code, log = _pm("project_manager.py", "init", "deck", "--quick-generate", cwd=work)
+        # --dir 写明建在这次的临时目录里，不靠它自己猜
+        code, log = _pm("project_manager.py", "init", "deck", "--quick-generate", "--dir", os.path.join(work, "projects"), cwd=work)
         m = re.search(r"Project created: (.+)", log)
         if not m:
             raise RuntimeError("PPT Master 建项目失败：" + log[-600:])
         project = m.group(1).strip()
+        if not os.path.abspath(project).startswith(os.path.abspath(work) + os.sep):
+            raise RuntimeError("PPT Master 把项目建到了临时目录外面：" + project)
         if svgs:
             for i, msgs in _blocking(project, _write(project, pages, svgs)).items():
                 problems.setdefault(i, []).extend(msgs)

@@ -142,6 +142,14 @@ public class PptTemplatesController(AppDbContext db, ICurrentUser me, IAuditWrit
     public async Task<IActionResult> Reanalyze(Guid id, CancellationToken ct)
     {
         var t = await db.PptTemplates.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is not null && t.BuiltIn && t.Slug.StartsWith(PptTemplateService.ThemePrefix))
+        {
+            // 自带主题和「自由设计」没有可分析的模板文件，它们的「模板」是沙箱里现做的样页：重做一遍样页
+            t.Status = "failed";
+            await db.SaveChangesAsync(ct);
+            await svc.ImportBuiltInAsync(ct);
+            return Ok(new { t.Id, t.Status, t.Problem, t.Slides, types = Types(t.PageTypes) });
+        }
         if (t?.FileKey is null) return NotFound(new { code = "NOT_FOUND", message = "找不到这套模板" });
         await svc.PrepareAsync(t, await svc.LoadAsync(t, ct), ct);
         await db.SaveChangesAsync(ct);

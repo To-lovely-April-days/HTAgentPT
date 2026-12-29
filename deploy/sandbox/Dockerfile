@@ -42,12 +42,13 @@ RUN SP="$(python -c 'import site; print(site.getsitepackages()[0])')" && cp -r /
 # 装不上不让整个构建失败（做 PPT 时会自动退回自带主题），但要在构建输出里看得到
 RUN pip install --no-cache-dir -i ${PIP_INDEX} XlsxWriter==3.3.7 skia-pathops==0.9.2 uharfbuzz==0.57.0 PyYAML==6.0.5 \
  || echo "WARNING: PPT 逐页设计的依赖没装上"
-COPY vendor/ppt-master /opt/ppt-master
+# 放的位置照它仓库的层级（skills/ppt-master）：它把这个目录往上两级当成仓库，直接放 /opt/ppt-master 会把项目建到根目录下的 /projects
+COPY vendor/ppt-master /opt/ppt-master/skills/ppt-master
 COPY htslides.py /tmp/
 # 装完当场做一份样页：做不出来同样只给一行 WARNING
 RUN SP="$(python -c 'import site; print(site.getsitepackages()[0])')" && cp /tmp/htslides.py "$SP/" \
- && (python -m compileall -q /opt/ppt-master/scripts >/dev/null 2>&1 || true) \
- && (cd /tmp && python -c "import htslides; r = htslides.sample('out/sample.pptx'); print('ppt design ok', r['slides'])" && rm -rf /tmp/out \
+ && (python -m compileall -q /opt/ppt-master/skills/ppt-master/scripts >/dev/null 2>&1 || true) \
+ && (cd /tmp && python -c "import htslides; htslides.ready(); r = htslides.sample('out/sample.pptx'); r = htslides.sample('out/sample.pptx'); print('ppt design ok', r['slides'])" && rm -rf /tmp/out \
      || echo "WARNING: htslides (PPT 逐页设计) not usable")
 
 RUN useradd -m -u 10001 runner
