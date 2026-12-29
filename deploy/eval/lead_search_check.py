@@ -10,6 +10,7 @@
 
 一共问 9 次搜索，每次隔 6 秒，全程一分多钟。只用 Python 标准库。搜的都是公开信息。
     LEAD_SEARX_URL  联网搜索的地址，默认 http://searxng:8080
+    LEAD_ENGINES    用哪几个搜索引擎，默认 bing,360search,baidu,sogou（和助手联网搜索用的一样）
 """
 import json
 import os
@@ -21,6 +22,9 @@ import urllib.parse
 import urllib.request
 
 BASE = os.environ.get("LEAD_SEARX_URL", "http://searxng:8080").rstrip("/")
+# 用哪几个搜索引擎必须写明：这套联网搜索里引擎默认都是关着的，不写就一个都不用、回 0 条（第一版就漏了这个，9 次全是 0）。
+# 写的和助手联网搜索时用的一样（AssistantService.DefaultSearxEngines）
+ENGINES = os.environ.get("LEAD_ENGINES", "bing,360search,baidu,sogou")
 KINDS = ["招标公告", "采购公告", "采购意向", "环境影响评价 公示"]
 # 转载公告、看全文要收费的聚合站：线索要落到原始的发布网站上，这些只当参考
 AGGREGATORS = ("bidcenter", "qianlima", "zhaobiao", "chinabidding", "bidnews", "okcis", "jianyu360", "cecbid", "bidizhaobiao", "zbytb", "ebnew",
@@ -29,7 +33,7 @@ ENGINE_NAMES = {"bing": "必应", "baidu": "百度", "sogou": "搜狗", "360sear
 
 
 def search(q, time_range=""):
-    url = BASE + "/search?" + urllib.parse.urlencode({"format": "json", "language": "zh-CN", "safesearch": "0", "q": q, **({"time_range": time_range} if time_range else {})})
+    url = BASE + "/search?" + urllib.parse.urlencode({"format": "json", "language": "zh-CN", "safesearch": "0", "q": q, "engines": ENGINES, **({"time_range": time_range} if time_range else {})})
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "HTLAB-Leads/0.1"}), timeout=40) as r:
             return json.load(r), ""
@@ -57,7 +61,7 @@ def clean(s, n):
 
 def main():
     words = sys.argv[1:] or ["反应釜", "高压釜"]
-    print("联网搜索：%s    关键词：%s\n" % (BASE, "、".join(words)), flush=True)
+    print("联网搜索：%s    搜索引擎：%s    关键词：%s\n" % (BASE, ENGINES, "、".join(words)), flush=True)
     seen = {}
     stats = {"官方": 0, "聚合": 0, "其他": 0}
     failed = {}
@@ -105,6 +109,8 @@ def main():
 
     total = sum(stats.values())
     print("\n══ 小结 ══")
+    if total == 0 and not failed:
+        print("一条都没搜到，搜索引擎也没报错：多半是联网搜索本身没在干活。在系统里让助手联网搜一个词试试，看它搜不搜得到。")
     print("一共搜到 %d 个不重复的网页：官方网站 %d 个，聚合站 %d 个，别的 %d 个" % (total, stats["官方"], stats["聚合"], stats["其他"]))
     if failed:
         print("没回应的搜索引擎：" + "；".join("%s（%s）" % (ENGINE_NAMES.get(e, e), why or "没说原因") for e, why in failed.items()))
