@@ -58,9 +58,15 @@ public class StreamingCardTests
         Assert.False(dev["pending"]!.GetValue<bool>());
         Assert.Equal(2, dev["data"]!["rows"]!.AsArray().Count);
 
-        var pid = Json(AssistantService.CardDraft("c3", "show_block", "{\"kind\":\"pid\",\"title\":\"釜\",\"data\":{\"nodes\":[{\"id\":\"R1\"},"));
-        Assert.True(pid["pending"]!.GetValue<bool>());
-        Assert.Null(pid["data"]);
+        // 画一半没法看的图（工艺流程图这类）：只出「正在画」的框，不带数据
+        var pfd = Json(AssistantService.CardDraft("c3", "show_block", "{\"kind\":\"pfd\",\"title\":\"釜\",\"data\":{\"nodes\":[{\"id\":\"R1\"},"));
+        Assert.True(pfd["pending"]!.GetValue<bool>());
+        Assert.Null(pfd["data"]);
+
+        // 管道仪表图从 2026-12-17 起不在这一类里：设备一台一台写完就发，右边画图栏跟着长出来
+        var pid = Json(AssistantService.CardDraft("c7", "show_block", "{\"kind\":\"pid\",\"title\":\"釜\",\"data\":{\"equipment\":[{\"tag\":\"R-101\"},{\"ta"));
+        Assert.False(pid["pending"]!.GetValue<bool>());
+        Assert.Single(pid["data"]!["equipment"]!.AsArray());
 
         // 还认不出是什么卡片：不发
         Assert.Null(AssistantService.CardDraft("c4", "show_block", "{\"ki"));

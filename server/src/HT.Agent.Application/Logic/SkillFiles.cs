@@ -18,8 +18,15 @@ public static class SkillFiles
         "read_attachments", "calculate", "convert_unit", "hazard_lookup", "process_sim", "make_ppt", "dingtalk_org", "erp_materials",
     ];
 
-    /// <summary>回答组件里带下划线的名字（show_block 的 kind），正文里提到它们不算未知工具。</summary>
-    public static readonly string[] KnownWords = ["fault_tree", "risk_matrix", "signal_to", "drawing_no", "full_text_only", "file_name"];
+    /// <summary>回答组件里带下划线的名字（show_block 的 kind 和里面的字段名），正文里提到它们不算未知工具。
+    /// op_t / op_p / design_t / design_p 是管道仪表图里设备的操作、设计温度压力；
+    /// pipe_od 到 hole_dia 是三维建模库 htcad 的参数名和函数名（「三维模型和外形图」技能里列零件时写到）。</summary>
+    public static readonly string[] KnownWords =
+    [
+        "fault_tree", "risk_matrix", "signal_to", "drawing_no", "full_text_only", "file_name",
+        "op_t", "op_p", "design_t", "design_p",
+        "pipe_od", "vessel_od", "shaft_d", "blade_d", "hole_dia",
+    ];
 
     /// <summary>允许导入的许可证（可商用、可修改）。没声明的不让导入。</summary>
     public static readonly string[] OpenLicenses = ["apache-2.0", "apache 2.0", "mit", "bsd-2-clause", "bsd-3-clause", "isc", "cc-by-4.0", "cc0-1.0", "mpl-2.0", "unlicense"];
