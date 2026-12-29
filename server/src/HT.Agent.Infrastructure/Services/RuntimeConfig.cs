@@ -58,7 +58,7 @@ public class RuntimeConfig(IServiceScopeFactory scopeFactory, IMemoryCache cache
         [ConfigKeys.MaxRetrievalPerTurn] = "3",
         [ConfigKeys.HistoryTurns] = "6",
         [ConfigKeys.QaEngine] = "assistant",
-        [ConfigKeys.AssistantLevelDefault] = "auto",
+        [ConfigKeys.AssistantLevelDefault] = "deep",   // 2026-12-30 用户定：默认把深度思考打开（原来是 auto）
         [ConfigKeys.AssistantLevelUserChoice] = "true",
         [ConfigKeys.LevelFastEffort] = "off",
         [ConfigKeys.LevelFastRounds] = "3",

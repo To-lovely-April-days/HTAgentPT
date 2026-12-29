@@ -264,11 +264,18 @@ export default function ChatPage() {
   // 'new' = 侧栏点的新建（建好进项目首页）；'here' = 「＋」菜单里点的新建（建好把这条对话放进去）
   const [projectDlg, setProjectDlg] = useState<ProjectEdit | 'new' | 'here' | null>(null);
   const projects = useQuery({ queryKey: ['chat-projects'], queryFn: () => get<ProjectRow[]>('/api/chat-projects') });
-  // 思考档位：自动 / 快速 / 标准 / 深度。只管这一个对话，开新对话回到自动
-  const [level, setLevel] = useState<Level>('auto');
+  // 思考档位：自动 / 快速 / 标准 / 深度。没动过就是后台定的默认档位（现在默认是深度）；选了只管这一个对话，开新对话回到默认档位
+  const [levelPick, setLevel] = useState<Level | null>(null);
   const levels = useQuery({ queryKey: ['chat-levels'], staleTime: 60_000, queryFn: () => get<LevelsInfo>('/api/chat/levels') });
   const canPickLevel = levels.data?.userChoice ?? false;
   const deepOk = canPickLevel && (levels.data?.deepAvailable ?? false);
+  // 后台的默认档位。默认是深度、但模型服务的上下文还不够开深度时，退到自动
+  const defaultLevel: Level = (() => {
+    const d = levels.data?.default;
+    if (d === 'fast' || d === 'standard') return d;
+    return d === 'deep' && deepOk ? 'deep' : 'auto';
+  })();
+  const level: Level = levelPick ?? defaultLevel;
   // 输入框里传文件：附件按内部资料处理，要内部问答权限；填文档时不收（那条路不读附件）
   const canAttach = has(Perm.QaInternal);
   const att = useAttachments();
@@ -331,7 +338,8 @@ export default function ChatPage() {
           sessionId: sid, question: q, forcedIntent: forcedIntent ?? null,
           attachmentIds: files && files.length > 0 ? files : null,
           filters: { query: q, kbIds: scope.kbId ? [scope.kbId] : null, docCategory: scope.docCategory },
-          level: levelOverride ?? (level === 'auto' ? null : level),
+          // 能自己选档位的人把选的那一档明说出来（「自动」也说）：不说的话服务器按后台的默认档位（深度）来
+          level: levelOverride ?? (canPickLevel ? level : null),
           // 右边开着可操作的网页：助手自动读这一页
           browserTab: panel?.kind === 'web' ? webTabs[Math.min(webActive, webTabs.length - 1)]?.live ?? null : null,
           projectId, skill: skill?.code ?? null, pptTemplate: ppt?.id ?? null,
@@ -531,7 +539,7 @@ export default function ChatPage() {
         patch(id, { text: '', error: undefined, interrupted: false });
       }
     }
-  }, [qaSessionId, scope, level, panel, webTabs, webActive, openPreview, projectId, skill, ppt, off]);
+  }, [qaSessionId, scope, level, canPickLevel, panel, webTabs, webActive, openPreview, projectId, skill, ppt, off]);
 
   // ── 方案生成的一轮：会话已开时，这条对话就由它接着走 ──────────
   const runGenTurn = useCallback(async (sessionId: string, body: Record<string, unknown>) => {
@@ -639,7 +647,7 @@ export default function ChatPage() {
         }
       });
       setQaSessionId(id);
-      setLevel('auto'); setSkill(null); setPpt(null);
+      setLevel(null); setSkill(null); setPpt(null);
       setProjectId(inProject !== undefined ? inProject : sessions.data?.find((x) => x.id === id)?.projectId ?? null);
       // 还没生成完的那一份接着填；已经生成完的就只是历史，不把人拉回填写态
       setGenSessionId(tl.resume?.sessionId ?? null);
@@ -656,7 +664,7 @@ export default function ChatPage() {
   /** 开新对话；带项目 id 就是在这个项目里开（先显示项目首页）。 */
   const newChat = useCallback((inProject: string | null = null) => {
     if (busy) return;
-    setMsgs([]); setQaSessionId(null); setGenSessionId(null); setGenTitle(null); setFocusSource(null); setMode('auto'); setRefs(null); setLevel('auto');
+    setMsgs([]); setQaSessionId(null); setGenSessionId(null); setGenTitle(null); setFocusSource(null); setMode('auto'); setRefs(null); setLevel(null);
     setSkill(null); setPpt(null); setProjectId(inProject);
     setPanel(null); setWebTabs([]); setPidEdit(null); setPptLive(null);
     att.clear();
@@ -752,7 +760,7 @@ export default function ChatPage() {
     queryKey: ['lit-tasks', 'session', qaSessionId], enabled: !!qaSessionId, refetchInterval: 15_000,
     queryFn: () => get<LitTaskRow[]>(`/api/lit-tasks?sessionId=${qaSessionId}`),
   });
-  const thinkPicker = canPickLevel ? <ThinkPicker value={level} onChange={setLevel} deepOk={deepOk} /> : null;
+  const thinkPicker = canPickLevel ? <ThinkPicker value={level} onChange={setLevel} deepOk={deepOk} def={defaultLevel} /> : null;
 
   // 放进项目 / 移出项目：对话已经有了就马上改；还没开始就记着，第一问建对话时带上
   const moveProject = useCallback(async (pid: string | null) => {

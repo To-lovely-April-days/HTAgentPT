@@ -30,6 +30,26 @@ public class ThinkLevelTests
     }
 
     [Fact]
+    public void Default_level_applies_when_nothing_picked()
+    {
+        // 默认档位是深度：输入框里没选，简单问题也按深度
+        var c = ThinkLevels.Resolve(null, "deep", true, true, "售后电话多少", false);
+        Assert.Equal(ThinkLevel.Deep, c.Level);
+        Assert.False(c.Auto);
+    }
+
+    [Fact]
+    public void Picking_auto_overrides_a_deep_default()
+    {
+        // 员工自己选了「自动」：按问题定，不再套默认的深度
+        var c = ThinkLevels.Resolve("auto", "deep", true, true, "售后电话多少", false);
+        Assert.Equal(ThinkLevel.Fast, c.Level);
+        Assert.True(c.Auto);
+        // 员工不能自己选时，写 auto 也不管用，还是后台的默认档位
+        Assert.Equal(ThinkLevel.Deep, ThinkLevels.Resolve("auto", "deep", false, true, "售后电话多少", false).Level);
+    }
+
+    [Fact]
     public void Picked_level_is_used_as_is()
     {
         var c = ThinkLevels.Resolve("fast", "auto", true, true, "30L 加氢釜怎么选型？", false);

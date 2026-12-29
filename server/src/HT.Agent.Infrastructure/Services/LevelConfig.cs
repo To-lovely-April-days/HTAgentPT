@@ -34,7 +34,7 @@ public record LevelConfig(string Default, bool UserChoice, int ContextTokens, IR
                 max <= 0 ? context : Math.Clamp(max, 512, context),
                 Math.Clamp(await config.GetDoubleAsync(temp, d.Temperature, ct), 0, 2));
         }
-        var def = (await config.GetStringAsync(ConfigKeys.AssistantLevelDefault, "auto", ct)).Trim().ToLowerInvariant();
+        var def = (await config.GetStringAsync(ConfigKeys.AssistantLevelDefault, "deep", ct)).Trim().ToLowerInvariant();
         var choice = !(await config.GetStringAsync(ConfigKeys.AssistantLevelUserChoice, "true", ct)).Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
         return new LevelConfig(def, choice, context, levels);
     }

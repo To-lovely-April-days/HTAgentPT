@@ -47,10 +47,13 @@ public static class ThinkLevels
 
     public static Sampling SamplingFor(bool think) => think ? new(0.95, 20, 0) : new(0.8, 20, 1.5);
 
-    /// <summary>定这次用哪一档。requested：输入框里选的（空或 auto = 自动）；员工不能自己选时只看后台的默认档位。</summary>
+    /// <summary>定这次用哪一档。requested：输入框里选的。空着 = 没选，按后台的默认档位（现在默认是深度）；
+    /// 写明 auto = 员工自己选了「自动」，就按问题自动定，不再套默认档位（不然默认是深度时选「自动」也还是深度）。
+    /// 员工不能自己选时只看后台的默认档位。</summary>
     public static LevelChoice Resolve(string? requested, string? defaultLevel, bool userChoice, bool deepAvailable, string question, bool hasAttachments)
     {
-        var pick = (userChoice ? Parse(requested) : null) ?? Parse(defaultLevel);
+        var askedAuto = userChoice && (requested ?? "").Trim().Equals("auto", StringComparison.OrdinalIgnoreCase);
+        var pick = askedAuto ? null : (userChoice ? Parse(requested) : null) ?? Parse(defaultLevel);
         LevelChoice c;
         if (pick is null)
         {

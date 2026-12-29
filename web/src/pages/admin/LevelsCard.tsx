@@ -9,7 +9,7 @@ const LEVELS: { code: 'fast' | 'standard' | 'deep'; name: string }[] = [
 ];
 const EFFORTS: [string, string][] = [['off', '不思考'], ['low', '低 low'], ['medium', '中 medium'], ['xhigh', '最高 xhigh']];
 const DEFAULTS: Record<string, string> = {
-  'assistant.level.default': 'auto', 'assistant.level.user_choice': 'true', 'model.chat.context_tokens': '0',
+  'assistant.level.default': 'deep', 'assistant.level.user_choice': 'true', 'model.chat.context_tokens': '0',
   'assistant.level.fast.effort': 'off', 'assistant.level.fast.rounds': '3', 'assistant.level.fast.max_tokens': '0', 'assistant.level.fast.temperature': '0.7',
   'assistant.level.standard.effort': 'medium', 'assistant.level.standard.rounds': '6', 'assistant.level.standard.max_tokens': '0', 'assistant.level.standard.temperature': '1.0',
   'assistant.level.deep.effort': 'xhigh', 'assistant.level.deep.rounds': '10', 'assistant.level.deep.max_tokens': '0', 'assistant.level.deep.temperature': '1.0',
