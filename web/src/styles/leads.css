@@ -1,36 +1,91 @@
-/* 前台「商机线索」。页头用智能体库的那一套（agl-*），下面是这一页自己的 */
-.ld-page { padding-right: 20px; }
-.ld-bar { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; }
-.ld-tabs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.ld-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #E2E4E9; border-radius: 999px; background: #fff; font: inherit; font-size: 13px; color: #4A4F5A; cursor: pointer; }
-.ld-tabs button:hover { border-color: #C5C9D2; }
-.ld-tabs button.on { border-color: #2B2B2B; background: #2B2B2B; color: #fff; font-weight: 600; }
-.ld-tabs button span { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
-.ld-note { margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: #6B7280; }
-.ld-msg { color: #2B2B2B; font-weight: 600; }
-.ld-words { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; }
-.ld-words-t { color: #969696; margin-right: 2px; }
-.ld-word { padding: 2px 9px; border-radius: 6px; background: #F1F2F5; color: #3F4450; }
-.ld-edit { display: inline-flex; align-items: center; gap: 3px; border: none; background: none; padding: 2px 6px; font: inherit; font-size: 12px; color: #6B7280; cursor: pointer; border-radius: 6px; }
-.ld-edit:hover { background: #F1F2F5; color: #2B2B2B; }
-.ld-words-in { flex: 1; min-width: 260px; max-width: 560px; height: 30px; padding: 0 9px; border: 1px solid #C5C9D2; border-radius: 7px; font: inherit; font-size: 13px; }
-.ld-words-h { flex-basis: 100%; font-size: 12px; color: #969696; }
-.ld-list { margin: 14px 0 0; border-top: 1px solid #EDEEF2; }
-.ld-row { display: flex; align-items: flex-start; gap: 14px; padding: 13px 4px; border-bottom: 1px solid #EDEEF2; }
-.ld-row:hover { background: #FAFAFB; }
-.ld-type { flex: none; width: 64px; height: 22px; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-size: 12px; font-weight: 600; }
-.ld-type.tender { background: #E6F2EC; color: #1C6B45; }
-.ld-type.plan { background: #E8EEF8; color: #2A4A85; }
-.ld-type.eia { background: #FDF4E3; color: #8A5A00; }
-.ld-type.award { background: #F1F2F5; color: #6B7280; }
-.ld-main { flex: 1; min-width: 0; }
-.ld-title { display: block; font-size: 14px; line-height: 1.55; font-weight: 600; color: #2B2B2B; text-decoration: none; word-break: break-word; }
-.ld-title:hover { text-decoration: underline; }
-.ld-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 5px; font-size: 13px; color: #4A4F5A; }
-.ld-meta b { margin-right: 6px; font-weight: 400; color: #969696; }
-.ld-side { flex: none; width: 190px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; color: #6B7280; text-align: right; }
-.ld-date { font-variant-numeric: tabular-nums; color: #2B2B2B; }
-.ld-site { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ld-site.official { color: #1C6B45; }
-.ld-foot { margin: 14px 0 0; font-size: 12px; color: #969696; }
-@media (max-width: 900px) { .ld-side { width: 130px; } }
+/* 前台「商机线索」。照前台别的页面的样子：字 #2B2B2B、主色 #340FF7、浅灰线 #EDEEF2、浅底 #F8F9FB。
+   从上到下：标题栏（搜索、现在找一次）→ 五格数字（也是筛选）→ 筛选条 → 左边表格、右边选中那一条的详情。 */
+.ldp { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: #2B2B2B; background: #fff; }
+.ldp-top { flex: none; display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 24px 0 20px; box-sizing: border-box; border-bottom: 1px solid #EDEEF2; }
+.ldp-t { margin: 0; font-size: 18px; line-height: 26px; font-weight: 700; }
+.ldp-d { flex: 1; min-width: 0; margin: 0; font-size: 14px; color: #969696; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ldp-search { flex: none; display: flex; align-items: center; gap: 9px; width: 300px; height: 34px; padding: 0 12px 0 14px; box-sizing: border-box; border-radius: 6px; background: #ECEEF2; color: #1B1B1B; }
+.ldp-search svg { flex: none; }
+.ldp-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 15px; color: #2B2B2B; }
+.ldp-search input::placeholder { color: #888; }
+.ldp-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid #DCDCDC; border-radius: 6px; background: #fff; font: inherit; font-size: 14px; color: #303030; cursor: pointer; white-space: nowrap; text-decoration: none; box-sizing: border-box; }
+.ldp-btn:hover { border-color: #9C8CFF; color: #340FF7; }
+.ldp-btn:disabled { opacity: .55; cursor: default; border-color: #DCDCDC; color: #303030; }
+.ldp-btn.pri { border-color: #340FF7; background: #340FF7; color: #fff; font-weight: 600; }
+.ldp-btn.pri:hover { background: #2A08D8; border-color: #2A08D8; color: #fff; }
+
+.ldp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 24px 16px 20px; box-sizing: border-box; overflow: auto; }
+
+/* 五格数字：全部和四个种类，点一下就是筛选 */
+.ldp-stats { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.ldp-stat { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px 12px 18px; border: 1px solid #EDEEF2; border-radius: 8px; background: #fff; font: inherit; text-align: left; color: #2B2B2B; cursor: pointer; overflow: hidden; }
+.ldp-stat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, #C9CCD6); }
+.ldp-stat:hover { border-color: #C9C4F5; }
+.ldp-stat.on { border-color: #340FF7; background: #F7F6FF; }
+.ldp-stat-l { font-size: 14px; line-height: 20px; color: #575757; }
+.ldp-stat-n { font-size: 28px; line-height: 36px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.ldp-stat-s { font-size: 12px; line-height: 18px; color: #969696; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ldp-stat-s b { font-weight: 600; color: #1F9D62; }
+.ldp-stat.tender { --c: #1F9D62; } .ldp-stat.plan { --c: #340FF7; } .ldp-stat.eia { --c: #D9822B; } .ldp-stat.award { --c: #8A8C99; }
+
+/* 筛选条 */
+.ldp-filters { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 16px; font-size: 14px; }
+.ldp-f { display: inline-flex; align-items: center; gap: 8px; }
+.ldp-f-l { color: #969696; }
+.ldp-seg { display: inline-flex; border: 1px solid #DCDCDC; border-radius: 6px; overflow: hidden; }
+.ldp-seg button { height: 30px; padding: 0 12px; border: 0; background: #fff; font: inherit; font-size: 14px; color: #575757; cursor: pointer; }
+.ldp-seg button + button { border-left: 1px solid #DCDCDC; }
+.ldp-seg button:hover { color: #340FF7; }
+.ldp-seg button.on { background: #ECEBFF; color: #340FF7; font-weight: 600; }
+.ldp-sel { height: 32px; padding: 0 8px; border: 1px solid #DCDCDC; border-radius: 6px; background: #fff; font: inherit; font-size: 14px; color: #303030; }
+.ldp-meta { margin-left: auto; font-size: 13px; color: #969696; white-space: nowrap; }
+.ldp-warn { flex: none; display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 8px 12px; border: 1px solid #F3E2BF; border-radius: 6px; background: #FFF9EC; font-size: 13px; line-height: 20px; color: #6B4E12; }
+.ldp-warn svg { flex: none; margin-top: 3px; color: #D9822B; }
+.ldp-warn.info { border-color: #DAD6FB; background: #F7F6FF; color: #3A2FB0; }
+.ldp-warn.info svg { color: #340FF7; }
+
+/* 表格 + 详情 */
+.ldp-main { flex: 1; min-height: 300px; display: flex; margin-top: 14px; border: 1px solid #EDEEF2; border-radius: 8px; overflow: hidden; }
+.ldp-table { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ldp-th, .ldp-tr { display: grid; grid-template-columns: 92px minmax(0, 1fr) minmax(0, 190px) 108px 124px; align-items: center; column-gap: 14px; padding: 0 16px 0 14px; box-sizing: border-box; }
+.ldp-th { flex: none; height: 38px; background: #F8F9FB; border-bottom: 1px solid #EDEEF2; font-size: 13px; color: #8A8C99; }
+.ldp-rows { flex: 1; min-height: 0; overflow: auto; }
+.ldp-tr { position: relative; width: 100%; min-height: 62px; padding-top: 9px; padding-bottom: 9px; border: 0; border-bottom: 1px solid #F1F2F5; background: #fff; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.ldp-tr:hover { background: #FAFAFC; }
+.ldp-tr.on { background: #F7F6FF; }
+.ldp-tr.on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #340FF7; }
+.ldp-tag { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ldp-tag.tender { background: #E4F4EC; color: #17794B; }
+.ldp-tag.plan { background: #ECEBFF; color: #340FF7; }
+.ldp-tag.eia { background: #FCF0DE; color: #9A5A12; }
+.ldp-tag.award { background: #F1F2F5; color: #6B6E7B; }
+.ldp-c-main { min-width: 0; }
+.ldp-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 22px; font-weight: 600; word-break: break-word; }
+.ldp-new { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 3px; background: #E5484D; color: #fff; font-size: 11px; line-height: 16px; font-weight: 600; vertical-align: 2px; }
+.ldp-buyer { margin-top: 2px; font-size: 13px; line-height: 19px; color: #6B6E7B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ldp-c-item { min-width: 0; font-size: 14px; line-height: 20px; color: #303030; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ldp-c-region { font-size: 14px; color: #303030; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ldp-c-date { font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ldp-c-date small { display: block; font-size: 12px; line-height: 17px; color: #969696; }
+.ldp-dim { color: #B4B4B4; }
+.ldp-empty { padding: 70px 20px; text-align: center; font-size: 14px; color: #949494; }
+
+.ldp-detail { flex: none; width: 348px; box-sizing: border-box; border-left: 1px solid #EDEEF2; background: #FCFCFD; overflow: auto; padding: 18px 20px 20px; }
+.ldp-detail-h { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #969696; }
+.ldp-detail-t { margin: 10px 0 0; font-size: 17px; line-height: 26px; font-weight: 700; word-break: break-word; }
+.ldp-kv { margin: 16px 0 0; display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 9px 10px; font-size: 14px; line-height: 21px; }
+.ldp-kv dt { margin: 0; color: #969696; }
+.ldp-kv dd { margin: 0; color: #2B2B2B; word-break: break-word; }
+.ldp-src { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 12px; line-height: 18px; background: #F1F2F5; color: #6B6E7B; }
+.ldp-src.official { background: #E4F4EC; color: #17794B; }
+.ldp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.ldp-hint { margin: 14px 0 0; padding: 9px 11px; border-radius: 6px; background: #F3F4F7; font-size: 13px; line-height: 20px; color: #575757; }
+.ldp-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; font-size: 13px; color: #969696; }
+.ldp-word { padding: 1px 8px; border-radius: 4px; background: #F1F2F5; color: #575757; }
+.ldp-link { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 13px; color: #340FF7; cursor: pointer; }
+.ldp-link:hover { text-decoration: underline; }
+.ldp-words-in { flex: 1; min-width: 240px; max-width: 520px; height: 30px; padding: 0 9px; border: 1px solid #9C8CFF; border-radius: 6px; font: inherit; font-size: 14px; outline: none; }
+.ldp-foot-r { margin-left: auto; }
+
+@media (max-width: 1500px) { .ldp-th, .ldp-tr { grid-template-columns: 92px minmax(0, 1fr) minmax(0, 160px) 124px; } .ldp-c-region, .ldp-h-region { display: none; } }
+@media (max-width: 1250px) { .ldp-detail { width: 300px; } .ldp-th, .ldp-tr { grid-template-columns: 92px minmax(0, 1fr) 124px; } .ldp-c-item, .ldp-h-item { display: none; } .ldp-d { display: none; } }

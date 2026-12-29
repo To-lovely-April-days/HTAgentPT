@@ -44,6 +44,12 @@ public class LeadsController(LeadService leads, ICurrentUser me, IRuntimeConfig 
             running = leads.Running,
             keywords = await leads.KeywordsAsync(ct),
             note = string.Join("", notes),
+            // 页面自己排版用的：上次去找的时间、上次找成的时间、没找成的原因、上一轮新找到几条、没回应的搜索引擎（中文名）
+            lastTry = st.LastTry,
+            lastOk = st.LastOk,
+            error = st.Error,
+            added = st.Added,
+            enginesDown = st.EnginesDown.Select(e => EngineNames.GetValueOrDefault(e, e)).ToList(),
             counts = LeadRules.Types.ToDictionary(t => t, t => rows.Count(r => r.Type == t)),
             leads = rows,
         });
