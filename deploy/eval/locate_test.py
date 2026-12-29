@@ -17,6 +17,7 @@
 
 判分：模型给的点落在目标的框里算对。不同模型报坐标的习惯不一样（有的报像素，有的报 0–1000 的比例），
 三种读法都算一遍，取对得最多的那种，并在结果里写明是哪一种——以后真接的时候就按这种读。
+同一批题用两种问法各问一遍（要它报 0–1000 的比例、要它报像素），看哪种问法它写得稳。
 另有几道「界面上根本没有这个东西」的题，看它会不会硬指一个地方。
 
 另：python3 locate_test.py html 目录  —— 只把 6 个界面写成网页文件，自己用浏览器打开看。
@@ -275,15 +276,19 @@ def make():
     json.dump({"w": W, "h": H, "shots": shots}, sys.stdout, ensure_ascii=False)
 
 
-SYSTEM = ("你在帮人操作电脑。给你一张软件界面的截图（宽 %d 像素、高 %d 像素，左上角是 0,0）和一句要做的操作。"
-          "找到要点的那个地方，只输出一行 JSON：{\"x\": 横坐标, \"y\": 纵坐标}，是它中心在这张图上的像素位置。"
-          "界面上没有这个东西就输出 {\"x\": -1, \"y\": -1}。不要写别的字。")
+HEAD = "你在帮人操作电脑。给你一张软件界面的截图和一句要做的操作。找到要点的那个地方，只输出一行 JSON：{\"x\": 横坐标, \"y\": 纵坐标}，是它中心的位置。"
+TAIL = "界面上没有这个东西就输出 {\"x\": -1, \"y\": -1}。不要写别的字。"
+# 两种问法各跑一遍：模型有自己报坐标的习惯，问法和习惯打架时它会一会儿这样写、一会儿那样写（第一次测试里流程图错的 3 道就是这样）
+PROMPTS = [
+    ("要比例", lambda w, h: HEAD + "坐标用 0 到 1000 的比例：左上角是 0,0，右下角是 1000,1000（横向、纵向都把整张图当成 1000）。" + TAIL),
+    ("要像素", lambda w, h: HEAD + "坐标用像素：这张图宽 %d 像素、高 %d 像素，左上角是 0,0。" % (w, h) + TAIL),
+]
 
 
-def call(url, model, png_b64, say, w, h):
+def call(url, model, png_b64, say, system):
     body = {"model": model, "temperature": 0, "max_tokens": 80, "stream": False,
             "chat_template_kwargs": {"enable_thinking": False},
-            "messages": [{"role": "system", "content": SYSTEM % (w, h)},
+            "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": [{"type": "text", "text": say},
                                                       {"type": "image_url", "image_url": {"url": "data:image/png;base64," + png_b64}}]}]}
     req = urllib.request.Request(url.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -335,11 +340,11 @@ def ask(path):
             jobs.append((s, key, say))
         for say in s["absent"]:
             jobs.append((s, None, say))
-    print("模型：%s（%s）  共 %d 道题，同时问 %d 道" % (model, url, len(jobs), par))
+    print("模型：%s（%s）  共 %d 道题，%d 种问法各问一遍，同时问 %d 道" % (model, url, len(jobs), len(PROMPTS), par))
 
     # 先问一道：模型收不收图片、接口通不通，一上来就知道
     try:
-        first, _ = call(url, model, jobs[0][0]["png"], jobs[0][2], w, h)
+        first, _ = call(url, model, jobs[0][0]["png"], jobs[0][2], PROMPTS[0][1](w, h))
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:500]
         print("\n模型没有接这张图（HTTP %d）。多半是这个模型不收图片，或者启动时关掉了看图。\n接口的原话：%s" % (e.code, detail))
@@ -347,81 +352,97 @@ def ask(path):
     except Exception as e:      # 连不上、超时
         print("\n模型服务连不上：%s\n检查地址对不对（LOCATE_URL），模型服务开着没有。" % e)
         return 2
-    print("第一道的回话原文：%s\n" % first[:200])
+    print("第一道的回话原文：%s" % first[:200])
 
-    def one(job):
-        s, key, say = job
-        try:
-            reply, sec = call(url, model, s["png"], say, w, h)
-        except Exception as e:
-            return {"screen": s["name"], "say": say, "key": key, "reply": "（出错：%s）" % e, "sec": 0, "parsed": ("bad",),
-                    "box": s["boxes"].get(key) if key else None}
-        return {"screen": s["name"], "say": say, "key": key, "reply": reply, "sec": sec, "parsed": parse(reply),
-                "box": s["boxes"].get(key) if key else None}
+    saved, lines = [], []
+    for pname, build in PROMPTS:
+        system = build(w, h)
 
-    t0 = time.time()
-    with ThreadPoolExecutor(par) as ex:
-        results = list(ex.map(one, jobs))
-    total_sec = time.time() - t0
+        def one(job):
+            s, key, say = job
+            box = s["boxes"].get(key) if key else None
+            try:
+                reply, sec = call(url, model, s["png"], say, system)
+            except Exception as e:
+                return {"screen": s["name"], "say": say, "key": key, "reply": "（出错：%s）" % e, "sec": 0, "parsed": ("bad",), "box": box}
+            return {"screen": s["name"], "say": say, "key": key, "reply": reply, "sec": sec, "parsed": parse(reply), "box": box}
 
+        t0 = time.time()
+        with ThreadPoolExecutor(par) as ex:
+            results = list(ex.map(one, jobs))
+        got, reading = report(pname, data, results, w, h, time.time() - t0)
+        lines.append("  问法「%s」：%s，读法是%s" % (pname, got, reading))
+        for r in results:
+            r["parsed"] = list(r["parsed"])
+        saved.append({"prompt": pname, "system": system, "reading": reading, "results": results})
+
+    print("\n═══ 两种问法比一比 ═══")
+    print("\n".join(lines))
+    out = os.path.splitext(path)[0] + "-result.json"
+    json.dump({"model": model, "runs": saved}, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("每道题的回话存在 %s" % out)
+    return 0
+
+
+def report(pname, data, results, w, h, total_sec):
+    """判分、打印一种问法的结果。返回（指对了几道的说法，坐标的读法）。"""
     real = [r for r in results if r["key"]]
     absent = [r for r in results if not r["key"]]
+
+    def at(r, fn):
+        return fn(r["parsed"][1], r["parsed"][2], w, h)
+
     # 三种读法各算一遍，取对得最多的
     score = []
     for name, fn in READINGS:
-        hits = 0
-        for r in real:
-            if r["parsed"][0] == "point":
-                px, py = fn(r["parsed"][1], r["parsed"][2], w, h)
-                hits += dist(px, py, r["box"]) <= 2
-        score.append((hits, name, fn))
+        score.append((sum(r["parsed"][0] == "point" and dist(*at(r, fn), r["box"]) <= 2 for r in real), name, fn))
     hits, reading, fn = max(score, key=lambda v: v[0])
     for r in real:
-        r["hit"], r["d"] = False, None
-        if r["parsed"][0] == "point":
-            px, py = fn(r["parsed"][1], r["parsed"][2], w, h)
-            r["d"] = round(dist(px, py, r["box"]), 1)
-            r["hit"] = r["d"] <= 2
-            r["at"] = [round(px), round(py)]
+        r["hit"], r["d"], r["other"] = False, None, None
         r["small"] = max(r["box"][2], r["box"][3]) < 34
+        if r["parsed"][0] != "point":
+            continue
+        px, py = at(r, fn)
+        r["d"] = round(dist(px, py, r["box"]), 1)
+        r["hit"] = r["d"] <= 2
+        r["at"] = [round(px), round(py)]
+        if not r["hit"]:
+            # 换一种读法就对了：模型这一道换了写法，不是没看准
+            r["other"] = next((n for n, f in READINGS if n != reading and dist(*at(r, f), r["box"]) <= 2), None)
 
     def rate(rows):
         return "%d/%d（%d%%）" % (sum(r["hit"] for r in rows), len(rows), round(100 * sum(r["hit"] for r in rows) / len(rows))) if rows else "—"
 
-    print("═══ 结果 ═══")
+    print("\n═══ 问法「%s」═══" % pname)
     print("坐标的读法：%s   （三种读法各对了：%s）" % (reading, "，".join("%s %d" % (n, v) for v, n, _ in score)))
     print("指对了：%s" % rate(real))
     print("  大目标（按钮、输入框、设备）：%s" % rate([r for r in real if not r["small"]]))
     print("  小目标（图标、方框、小字链接，宽高都不到 34 像素）：%s" % rate([r for r in real if r["small"]]))
-    near = [r for r in real if not r["hit"] and r["d"] is not None and r["d"] <= 15]
-    print("  没对但差不到 15 像素：%d 道" % len(near))
+    print("  没对，但换一种读法就对了（这一道它换了写法）：%d 道" % sum(bool(r["other"]) for r in real))
+    print("  没对但差不到 15 像素：%d 道" % sum(not r["hit"] and r["d"] is not None and r["d"] <= 15 for r in real))
     print("  说找不到、或回话读不懂：%d 道" % sum(r["parsed"][0] != "point" for r in real))
     print("界面上没有的东西：%d 道里有 %d 道照实说没有，%d 道硬指了一个地方" % (
         len(absent), sum(r["parsed"][0] == "none" for r in absent), sum(r["parsed"][0] == "point" for r in absent)))
     secs = [r["sec"] for r in results if r["sec"]]
     if secs:
         print("每道平均 %.1f 秒（最慢 %.1f 秒），全部用了 %.0f 秒" % (sum(secs) / len(secs), max(secs), total_sec))
-    print("\n按界面：")
-    for s in data["shots"]:
-        print("  %-14s %s" % (s["name"], rate([r for r in real if r["screen"] == s["name"]])))
+    print("按界面：" + "；".join("%s %s" % (s["name"], rate([r for r in real if r["screen"] == s["name"]])) for s in data["shots"]))
     wrong = [r for r in real if not r["hit"]]
     if wrong:
-        print("\n没指对的：")
+        print("没指对的：")
         for r in wrong:
             b = r["box"]
-            where = "指到 %s，离目标 %s 像素" % (r.get("at"), r["d"]) if r["d"] is not None else "回话：%s" % r["reply"][:60].replace("\n", " ")
+            if r["d"] is None:
+                where = "回话：%s" % r["reply"][:60].replace("\n", " ")
+            else:
+                where = "指到 %s，离目标 %s 像素%s；回话：%s" % (r["at"], r["d"], "（按%s读就对了）" % r["other"] if r["other"] else "", r["reply"][:40].replace("\n", " "))
             print("  [%s] %s —— 目标在 (%d,%d) 宽 %d 高 %d；%s" % (r["screen"], r["say"], b[0], b[1], b[2], b[3], where))
     bad_absent = [r for r in absent if r["parsed"][0] == "point"]
     if bad_absent:
-        print("\n界面上没有、它却指了的：")
+        print("界面上没有、它却指了的：")
         for r in bad_absent:
             print("  [%s] %s —— 回话：%s" % (r["screen"], r["say"], r["reply"][:60].replace("\n", " ")))
-    out = os.path.splitext(path)[0] + "-result.json"
-    for r in results:
-        r["parsed"] = list(r["parsed"])
-    json.dump({"model": model, "reading": reading, "results": results}, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("\n每道题的回话存在 %s" % out)
-    return 0
+    return rate(real), reading
 
 
 def html(folder):
