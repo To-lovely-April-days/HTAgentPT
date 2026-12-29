@@ -1,7 +1,9 @@
-/* 前台「商机线索」。样子照用户给的参考图（一个招标比价系统的界面）：浅灰底、大圆角的白卡片带一点投影、
-   胶囊形的页签和按钮、深绿的主色、圆角表格、能展开的行。主色只在这里定一次（--ac），要换成系统的靛蓝改这一个值。
+/* 前台「商机线索」。版式照用户给的参考图（一个招标比价系统的界面）：浅灰底、白卡片带一点投影、一排页签、
+   带小圆点的状态片、能展开的表格行。用户看过后定：主色用系统自己的靛蓝（不用参考图的深绿），圆角收小、方一点（不要大圆角和胶囊）。
+   主色和圆角只在这里定一次（--ac、--r、--r-card）。
    从上到下：标题和搜索 → 种类页签（胶囊）→ 「最近一轮」信息卡 → 表格卡（筛选、表格，点一行展开看详情）。 */
-.ldp { --ac: #1F4D3A; --ac-soft: #E7F1EC; --bg: #F3F4F5; --card: #fff; --line: #E8EAEC; --ink: #1B1F1D; --ink2: #5A625F; --ink3: #8C9491;
+.ldp { --ac: #340FF7; --ac-dark: #2A08D8; --ac-soft: #ECEBFF; --bg: #F4F5F7; --card: #fff; --line: #E6E8EC; --ink: #2B2B2B; --ink2: #575757; --ink3: #8A8C99;
+  --r: 4px; --r-card: 6px;
   --sh: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
   flex: 1; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; padding: 22px 28px 28px; display: flex; flex-direction: column; gap: 16px;
   background: var(--bg); color: var(--ink); font-size: 14px; }
@@ -11,69 +13,69 @@
 .ldp-hl { flex: 1; min-width: 0; }
 .ldp-t { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -.01em; }
 .ldp-d { margin: 4px 0 0; font-size: 15px; line-height: 22px; color: var(--ink2); }
-.ldp-search { flex: none; display: flex; align-items: center; gap: 10px; width: 340px; height: 44px; padding: 0 16px; box-sizing: border-box; border-radius: 14px; background: var(--card); box-shadow: var(--sh); color: var(--ink2); }
+.ldp-search { flex: none; display: flex; align-items: center; gap: 10px; width: 340px; height: 44px; padding: 0 16px; box-sizing: border-box; border-radius: var(--r); background: var(--card); box-shadow: var(--sh); color: var(--ink2); }
 .ldp-search:focus-within { box-shadow: var(--sh), 0 0 0 2px var(--ac-soft); }
 .ldp-search svg { flex: none; }
 .ldp-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 15px; color: var(--ink); }
 .ldp-search input::placeholder { color: var(--ink3); }
 
-/* 胶囊：页签、按钮、下拉 */
-.ldp-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; box-sizing: border-box; border: 0; border-radius: 20px;
+/* 页签、按钮、下拉（类名里的 pill 是第一版胶囊形时起的，现在是小圆角的方块） */
+.ldp-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; box-sizing: border-box; border: 0; border-radius: var(--r);
   background: var(--card); box-shadow: var(--sh); font: inherit; font-size: 14px; color: var(--ink); white-space: nowrap; cursor: pointer; text-decoration: none; }
-.ldp-pill:hover { background: #FAFBFB; box-shadow: 0 1px 2px rgba(16, 24, 40, .08), 0 2px 6px rgba(16, 24, 40, .08); }
+.ldp-pill:hover { background: #FAFAFC; box-shadow: 0 1px 2px rgba(16, 24, 40, .08), 0 2px 6px rgba(16, 24, 40, .08); }
 .ldp-pill:disabled { opacity: .55; cursor: default; }
 .ldp-pill.on, .ldp-pill.pri { background: var(--ac); color: #fff; font-weight: 600; }
-.ldp-pill.pri:hover { background: #18402F; }
+.ldp-pill.pri:hover, .ldp-pill.on:hover { background: var(--ac-dark); }
 .ldp-pill small { font-size: 13px; font-weight: 400; color: var(--ink3); font-variant-numeric: tabular-nums; }
 .ldp-pill.on small { color: rgba(255, 255, 255, .75); }
-.ldp-pill.sm { height: 34px; padding: 0 13px; border-radius: 17px; font-size: 13px; }
+.ldp-pill.sm { height: 34px; padding: 0 13px; font-size: 13px; }
 .ldp-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ldp-tabs .sp { flex: 1; }
 .ldp-select { position: relative; display: inline-flex; align-items: center; }
-.ldp-select select { appearance: none; -webkit-appearance: none; height: 40px; padding: 0 36px 0 16px; border: 0; border-radius: 20px; background: var(--card); box-shadow: var(--sh); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; outline: none; }
+.ldp-select select { appearance: none; -webkit-appearance: none; height: 40px; padding: 0 36px 0 16px; border: 0; border-radius: var(--r); background: var(--card); box-shadow: var(--sh); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; outline: none; }
 .ldp-select svg { position: absolute; right: 13px; pointer-events: none; color: var(--ink2); }
 
 /* 卡片 */
-.ldp-card { border-radius: 18px; background: var(--card); box-shadow: var(--sh); }
+.ldp-card { border-radius: var(--r-card); background: var(--card); box-shadow: var(--sh); }
 .ldp-info { display: flex; align-items: center; gap: 16px; padding: 14px 18px 14px 20px; }
 .ldp-info-l { flex: 1; min-width: 0; }
 .ldp-info-t { display: flex; align-items: center; gap: 8px; font-size: 17px; line-height: 24px; font-weight: 600; }
 .ldp-info-d { margin: 3px 0 0; font-size: 13.5px; line-height: 20px; color: var(--ink2); }
 .ldp-info-r { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.ldp-box { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; color: var(--ink); white-space: nowrap; }
+.ldp-box { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 14px; border: 1px solid var(--line); border-radius: var(--r); font-size: 14px; color: var(--ink); white-space: nowrap; }
 /* 带一个小圆点的状态片（「正在买」「没回应」这类） */
-.ldp-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.ldp-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r); border: 1px solid var(--line); background: var(--card); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .ldp-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .ldp-chip.ok, .ldp-chip.tender { color: #1F7A4D; border-color: #D5EADF; background: #F3FAF6; }
-.ldp-chip.plan { color: #2F5FB3; border-color: #D9E4F6; background: #F4F8FE; }
+.ldp-chip.plan { color: #340FF7; border-color: #DAD6FB; background: #F6F5FF; }
 .ldp-chip.warn, .ldp-chip.eia { color: #B7791F; border-color: #F3E3C5; background: #FFFAF0; }
-.ldp-chip.award { color: #6B7370; border-color: var(--line); background: #F7F8F8; }
+.ldp-chip.award { color: #6B6E7B; border-color: var(--line); background: #F7F8F9; }
 .ldp-chip.plain::before { display: none; }
 
 /* 表格卡 */
 .ldp-board { padding: 18px 18px 14px; display: flex; flex-direction: column; gap: 14px; min-height: 360px; }
 .ldp-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ldp-bar .sp { flex: 1; }
-.ldp-table { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.ldp-table { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
 .ldp-th, .ldp-tr { display: grid; grid-template-columns: 52px minmax(0, 1fr) 112px minmax(0, 190px) minmax(0, 190px) 110px 118px; align-items: center; }
 .ldp-th { height: 46px; border-bottom: 1px solid var(--line); font-size: 12.5px; letter-spacing: .04em; color: var(--ink3); }
 .ldp-th > span, .ldp-tr > span { padding: 0 14px; min-width: 0; box-sizing: border-box; }
 .ldp-row + .ldp-row { border-top: 1px solid var(--line); }
 .ldp-tr { width: 100%; min-height: 70px; padding: 12px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.ldp-tr:hover { background: #FAFBFB; }
-.ldp-row.open .ldp-tr { background: #FAFBFB; }
-.ldp-chev { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: 10px; padding: 0 !important; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink2); transition: transform .15s; }
+.ldp-tr:hover { background: #FAFAFC; }
+.ldp-row.open .ldp-tr { background: #FAFAFC; }
+.ldp-chev { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: 10px; padding: 0 !important; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink2); transition: transform .15s; }
 .ldp-row.open .ldp-chev { transform: rotate(180deg); }
 .ldp-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 22px; font-weight: 500; word-break: break-word; }
 .ldp-sub { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-.ldp-mini { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: #FAFBFB; font-size: 12px; color: var(--ink2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ldp-mini { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 3px; border: 1px solid var(--line); background: #FAFAFC; font-size: 12px; color: var(--ink2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ldp-mini.new { border-color: #F3E3C5; background: #FFFAF0; color: #B7791F; font-weight: 600; }
 .ldp-mini.official { border-color: #D5EADF; background: #F3FAF6; color: #1F7A4D; }
 .ldp-cell { font-size: 14px; line-height: 21px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
 .ldp-date { font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ldp-date small { display: block; margin-top: 1px; font-size: 12px; color: var(--ink3); }
-.ldp-dim { color: #B5BBB8; }
-.ldp-more { display: flex; gap: 28px; padding: 4px 20px 18px 66px; background: #FAFBFB; }
+.ldp-dim { color: #B4B4B4; }
+.ldp-more { display: flex; gap: 28px; padding: 4px 20px 18px 66px; background: #FAFAFC; }
 .ldp-kv { flex: 1; min-width: 0; margin: 0; display: grid; grid-template-columns: 78px minmax(0, 1fr) 78px minmax(0, 1fr); gap: 8px 12px; font-size: 13.5px; line-height: 21px; }
 .ldp-kv dt { margin: 0; color: var(--ink3); }
 .ldp-kv dd { margin: 0; word-break: break-word; }
@@ -86,7 +88,7 @@
 /* 关键词卡（点「关键词」才出来） */
 .ldp-words { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 18px 14px 20px; }
 .ldp-words-t { font-weight: 600; margin-right: 4px; }
-.ldp-words-in { flex: 1; min-width: 260px; height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 14px; outline: none; color: var(--ink); }
+.ldp-words-in { flex: 1; min-width: 260px; height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r); font: inherit; font-size: 14px; outline: none; color: var(--ink); }
 .ldp-words-in:focus { border-color: var(--ac); }
 .ldp-words-h { flex-basis: 100%; font-size: 12.5px; color: var(--ink3); }
 
