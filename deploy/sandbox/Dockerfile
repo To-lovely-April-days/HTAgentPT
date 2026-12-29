@@ -35,6 +35,21 @@ COPY vendor/cq_warehouse /tmp/cq_warehouse
 RUN SP="$(python -c 'import site; print(site.getsitepackages()[0])')" && cp -r /tmp/cq_warehouse "$SP/cq_warehouse" \
  && (python -c "import htcad; htcad.screw('M12', 50); print('fastener lib ok')" || echo "WARNING: cq_warehouse not usable")
 
+# 逐页设计的 PPT（htslides）：模型把每页画成 SVG，PPT Master 的程序检查每行字有没有超出、再转成可编辑的 PPT。
+# PPT Master（MIT，Copyright (c) 2025-2026 Hugo He）的源码放在 vendor/ 里原样拷进去，构建时不用连 GitHub；
+# 它自带的署名文件（LICENSE、SKILL.md、SPONSORS*.md）不能删，删了它的程序会拒绝运行。
+# 依赖：XlsxWriter（BSD）、skia-pathops（BSD）、uharfbuzz（Apache-2.0）、PyYAML（MIT）；python-pptx 上面已经装了
+# 装不上不让整个构建失败（做 PPT 时会自动退回自带主题），但要在构建输出里看得到
+RUN pip install --no-cache-dir -i ${PIP_INDEX} XlsxWriter==3.3.7 skia-pathops==0.9.2 uharfbuzz==0.57.0 PyYAML==6.0.5 \
+ || echo "WARNING: PPT 逐页设计的依赖没装上"
+COPY vendor/ppt-master /opt/ppt-master
+COPY htslides.py /tmp/
+# 装完当场做一份样页：做不出来同样只给一行 WARNING
+RUN SP="$(python -c 'import site; print(site.getsitepackages()[0])')" && cp /tmp/htslides.py "$SP/" \
+ && (python -m compileall -q /opt/ppt-master/scripts >/dev/null 2>&1 || true) \
+ && (cd /tmp && python -c "import htslides; r = htslides.sample('out/sample.pptx'); print('ppt design ok', r['slides'])" && rm -rf /tmp/out \
+     || echo "WARNING: htslides (PPT 逐页设计) not usable")
+
 RUN useradd -m -u 10001 runner
 COPY server.py /srv/server.py
 USER runner

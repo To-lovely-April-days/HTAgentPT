@@ -333,7 +333,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                 var sw = Stopwatch.StartNew();
                 ToolOutcome outcome;
                 string status = "done";
-                try { outcome = await execute(call, ct); }
+                try { outcome = await execute(call with { StepId = id }, ct); }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {

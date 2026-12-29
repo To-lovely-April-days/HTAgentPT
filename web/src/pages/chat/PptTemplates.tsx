@@ -88,7 +88,7 @@ export function PptPicker({ value, onPick, onClose, skillName }: {
             ))}
           </div>
         )}
-        <div className="hint ppt-pick-ft">选了以后这次对话做 PPT 都用它；做完不满意可以在文件卡上点「换个风格」。模板来自 SlidesCarnival 等开源模板站（CC BY 4.0），做出来的 PPT 最后一页带一行署名。</div>
+        <div className="hint ppt-pick-ft">「自由设计」不是固定模板：助手按内容一页一页设计版式和图示，要等几分钟；其它模板是固定版式，几秒钟做完。选了以后这次对话做 PPT 都用它；做完不满意可以在文件卡上点「换个风格」。模板来自 SlidesCarnival 等开源模板站（CC BY 4.0），做出来的 PPT 最后一页带一行署名。</div>
       </div>
     </div>
   );

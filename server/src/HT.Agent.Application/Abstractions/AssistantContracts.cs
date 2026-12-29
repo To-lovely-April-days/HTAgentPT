@@ -20,7 +20,12 @@ public record ToolRoundOptions(bool AllowTools = true, bool Think = false, int M
 /// <summary>一个工具的说明：名字、给模型看的用途说明、参数的 JSON Schema。</summary>
 public record ToolSpec(string Name, string Description, object Parameters);
 
-public record ToolCall(string Id, string Name, string ArgumentsJson);
+public record ToolCall(string Id, string Name, string ArgumentsJson)
+{
+    /// <summary>界面上这一步的编号：回合循环执行工具时带上，做得久的工具（做 PPT）用它在同一行上更新进度。不存、不发给模型。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? StepId { get; init; }
+}
 
 /// <summary>对话里的一条：system / user / assistant（可带工具调用）/ tool（某次调用的结果）。</summary>
 public record AgentMessage(string Role, string? Content, IReadOnlyList<ToolCall>? ToolCalls = null, string? ToolCallId = null);

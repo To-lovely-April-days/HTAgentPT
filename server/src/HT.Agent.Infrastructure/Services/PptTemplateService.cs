@@ -32,18 +32,28 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
     ];
     public const int ThemeVersion = 1;
     public const string ThemePrefix = "ht-";
+
+    /// <summary>「自由设计」：不是固定的主题，每页的版式和图示由模型按内容画（PptDesignService + 沙箱里的 htslides）。
+    /// 模板库里排第一、带「推荐」，没指定模板时默认用它；做不成时整份退回上面的自带主题。样页是 htslides.sample 做的，改了样页就把 DesignVersion 加一。</summary>
+    public const string DesignCode = "design";
+    public const string DesignSlug = ThemePrefix + DesignCode;
+    public const string DesignName = "自由设计";
+    public const string DesignTags = "推荐,逐页设计,带图示";
+    public const int DesignVersion = 1;
+    public static bool IsDesign(PptTemplate t) => t.BuiltIn && t.Slug == DesignSlug;
     /// <summary>库里这套主题的样页是不是当前版本做的（Analysis 是 jsonb，库里会重新排版，不能直接比字符串）。</summary>
-    private static bool StampOk(string? analysis, string code)
+    private static bool StampOk(string? analysis, string code, int version = ThemeVersion)
     {
         try
         {
             var a = analysis is null ? null : JsonNode.Parse(analysis);
-            return a?["theme"]?.ToString() == code && a?["version"]?.GetValue<int>() == ThemeVersion;
+            return a?["theme"]?.ToString() == code && a?["version"]?.GetValue<int>() == version;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return false; }
     }
 
-    public static string? ThemeOf(PptTemplate t) => t.BuiltIn && t.Slug.StartsWith(ThemePrefix) ? t.Slug[ThemePrefix.Length..] : null;
+    /// <summary>自带主题的代号（indigo / navy / graphite）；「自由设计」不是 htdeck 的主题，不算。</summary>
+    public static string? ThemeOf(PptTemplate t) => t.BuiltIn && t.Slug.StartsWith(ThemePrefix) && t.Slug != DesignSlug ? t.Slug[ThemePrefix.Length..] : null;
 
     public async Task<string> DirAsync(CancellationToken ct) => (await config.GetStringAsync(ConfigKeys.PptTemplateDir, "/app/ppt-templates", ct)).Trim();
 
@@ -69,6 +79,18 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
             var list = await BuiltInsAsync(ct);
             var have = await db.PptTemplates.Where(t => t.BuiltIn).ToDictionaryAsync(t => t.Slug, ct);
             int added = 0, failed = 0;
+            {
+                var stamp = $"{{\"theme\":\"{DesignCode}\",\"version\":{DesignVersion}}}";
+                if (!(have.TryGetValue(DesignSlug, out var row) && row.Status == "ready" && StampOk(row.Analysis, DesignCode, DesignVersion) && await HasPreviewsAsync(row, ct)))
+                {
+                    row ??= new PptTemplate { Id = Guid.NewGuid(), Slug = DesignSlug, Name = DesignName, BuiltIn = true, CreatedAt = DateTimeOffset.UtcNow };
+                    row.Name = DesignName; row.Tags = DesignTags; row.Source = ""; row.License = "公司自有"; row.Credit = null;
+                    if (!have.ContainsKey(DesignSlug)) { db.PptTemplates.Add(row); have[DesignSlug] = row; }
+                    await PrepareThemeAsync(row, "import htslides\nhtslides.sample('out/sample.pptx')", "htslides", 6, stamp, ct);
+                    await db.SaveChangesAsync(ct);
+                    if (row.Status == "ready") added++; else failed++;
+                }
+            }
             foreach (var th in Themes)
             {
                 var slug = ThemePrefix + th.Code;
@@ -77,7 +99,7 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
                 row ??= new PptTemplate { Id = Guid.NewGuid(), Slug = slug, Name = th.Name, BuiltIn = true, CreatedAt = DateTimeOffset.UtcNow };
                 row.Name = th.Name; row.Tags = th.Tags; row.Source = ""; row.License = "公司自有"; row.Credit = null;
                 if (!have.ContainsKey(slug)) { db.PptTemplates.Add(row); have[slug] = row; }
-                await PrepareThemeAsync(row, th.Code, stamp, ct);
+                await PrepareThemeAsync(row, $"import htdeck\nhtdeck.sample('{th.Code}', 'out/sample.pptx')", "htdeck", 8, stamp, ct);
                 await db.SaveChangesAsync(ct);
                 if (row.Status == "ready") added++; else failed++;
             }
@@ -143,12 +165,12 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
         row.Problem = null;
     }
 
-    /// <summary>自带主题：沙箱里用 htdeck 做一份样页当「模板文件」，转缩略图。</summary>
-    private async Task PrepareThemeAsync(PptTemplate row, string theme, string stamp, CancellationToken ct)
+    /// <summary>自带主题、自由设计：沙箱里做一份样页当「模板文件」，转缩略图。code：做样页的那段 Python；module：出错时提示里说的是哪个程序。</summary>
+    private async Task PrepareThemeAsync(PptTemplate row, string code, string module, int slides, string stamp, CancellationToken ct)
     {
         var url = await config.GetStringAsync(ConfigKeys.SandboxUrl, "http://sandbox:8000", ct);
         Clients.SandboxClient.RunResult r;
-        try { r = await sandbox.RunAsync(url, $"import htdeck\nhtdeck.sample('{theme}', 'out/sample.pptx')", 60, ct, []); }
+        try { r = await sandbox.RunAsync(url, code, 90, ct, []); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             row.Status = "failed"; row.Problem = "沙箱（代码解释器）连不上"; return;
@@ -157,12 +179,12 @@ public sealed class PptTemplateService(AppDbContext db, IFileStorage storage, Cl
         if (r.Error is not null || file is null)
         {
             row.Status = "failed";
-            row.Problem = "做样页出错：" + (r.Error is { Length: > 300 } e ? e[^300..] : r.Error ?? "没做出文件（沙箱里的 htdeck 是不是旧的？重新构建 sandbox）");
+            row.Problem = "做样页出错：" + (r.Error is { Length: > 300 } e ? e[^300..] : r.Error ?? $"没做出文件（沙箱里的 {module} 是不是旧的？重新构建 sandbox）");
             return;
         }
         row.FileKey = await storage.SaveAsync(new MemoryStream(file.Data), $"ppt-templates/{row.Id:N}.pptx", ct);
         row.Size = file.Data.Length;
-        row.Slides = 8;
+        row.Slides = slides;
         row.PageTypes = string.Join(",", PptPages.Types);
         var pv = await office.RenderAsync("t.pptx", file.Data, PreviewWidth, 40, ct);
         if (pv is null) { row.Status = "failed"; row.Problem = "转缩略图的服务（office 容器）连不上"; return; }

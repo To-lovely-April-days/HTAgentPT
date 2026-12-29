@@ -142,6 +142,7 @@ public static class DependencyInjection
         services.AddSingleton<BrowserActivity>();
         services.AddScoped<HazardCatalog>();
         services.AddScoped<PptTemplateService>();
+        services.AddScoped<PptDesignService>();
         services.AddSingleton<PubChemClient>();
         services.AddSingleton<SearxClient>();
         services.AddSingleton<WebFetcher>();

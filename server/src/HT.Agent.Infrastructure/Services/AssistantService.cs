@@ -50,6 +50,7 @@ public sealed class AssistantService(
     ITranslationService translation,
     IPriceService prices,
     PptTemplateService pptTemplates,
+    PptDesignService pptDesign,
     IEmbeddingClient embeddings,
     ModelContextProbe contextProbe,
     EvoOverlay evo,
@@ -261,7 +262,7 @@ public sealed class AssistantService(
         if (fileKinds.Contains("pptx"))
         {
             pptList = (await db.PptTemplates.AsNoTracking().Where(t => t.Enabled && t.Status == "ready")
-                .OrderBy(t => t.Slug.StartsWith(PptTemplateService.ThemePrefix) ? 0 : t.BuiltIn ? 2 : 1).ThenBy(t => t.Name)
+                .OrderBy(t => t.Slug == PptTemplateService.DesignSlug ? -1 : t.Slug.StartsWith(PptTemplateService.ThemePrefix) ? 0 : t.BuiltIn ? 2 : 1).ThenBy(t => t.Name)
                 .Select(t => new { t.Id, t.Name, t.Tags }).ToListAsync(ct)).Select(t => (t.Id, t.Name, t.Tags)).ToList();
             if (pptList.Count > 0) ((HashSet<string>)enabled).Add("make_ppt");
         }
@@ -2254,7 +2255,7 @@ public sealed class AssistantService(
             case "hazard_lookup":
                 return await HazardLookupAsync(a, run, emit, label, ct);
             case "make_ppt":
-                return await MakePptAsync(a, run, attachments, emit, label, ct);
+                return await MakePptAsync(a, run, attachments, emit, label, call.StepId, ct);
             case "make_image":
                 return await MakeImageAsync(a, run, attachments, emit, label, ct);
             case "process_sim":
@@ -3084,7 +3085,8 @@ public sealed class AssistantService(
             ["required"] = new[] { "type" },
         };
         return new ToolSpec("make_ppt",
-            "按模板库里的模板做一份 PPT 文件（.pptx），检查过才交给用户，文件卡上能看每一页。先把内容查清楚、数字有出处，再一页一页写好交过来。"
+            "做一份 PPT 文件（.pptx），检查过才交给用户，文件卡上能看每一页。先把内容查清楚、数字有出处，再一页一页写好交过来。"
+            + "默认用「自由设计」：每一页的版式和图示由系统按你写的内容逐页设计（要几分钟，调一次就行，等它做完），标题、页脚、页码系统统一加；其它模板是固定版式。"
             + "页面类型：cover 封面（title、subtitle）；toc 目录（items 只写 title）；section 过渡页（title、subtitle）；list 要点（bullets）；"
             + "items 几栏（items 2–6 栏，每栏 title + text）；num 大数字（numbers 2–4 个）；table 表格（rows，第一行表头，最多 8 行 5 列）；"
             + "img 图文（bullets，可选 image）；end 结尾（title 默认「谢谢」，subtitle 写公司名）。"
@@ -3092,7 +3094,8 @@ public sealed class AssistantService(
             Obj(new()
             {
                 ["file_name"] = Str("文件名，如「30L加氢釜方案」"),
-                ["template"] = Str("模板名字（系统提示里列的那些）；不写就用用户选的，或按场景挑"),
+                ["template"] = Str("模板名字（系统提示里列的那些）；不写就用用户选的，没选就是「自由设计」"),
+                ["colors"] = Str("用「自由设计」时的配色：深海蓝（默认，工业、技术交流）/ 靛蓝（给客户的方案、报价）/ 石墨橙（内部汇报）"),
                 ["pages"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = page, ["maxItems"] = PptPages.MaxPages },
                 ["redo"] = Str("换模板重做时：上一份 PPT 的文件名"),
             }));
@@ -3235,8 +3238,10 @@ public sealed class AssistantService(
         if (chosen is { } c && list.FirstOrDefault(t => t.Id == c) is { Name: not null } pick)
             sb.AppendLine($"用户在输入框选了模板「{pick.Name}」：这次做 PPT 就用它。");
         else
-            sb.AppendLine("用户没指定模板就用标了「推荐」的自带主题（每页按内容自动排版，中文技术内容排得最好）：给客户的方案、报价用「RTQEN 靛蓝」，"
-                + "工业、技术交流用「深海蓝」，内部汇报用「石墨橙」。其他是网上的英文模板（配的是人像照片），用户点名才用。");
+            sb.AppendLine("用户没指定模板就用「自由设计」（template 不用写）：每一页的版式和图示由系统按内容逐页设计，要几分钟；配色写在 colors 里——"
+                + "工业、技术交流用「深海蓝」（默认），给客户的方案、报价用「靛蓝」，内部汇报用「石墨橙」。"
+                + "「RTQEN 靛蓝」「深海蓝」「石墨橙」这三套是固定版式的自带主题（几秒钟做完），用户嫌慢或点名才用。其他是网上的英文模板（配的是人像照片），用户点名才用。"
+                + "用「自由设计」时页面上只会出现你写在 pages 里的字，所以每页要写全、写准：不要指望系统替你补内容。");
         sb.AppendLine("用户说「换个风格」「换成某某模板」重做时：make_ppt 的 redo 写上一份的文件名、template 写新模板，内容不变、不要重写。");
         return sb.ToString();
     }
@@ -3348,7 +3353,7 @@ public sealed class AssistantService(
     /// <summary>做 PPT：查每页内容 → 挑模板 → 沙箱里套模板 → office 检查能不能打开 → 每页转图 → 文件卡。
     /// 放不下、模板里没有的页面类型，原话交给模型（它可以拆页再做一次）。</summary>
     private async Task<ToolOutcome> MakePptAsync(JsonObject a, Run run, IReadOnlyList<(Guid Id, string FileName, string? Chunks)> attachments,
-        Func<QaEvent, Task> emit, string label, CancellationToken ct)
+        Func<QaEvent, Task> emit, string label, string? stepId, CancellationToken ct)
     {
         string? S(string k) { var v = a[k]?.ToString()?.Trim(); return string.IsNullOrEmpty(v) ? null : v; }
         if (!run.FileKinds.Contains("pptx") || run.PptTemplates.Count == 0)
@@ -3393,23 +3398,58 @@ public sealed class AssistantService(
             p["image"] = "in/" + safe;
         }
 
-        var r = await pptTemplates.BuildAsync(tpl, pages, fileName, images, ct);
-        if (r.File is null)
-            return r.Unavailable
-                ? new ToolOutcome("计算环境连不上，这次没法做 PPT：在回答里直接给每页内容。", "计算环境不可用", label, fileName, "计算环境不可用", Failed: true)
-                : new ToolOutcome($"{r.Error}\n检查每页内容（太长的拆页），或换一套模板再试。", "没做出来", label, fileName, "没做出来", Failed: true);
-
-        var data = r.File;
+        // 「自由设计」：模型逐页画、沙箱里检查、照报错改、导出。做不成就整份退回同一配色的自带主题（内容一样，版式固定）
+        byte[]? data = null;
+        JsonNode? buildReport = null;
+        PptDesignService.Result? design = null;
+        var palette = PptDesign.PickPalette(S("colors"));
+        var designNote = "";
+        if (PptTemplateService.IsDesign(tpl))
+        {
+            Task Progress(string what) => stepId is null ? Task.CompletedTask
+                : emit(new QaEvent("step", new { id = stepId, tool = "make_ppt", label, detail = $"{fileName} · 自由设计 · {what}", status = "running" }));
+            design = await pptDesign.BuildAsync(pages, Path.GetFileNameWithoutExtension(fileName) ?? "", palette, images,
+                async (system, user, maxTokens, temperature, c) =>
+                    (await new SlotClient(model).RunRoundAsync([new AgentMessage("system", system), new AgentMessage("user", user)], [],
+                        new ToolRoundOptions(AllowTools: false, Think: false, MaxTokens: maxTokens, Temperature: temperature), null, c)).Content,
+                Progress, ct);
+            data = design.File;
+            if (data is null)
+            {
+                Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger, "PPT 自由设计没做成，退回自带主题：{Error}", design.Error);
+                var backSlug = PptTemplateService.ThemePrefix + palette.Theme;
+                var back = await db.PptTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.BuiltIn && t.Slug == backSlug && t.Status == "ready" && t.FileKey != null, ct);
+                if (back is null)
+                    return design.Unavailable
+                        ? new ToolOutcome("计算环境连不上，这次没法做 PPT：在回答里直接给每页内容。", "计算环境不可用", label, fileName, "计算环境不可用", Failed: true)
+                        : new ToolOutcome($"「自由设计」这次没做成（{design.Error}）。template 换成别的模板再调一次 make_ppt（内容不变）。", "没做出来", label, fileName, "没做出来", Failed: true);
+                await Progress($"没做成，改用自带主题「{back.Name}」");
+                designNote = $"这次「自由设计」没做成（{design.Error}），改用了固定版式的自带主题「{back.Name}」：在回答里照实说一句，不要为这个再调一次 make_ppt。\n";
+                tpl = back;
+                design = null;
+            }
+        }
+        if (data is null)
+        {
+            var r = await pptTemplates.BuildAsync(tpl, pages, fileName, images, ct);
+            if (r.File is null)
+                return r.Unavailable
+                    ? new ToolOutcome("计算环境连不上，这次没法做 PPT：在回答里直接给每页内容。", "计算环境不可用", label, fileName, "计算环境不可用", Failed: true)
+                    : new ToolOutcome($"{r.Error}\n检查每页内容（太长的拆页），或换一套模板再试。", "没做出来", label, fileName, "没做出来", Failed: true);
+            data = r.File;
+            buildReport = r.Report;
+        }
         var problems = MadeFiles.BasicProblems(data, "pptx");
         JsonElement? info = null;
         if (problems.Count == 0 && await officeCheck.CheckAsync(fileName, data, ct) is { } chk) { info = chk.Info; problems.AddRange(chk.Problems); }
-        var slides = r.Report?["slides"]?.GetValue<int>() ?? 0;
+        var slides = design?.Slides ?? buildReport?["slides"]?.GetValue<int>() ?? 0;
         var keepDays = Math.Clamp(await config.GetIntAsync(ConfigKeys.FileKeepDays, 7, ct), 1, 90);
         var meta = new JsonObject
         {
             ["slides"] = slides,
             ["template"] = new JsonObject { ["id"] = tpl.Id.ToString(), ["name"] = tpl.Name, ["license"] = tpl.License, ["credit"] = tpl.Credit },
             ["spec"] = new JsonObject { ["pages"] = pages.DeepClone() },
+            ["colors"] = design is not null ? palette.Name : null,
             ["check"] = info is { } ie ? JsonNode.Parse(ie.GetRawText()) : null,
         };
         var row = new MadeFile
@@ -3437,7 +3477,10 @@ public sealed class AssistantService(
                 await storage.SaveAtAsync($"made/{row.Id:N}-p{i + 1}.jpg", new MemoryStream(pv.Pages[i]), ct);
                 shots.Add($"/api/chat/made-files/{row.Id}/pages/{i + 1}");
             }
-        var (forModel, checks) = PptPages.Report(r.Report, tpl.Name, tpl.Credit is not null);
+        var (forModel, checks) = design is not null
+            ? PptDesign.Report(design.Slides, design.Fallback, design.FixedPages, palette.Name)
+            : PptPages.Report(buildReport, tpl.Name, tpl.Credit is not null);
+        forModel = designNote + forModel;
         var card = new
         {
             kind = "file", title = row.FileName, url = $"/api/chat/made-files/{row.Id}", detail = $"{slides} 页 · 模板「{tpl.Name}」", ok = true,
