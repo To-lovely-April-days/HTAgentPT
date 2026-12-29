@@ -46,6 +46,7 @@ import SettingsPage from './pages/admin/SettingsPage'
 import StatsPage from './pages/admin/StatsPage'
 import PricesPage from './pages/prices/PricesPage'
 import AgentsPage from './pages/front/Agents'
+import LeadsPage from './pages/front/Leads'
 import PcPage from './pages/pc/PcPage'
 import ReviewPage from './pages/review/ReviewPage'
 import FilesPage from './pages/files/FilesPage'
@@ -151,6 +152,7 @@ function App() {
         <Route path="discover" element={<AcademicPage />} />
         <Route path="skill-store" element={<SkillStorePage />} />
         <Route path="agents" element={<AgentsPage />} />
+        <Route path="leads" element={<LeadsPage />} />
         <Route path="project-lib" element={<ProjectLibPage />} />
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminHome />} />

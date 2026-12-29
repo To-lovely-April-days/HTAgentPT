@@ -219,10 +219,12 @@ public class SearxClient(IHttpClientFactory http)
     public async Task<IReadOnlyList<Hit>> SearchAsync(string baseUrl, string query, string engines, int take, CancellationToken ct)
         => (await SearchWithStatusAsync(baseUrl, query, engines, take, ct)).Hits;
 
-    public async Task<Result> SearchWithStatusAsync(string baseUrl, string query, string engines, int take, CancellationToken ct)
+    /// <summary>timeRange：只要最近多久的（day / week / month / year），不写就不限。搜索引擎不一定都认，认的会照做。</summary>
+    public async Task<Result> SearchWithStatusAsync(string baseUrl, string query, string engines, int take, CancellationToken ct, string? timeRange = null)
     {
         var url = $"{baseUrl.TrimEnd('/')}/search?format=json&language=zh-CN&safesearch=0&q={Uri.EscapeDataString(query)}"
-                  + (string.IsNullOrWhiteSpace(engines) ? "" : $"&engines={Uri.EscapeDataString(engines)}");
+                  + (string.IsNullOrWhiteSpace(engines) ? "" : $"&engines={Uri.EscapeDataString(engines)}")
+                  + (string.IsNullOrWhiteSpace(timeRange) ? "" : $"&time_range={Uri.EscapeDataString(timeRange)}");
         using var doc = JsonDocument.Parse(await http.CreateClient("tools").GetStringAsync(url, ct));
         return Parse(doc.RootElement, take);
     }

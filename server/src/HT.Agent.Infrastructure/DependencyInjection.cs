@@ -130,6 +130,7 @@ public static class DependencyInjection
         services.AddSingleton<PaperCoverService>();
         services.AddSingleton<JournalCoverService>();
         services.AddSingleton<CnJournalService>();   // 化工学报、化工进展：从期刊官网取新论文
+        services.AddSingleton<LeadService>();        // 商机线索：每天用联网搜索找招标、采购、环评公告
         services.AddSingleton<BrowserClient>();
         services.AddSingleton<DwsimClient>();
         services.AddSingleton<ImageGenClient>();
@@ -163,6 +164,7 @@ public static class DependencyInjection
         services.AddHostedService<PptTemplateImportWorker>();
         services.AddHostedService<LitTaskWorker>();
         services.AddHostedService<CnJournalWorker>();
+        services.AddHostedService<LeadWorker>();
         return services;
     }
 }

@@ -1,0 +1,36 @@
+/* 前台「商机线索」。页头用智能体库的那一套（agl-*），下面是这一页自己的 */
+.ld-page { padding-right: 20px; }
+.ld-bar { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; }
+.ld-tabs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ld-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #E2E4E9; border-radius: 999px; background: #fff; font: inherit; font-size: 13px; color: #4A4F5A; cursor: pointer; }
+.ld-tabs button:hover { border-color: #C5C9D2; }
+.ld-tabs button.on { border-color: #2B2B2B; background: #2B2B2B; color: #fff; font-weight: 600; }
+.ld-tabs button span { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+.ld-note { margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: #6B7280; }
+.ld-msg { color: #2B2B2B; font-weight: 600; }
+.ld-words { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; }
+.ld-words-t { color: #969696; margin-right: 2px; }
+.ld-word { padding: 2px 9px; border-radius: 6px; background: #F1F2F5; color: #3F4450; }
+.ld-edit { display: inline-flex; align-items: center; gap: 3px; border: none; background: none; padding: 2px 6px; font: inherit; font-size: 12px; color: #6B7280; cursor: pointer; border-radius: 6px; }
+.ld-edit:hover { background: #F1F2F5; color: #2B2B2B; }
+.ld-words-in { flex: 1; min-width: 260px; max-width: 560px; height: 30px; padding: 0 9px; border: 1px solid #C5C9D2; border-radius: 7px; font: inherit; font-size: 13px; }
+.ld-words-h { flex-basis: 100%; font-size: 12px; color: #969696; }
+.ld-list { margin: 14px 0 0; border-top: 1px solid #EDEEF2; }
+.ld-row { display: flex; align-items: flex-start; gap: 14px; padding: 13px 4px; border-bottom: 1px solid #EDEEF2; }
+.ld-row:hover { background: #FAFAFB; }
+.ld-type { flex: none; width: 64px; height: 22px; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-size: 12px; font-weight: 600; }
+.ld-type.tender { background: #E6F2EC; color: #1C6B45; }
+.ld-type.plan { background: #E8EEF8; color: #2A4A85; }
+.ld-type.eia { background: #FDF4E3; color: #8A5A00; }
+.ld-type.award { background: #F1F2F5; color: #6B7280; }
+.ld-main { flex: 1; min-width: 0; }
+.ld-title { display: block; font-size: 14px; line-height: 1.55; font-weight: 600; color: #2B2B2B; text-decoration: none; word-break: break-word; }
+.ld-title:hover { text-decoration: underline; }
+.ld-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 5px; font-size: 13px; color: #4A4F5A; }
+.ld-meta b { margin-right: 6px; font-weight: 400; color: #969696; }
+.ld-side { flex: none; width: 190px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; color: #6B7280; text-align: right; }
+.ld-date { font-variant-numeric: tabular-nums; color: #2B2B2B; }
+.ld-site { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-site.official { color: #1C6B45; }
+.ld-foot { margin: 14px 0 0; font-size: 12px; color: #969696; }
+@media (max-width: 900px) { .ld-side { width: 130px; } }

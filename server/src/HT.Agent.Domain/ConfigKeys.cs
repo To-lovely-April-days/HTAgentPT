@@ -65,6 +65,10 @@ public static class ConfigKeys
     public const string PcEnabled = "pc.enabled";
     /// <summary>电脑助手一件事最多做几步（默认 30，5–60）。到了就停下说明情况。</summary>
     public const string PcMaxSteps = "pc.max_steps";
+    /// <summary>商机线索（每天用联网搜索找招标、采购、环评公告）开不开：on / off，默认 on。</summary>
+    public const string LeadsEnabled = "leads.enabled";
+    /// <summary>商机线索的关键词，逗号隔开（最多 12 个）。空着就用 LeadRules.DefaultKeywords。</summary>
+    public const string LeadsKeywords = "leads.keywords";
     // ── 检索链路参数（5.1 末段：均须可配置，不得硬编码）────
     public const string RecallTopK = "retrieval.recall_top_k";
     public const string RerankTopN = "retrieval.rerank_top_n";

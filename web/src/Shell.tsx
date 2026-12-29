@@ -127,6 +127,8 @@ export default function Shell() {
   if (!['admin', 'hq_reviewer'].includes(profile.roleCode) && canEnterAdmin(has, isHead))
     items.push({ to: '/admin', label: '管理后台', icon: 'settings' });
   const canChat = items.some((i) => i.to === '/chat');
+  // 商机线索：内部员工才有（客户账号没有）
+  const canLeads = has(Perm.QaInternal);
   const adminNav = adminNavFor(has, isHead);
   // 在管理后台里：左栏换成后台的分组菜单，顶栏写「管理后台」
   const inAdmin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
@@ -195,6 +197,11 @@ export default function Shell() {
             {canChat && (
               <NavLink to="/project-lib" title="项目库" className={({ isActive }) => 'fs-item' + (isActive ? ' on' : '')}>
                 <Icon name="folderClosed" size={20} stroke={1.5} />{!min && <span>项目库</span>}
+              </NavLink>
+            )}
+            {canLeads && (
+              <NavLink to="/leads" title="商机线索" className={({ isActive }) => 'fs-item' + (isActive ? ' on' : '')}>
+                <Icon name="target" size={20} stroke={1.5} />{!min && <span>商机线索</span>}
               </NavLink>
             )}
             {canFiles && (
