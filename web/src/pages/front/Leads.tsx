@@ -1,6 +1,7 @@
 // 前台「商机线索」：系统每天用联网搜索找最近的招标、采购、采购意向、环评公告，模型挑出和公司设备有关的，列在这里。
-// 从上到下：标题栏（搜索、现在找一次）→ 五格数字（全部和四个种类，点一下就是筛选）→ 筛选条（公告时间、来源、关键词）→
-// 左边表格、右边选中那一条的详情（打开原文、搜出处、复制标题）。
+// 样子照用户给的参考图：浅灰底、大圆角白卡片、胶囊形的页签和按钮、深绿主色、能展开的表格行。
+// 从上到下：标题和搜索 → 种类页签（胶囊，带条数）→「最近一轮」信息卡（什么时候更新的、现在找一次）→
+// 表格卡（公告时间、来源、关键词三个筛选；点一行展开看详情：打开原文、搜出处、复制标题）。
 // 只有标题和搜索引擎给的摘要里的信息；来自转载站的会标出来（看全文多半要登录，可以拿标题去找原始的发布网站）。
 // 有「系统设置」权限的人可以改关键词、手动找一轮。
 import { useMemo, useState } from 'react';
@@ -50,7 +51,8 @@ export default function LeadsPage() {
   const [src, setSrc] = useState<'all' | 'official' | 'aggregator'>('all');
   const [kw, setKw] = useState('');
   const [q, setQ] = useState('');
-  const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [words, setWords] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // 正在找的时候每 15 秒看一眼，找完了就停
@@ -73,7 +75,7 @@ export default function LeadsPage() {
     onError: (e) => setMsg(e instanceof ApiError ? e.message : '没有改成'),
   });
 
-  // 种类以外的筛选（时间、来源、关键词、搜索）先筛一遍：五格数字和表格都按这个算，数字和下面对得上
+  // 种类以外的筛选（时间、来源、关键词、搜索）先筛一遍：页签上的条数和表格都按这个算，数字和下面对得上
   const pool = useMemo(() => {
     const k = q.trim().toLowerCase();
     return (d?.leads ?? []).filter((l) => (range === 0 || daysAgo(l, now) < range)
@@ -83,9 +85,8 @@ export default function LeadsPage() {
     // now 每次渲染都变，不放进依赖：差几毫秒不影响按天算的结果
   }, [d, range, src, kw, q]);
   const shown = useMemo(() => (tab === 'all' ? pool : pool.filter((l) => l.type === tab)), [pool, tab]);
-  const cur = shown.find((l) => l.id === picked) ?? shown[0] ?? null;
-  const stat = (rows: Lead[]) => ({ n: rows.length, week: rows.filter((l) => daysAgo(l, now) < 7).length });
   const usedWords = useMemo(() => Array.from(new Set((d?.leads ?? []).map((l) => l.keyword))).filter(Boolean), [d]);
+  const week = (d?.leads ?? []).filter((l) => daysAgo(l, now) < 7).length;
 
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text).then(() => setMsg('标题复制好了。'), () => setMsg('复制不了，手动选中标题复制。'));
@@ -93,152 +94,164 @@ export default function LeadsPage() {
 
   return (
     <div className="ldp">
-      <header className="ldp-top">
-        <h1 className="ldp-t">商机线索</h1>
-        <p className="ldp-d">每天自动找最近的招标、采购意向和环评公告，挑出和公司设备有关的</p>
+      <header className="ldp-head">
+        <div className="ldp-hl">
+          <h1 className="ldp-t">商机线索</h1>
+          <p className="ldp-d">每天自动找最近的招标、采购意向和环评公告，挑出和公司设备有关的。</p>
+        </div>
         <label className="ldp-search">
-          <Icon name="search" size={20} stroke={2.2} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜单位、设备、地区" aria-label="在线索里搜" />
+          <Icon name="search" size={19} stroke={2} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜单位、设备、地区…" aria-label="在线索里搜" />
         </label>
-        {d?.canManage && (
-          <button type="button" className="ldp-btn" disabled={d.running || refresh.isPending || !d.enabled} onClick={() => { setMsg(null); refresh.mutate(); }}>
-            <Icon name="refresh" size={14} />{d.running ? '正在找…' : '现在找一次'}
-          </button>
-        )}
       </header>
 
-      <div className="ldp-body">
-        {data.isLoading && <p className="ldp-empty">正在取…</p>}
-        {data.isError && <p className="ldp-empty">{data.error instanceof ApiError ? data.error.message : '取不到商机线索'}</p>}
-        {d && (
-          <>
-            <div className="ldp-stats" role="tablist" aria-label="线索的种类">
-              {[{ code: 'all' as const, label: '全部', sub: '', hint: '所有种类' }, ...TYPES].map((t) => {
-                const s = stat(t.code === 'all' ? pool : pool.filter((l) => l.type === t.code));
-                return (
-                  <button key={t.code} type="button" role="tab" aria-selected={tab === t.code} title={t.hint}
-                    className={'ldp-stat ' + (t.code === 'all' ? '' : t.code) + (tab === t.code ? ' on' : '')} onClick={() => setTab(t.code)}>
-                    <span className="ldp-stat-l">{t.label}</span>
-                    <span className="ldp-stat-n">{s.n}</span>
-                    <span className="ldp-stat-s">{t.sub}{t.sub && ' · '}近 7 天 {s.week > 0 ? <b>+{s.week}</b> : '0'}</span>
-                  </button>
-                );
-              })}
-            </div>
+      {data.isLoading && <div className="ldp-card ldp-empty">正在取…</div>}
+      {data.isError && <div className="ldp-card ldp-empty">{data.error instanceof ApiError ? data.error.message : '取不到商机线索'}</div>}
+      {d && (
+        <>
+          <div className="ldp-tabs" role="tablist" aria-label="线索的种类">
+            {[{ code: 'all' as const, label: '全部', hint: '所有种类' }, ...TYPES].map((t) => (
+              <button key={t.code} type="button" role="tab" aria-selected={tab === t.code} title={t.hint}
+                className={'ldp-pill' + (tab === t.code ? ' on' : '')} onClick={() => setTab(t.code)}>
+                {t.label}<small>{t.code === 'all' ? pool.length : pool.filter((l) => l.type === t.code).length}</small>
+              </button>
+            ))}
+            <span className="sp" />
+            <button type="button" className={'ldp-pill' + (words ? ' on' : '')} aria-expanded={words} onClick={() => { setWords(!words); setEditing(null); }}>
+              <Icon name="sliders" size={15} />关键词<small>{d.keywords.length}</small>
+            </button>
+          </div>
 
-            <div className="ldp-filters">
-              <span className="ldp-f">
-                <span className="ldp-f-l">公告时间</span>
-                <span className="ldp-seg">
-                  {([[0, '全部'], [7, '近 7 天'], [30, '近 30 天']] as const).map(([v, label]) => (
-                    <button key={v} type="button" className={range === v ? 'on' : ''} aria-pressed={range === v} onClick={() => setRange(v)}>{label}</button>
-                  ))}
-                </span>
-              </span>
-              <span className="ldp-f">
-                <span className="ldp-f-l">来源</span>
-                <span className="ldp-seg">
-                  {([['all', '全部'], ['official', '官方网站'], ['aggregator', '转载站']] as const).map(([v, label]) => (
-                    <button key={v} type="button" className={src === v ? 'on' : ''} aria-pressed={src === v} onClick={() => setSrc(v)}>{label}</button>
-                  ))}
-                </span>
-              </span>
-              {usedWords.length > 1 && (
-                <label className="ldp-f">
-                  <span className="ldp-f-l">关键词</span>
-                  <select className="ldp-sel" value={kw} onChange={(e) => setKw(e.target.value)}>
-                    <option value="">全部关键词</option>
-                    {usedWords.map((w) => <option key={w} value={w}>{w}</option>)}
-                  </select>
-                </label>
-              )}
-              <span className="ldp-meta">
-                {d.lastTry ? `上次更新 ${whenText(d.lastTry)}${d.error ? '' : `，新找到 ${d.added} 条`} · 每天自动找一轮` : '还没有找过'}
-              </span>
-            </div>
-
-            {d.running && <div className="ldp-warn info"><Icon name="refresh" size={14} /><span>正在找新的线索，要一两分钟，找完这一页会自己更新。</span></div>}
-            {!d.running && !d.enabled && <div className="ldp-warn"><Icon name="warn" size={14} /><span>商机线索在后台关着，不会自动去找。</span></div>}
-            {!d.running && d.enabled && !d.lastTry && <div className="ldp-warn info"><Icon name="info" size={14} /><span>还没有找过。服务启动几分钟后会自动找第一轮，要一两分钟。</span></div>}
-            {!d.running && d.error && <div className="ldp-warn"><Icon name="warn" size={14} /><span>上一次（{whenText(d.lastTry)}）没找成：{d.error}。{d.leads.length > 0 && '下面是之前找到的。'}</span></div>}
-            {!d.running && d.enginesDown.length > 0 && <div className="ldp-warn"><Icon name="warn" size={14} /><span>这几个搜索引擎上次没回应：{d.enginesDown.join('、')}，所以能搜到的会少一些。</span></div>}
-            {msg && <div className="ldp-warn info"><Icon name="info" size={14} /><span>{msg}</span></div>}
-
-            <div className="ldp-main">
-              <div className="ldp-table">
-                <div className="ldp-th">
-                  <span>种类</span><span>公告</span><span className="ldp-h-item">要买的 / 项目</span><span className="ldp-h-region">地区</span><span>公告日期</span>
-                </div>
-                <div className="ldp-rows">
-                  {shown.map((l) => {
-                    const ago = daysAgo(l, now);
-                    return (
-                      <button key={l.id} type="button" className={'ldp-tr' + (cur?.id === l.id ? ' on' : '')} aria-current={cur?.id === l.id ? 'true' : undefined} onClick={() => setPicked(l.id)}>
-                        <span><span className={'ldp-tag ' + l.type}>{LABEL[l.type] ?? l.type}</span></span>
-                        <span className="ldp-c-main">
-                          <span className="ldp-title">{now - new Date(l.foundAt).getTime() < DAY && <span className="ldp-new">新</span>}{l.title}</span>
-                          <span className="ldp-buyer">{l.buyer || <span className="ldp-dim">{l.type === 'eia' ? '建设单位没读出来' : '买方没读出来'}</span>}</span>
-                        </span>
-                        <span className="ldp-c-item">{l.item || <span className="ldp-dim">—</span>}</span>
-                        <span className="ldp-c-region">{l.region || <span className="ldp-dim">—</span>}</span>
-                        <span className="ldp-c-date">{l.date || <span className="ldp-dim">没认出来</span>}<small>{l.date ? agoText(ago) : `${agoText(ago)}找到`}</small></span>
-                      </button>
-                    );
-                  })}
-                  {shown.length === 0 && <p className="ldp-empty">{d.leads.length === 0 ? '还没有找到线索' : '这样筛下来没有对得上的，放宽一点试试'}</p>}
-                </div>
-              </div>
-
-              {cur && (
-                <aside className="ldp-detail" aria-label="选中的线索">
-                  <div className="ldp-detail-h">
-                    <span className={'ldp-tag ' + cur.type} title={TYPES.find((t) => t.code === cur.type)?.hint}>{LABEL[cur.type] ?? cur.type}</span>
-                    <span>{cur.date ? `公告日期 ${cur.date} · ${agoText(daysAgo(cur, now))}` : '公告日期没认出来'}</span>
-                  </div>
-                  <h2 className="ldp-detail-t">{cur.title}</h2>
-                  <dl className="ldp-kv">
-                    <dt>{cur.type === 'eia' ? '建设单位' : '买方'}</dt><dd>{cur.buyer || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
-                    <dt>{cur.type === 'eia' ? '项目' : '要买'}</dt><dd>{cur.item || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
-                    <dt>地区</dt><dd>{cur.region || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
-                    <dt>预算</dt><dd>{cur.budget || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
-                    <dt>来源</dt>
-                    <dd>{cur.site}{cur.siteKind !== 'other' && <span className={'ldp-src ' + cur.siteKind}>{cur.siteKind === 'official' ? '官方' : '转载站'}</span>}</dd>
-                    <dt>关键词</dt><dd>{cur.keyword}</dd>
-                    <dt>找到时间</dt><dd>{whenText(cur.foundAt)}</dd>
-                  </dl>
-                  <div className="ldp-acts">
-                    <a className="ldp-btn pri" href={cur.url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />打开原文</a>
-                    <a className="ldp-btn" href={'https://cn.bing.com/search?q=' + encodeURIComponent(cur.title)} target="_blank" rel="noopener noreferrer"
-                      title="拿这条的标题去搜，找原始的发布网站"><Icon name="search" size={14} />搜出处</a>
-                    <button type="button" className="ldp-btn" onClick={() => copy(cur.title)}>复制标题</button>
-                  </div>
-                  {cur.siteKind === 'aggregator' && <p className="ldp-hint">这一条来自转载公告的网站，看全文多半要登录。点「搜出处」拿标题去找原始的发布网站。</p>}
-                  {cur.type === 'award' && <p className="ldp-hint">这是已经定了卖家的公告，当线索晚了；可以看看谁在买、谁中了标。</p>}
-                </aside>
-              )}
-            </div>
-
-            <div className="ldp-foot">
-              <span>找线索用的关键词</span>
+          {words && (
+            <section className="ldp-card ldp-words" aria-label="找线索用的关键词">
+              <span className="ldp-words-t">找线索用的关键词</span>
               {editing === null ? (
                 <>
-                  {d.keywords.map((k) => <span key={k} className="ldp-word">{k}</span>)}
-                  {d.canManage && <button type="button" className="ldp-link" onClick={() => { setMsg(null); setEditing(d.keywords.join('、')); }}>改</button>}
-                  <span className="ldp-foot-r">买方、要买的、地区、预算是模型从标题和摘要里读出来的，可能读错，以原文为准</span>
+                  {d.keywords.map((k) => <span key={k} className="ldp-chip plain">{k}</span>)}
+                  {d.canManage && <button type="button" className="ldp-pill sm" onClick={() => { setMsg(null); setEditing(d.keywords.join('、')); }}><Icon name="edit" size={13} />改关键词</button>}
+                  <span className="ldp-words-h">每个词配「招标公告、采购公告、采购意向、环评公示」各搜一次，只要最近一个月的。{!d.canManage && '要改请找有系统设置权限的同事。'}</span>
                 </>
               ) : (
                 <>
-                  <input className="ldp-words-in" value={editing} autoFocus aria-label="关键词，用顿号或逗号隔开，最多 12 个" placeholder="用顿号或逗号隔开，最多 12 个；清空就恢复默认的"
+                  <input className="ldp-words-in" value={editing} autoFocus aria-label="关键词，用顿号或逗号隔开，最多 12 个"
                     onChange={(e) => setEditing(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveWords.mutate(editing); if (e.key === 'Escape') setEditing(null); }} />
-                  <button type="button" className="ldp-btn pri" disabled={saveWords.isPending} onClick={() => saveWords.mutate(editing)}>保存</button>
-                  <button type="button" className="ldp-btn" onClick={() => setEditing(null)}>取消</button>
+                  <button type="button" className="ldp-pill sm pri" disabled={saveWords.isPending} onClick={() => saveWords.mutate(editing)}>保存</button>
+                  <button type="button" className="ldp-pill sm" onClick={() => setEditing(null)}>取消</button>
+                  <span className="ldp-words-h">用顿号或逗号隔开，最多 12 个，每个 2 到 20 个字；清空就恢复默认的。下一轮开始用。</span>
                 </>
               )}
+            </section>
+          )}
+
+          <section className="ldp-card ldp-info" aria-label="最近一轮">
+            <div className="ldp-info-l">
+              <div className="ldp-info-t"><Icon name="target" size={19} />最近一轮</div>
+              <p className="ldp-info-d">
+                {d.running ? '正在找新的线索，要一两分钟，找完这一页会自己更新。'
+                  : !d.enabled ? '商机线索在后台关着，不会自动去找。'
+                    : !d.lastTry ? '还没有找过。服务启动几分钟后会自动找第一轮，要一两分钟。'
+                      : d.error ? `上一次没找成：${d.error}。${d.leads.length > 0 ? '下面是之前找到的。' : ''}`
+                        : `每天自动找一轮：按关键词搜最近一个月的公告，模型挑出真的线索。近 7 天新增 ${week} 条。`}
+                {msg && <b> {msg}</b>}
+              </p>
             </div>
-          </>
-        )}
-      </div>
+            <div className="ldp-info-r">
+              {d.enginesDown.length > 0 && <span className="ldp-chip warn" title="这几个搜索引擎上次没回应，所以能搜到的会少一些">{d.enginesDown.join('、')}没回应</span>}
+              {d.lastTry && (
+                <span className="ldp-box">{whenText(d.lastTry)} 更新
+                  <span className={'ldp-chip ' + (d.error ? 'warn' : 'ok')}>{d.error ? '没找成' : `新找到 ${d.added} 条`}</span>
+                </span>
+              )}
+              {d.canManage && (
+                <button type="button" className="ldp-pill" disabled={d.running || refresh.isPending || !d.enabled} onClick={() => { setMsg(null); refresh.mutate(); }}>
+                  <Icon name="refresh" size={15} />{d.running ? '正在找…' : '现在找一次'}
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section className="ldp-card ldp-board">
+            <div className="ldp-bar">
+              <span className="ldp-select">
+                <select value={range} aria-label="公告时间" onChange={(e) => setRange(Number(e.target.value) as 0 | 7 | 30)}>
+                  <option value={0}>公告时间：全部</option><option value={7}>公告时间：近 7 天</option><option value={30}>公告时间：近 30 天</option>
+                </select><Icon name="down" size={15} />
+              </span>
+              <span className="ldp-select">
+                <select value={src} aria-label="来源" onChange={(e) => setSrc(e.target.value as 'all' | 'official' | 'aggregator')}>
+                  <option value="all">来源：全部</option><option value="official">来源：官方网站</option><option value="aggregator">来源：转载站</option>
+                </select><Icon name="down" size={15} />
+              </span>
+              {usedWords.length > 1 && (
+                <span className="ldp-select">
+                  <select value={kw} aria-label="关键词" onChange={(e) => setKw(e.target.value)}>
+                    <option value="">关键词：全部</option>
+                    {usedWords.map((w) => <option key={w} value={w}>关键词：{w}</option>)}
+                  </select><Icon name="down" size={15} />
+                </span>
+              )}
+              <span className="sp" />
+              <span className="ldp-foot">共 {shown.length} 条，按公告日期从新到旧</span>
+            </div>
+
+            <div className="ldp-table">
+              <div className="ldp-th">
+                <span /><span>公告</span><span>种类</span><span>买方 / 建设单位</span><span className="ldp-c-item">要买的 / 项目</span><span className="ldp-c-region">地区</span><span>公告日期</span>
+              </div>
+              {shown.map((l) => {
+                const ago = daysAgo(l, now);
+                const isOpen = open === l.id;
+                return (
+                  <div key={l.id} className={'ldp-row' + (isOpen ? ' open' : '')}>
+                    <button type="button" className="ldp-tr" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : l.id)}>
+                      <span className="ldp-chev"><Icon name="down" size={15} /></span>
+                      <span>
+                        <span className="ldp-title">{l.title}</span>
+                        <span className="ldp-sub">
+                          {now - new Date(l.foundAt).getTime() < DAY && <span className="ldp-mini new">新</span>}
+                          <span className={'ldp-mini' + (l.siteKind === 'official' ? ' official' : '')}>
+                            {l.siteKind === 'official' ? '官方 · ' : l.siteKind === 'aggregator' ? '转载站 · ' : ''}{l.site}
+                          </span>
+                        </span>
+                      </span>
+                      <span><span className={'ldp-chip ' + l.type} title={TYPES.find((t) => t.code === l.type)?.hint}>{LABEL[l.type] ?? l.type}</span></span>
+                      <span className="ldp-cell">{l.buyer || <span className="ldp-dim">没读出来</span>}</span>
+                      <span className="ldp-cell ldp-c-item">{l.item || <span className="ldp-dim">—</span>}</span>
+                      <span className="ldp-cell ldp-c-region">{l.region || <span className="ldp-dim">—</span>}</span>
+                      <span className="ldp-date">{l.date || <span className="ldp-dim">没认出来</span>}<small>{l.date ? agoText(ago) : `${agoText(ago)}找到`}</small></span>
+                    </button>
+                    {isOpen && (
+                      <div className="ldp-more">
+                        <dl className="ldp-kv">
+                          <dt>{l.type === 'eia' ? '建设单位' : '买方'}</dt><dd>{l.buyer || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
+                          <dt>地区</dt><dd>{l.region || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
+                          <dt>{l.type === 'eia' ? '项目' : '要买'}</dt><dd>{l.item || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
+                          <dt>预算</dt><dd>{l.budget || <span className="ldp-dim">标题和摘要里没写</span>}</dd>
+                          <dt>搜到它的词</dt><dd>{l.keyword}</dd>
+                          <dt>找到时间</dt><dd>{whenText(l.foundAt)}</dd>
+                        </dl>
+                        <div className="ldp-acts">
+                          <div className="ldp-acts-r">
+                            <a className="ldp-pill sm pri" href={l.url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} />打开原文</a>
+                            <a className="ldp-pill sm" href={'https://cn.bing.com/search?q=' + encodeURIComponent(l.title)} target="_blank" rel="noopener noreferrer"
+                              title="拿这条的标题去搜，找原始的发布网站"><Icon name="search" size={14} />搜出处</a>
+                            <button type="button" className="ldp-pill sm" onClick={() => copy(l.title)}><Icon name="copy" size={14} />复制标题</button>
+                          </div>
+                          {l.siteKind === 'aggregator' && <p className="ldp-hint">这一条来自转载公告的网站，看全文多半要登录。点「搜出处」拿标题去找原始的发布网站。</p>}
+                          {l.type === 'award' && <p className="ldp-hint">这是已经定了卖家的公告，当线索晚了；可以看看谁在买、谁中了标。</p>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {shown.length === 0 && <p className="ldp-empty">{d.leads.length === 0 ? '还没有找到线索' : '这样筛下来没有对得上的，放宽一点试试'}</p>}
+            </div>
+            <div className="ldp-foot">买方、要买的、地区、预算是模型从标题和摘要里读出来的，可能读错，以原文为准。</div>
+          </section>
+        </>
+      )}
     </div>
   );
 }
