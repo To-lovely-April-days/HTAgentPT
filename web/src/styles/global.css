@@ -1854,7 +1854,7 @@ a:hover { color: var(--accent); }
 .chat-pill i { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
 
 /* 对话：用户浅灰气泡；回答左边是像素小桐 */
-.chat-avatar.mascot { background: transparent; width: 30px; height: 30px; align-items: flex-start; padding-top: 1px; image-rendering: pixelated; }
+.chat-avatar.mascot { background: transparent; width: 30px; height: 30px; align-items: flex-start; padding-top: 1px; overflow: visible; }
 
 /* 引用、出处：选中用靛蓝 */
 .pcite.on { background: var(--accent); border-color: var(--accent); }

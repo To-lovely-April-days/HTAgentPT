@@ -407,7 +407,7 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 /* 对话库把问题包在 <p> 里，浏览器默认上下各空一行，气泡就成了一个大方块；去掉 */
 .chat-user-bubble p { margin: 0; }
 
-/* 刚开始答、还没出字：小桐 + 彗星尾一句话 + 下面一行灰字的步骤（像素画照旧，对话框不再是黑框像素风） */
+/* 刚开始答、还没出字：小桐 + 彗星尾一句话 + 下面一行灰字的步骤（小桐是矢量版，见 Mascot.tsx；对话框不是黑框像素风） */
 .ts-row { align-items: center; gap: 12px; min-height: 48px; }
 .ts-say { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; font-family: var(--font); flex-direction: column; align-items: flex-start; gap: 4px; }
 .ts-say::before { display: none; }
@@ -416,7 +416,7 @@ ol.plist li::marker { font-family: var(--mono); font-size: 12px; }
 .ts-say .ts-say-p { font-size: 12.5px; color: var(--ink-2); overflow: visible; }
 .ts-say .ts-say-p::before { content: '·'; margin-right: 5px; color: var(--ink-4); }
 .ts-say-s { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.ts-trail { gap: 4px 14px; padding-left: 52px; margin-top: 2px; }
+.ts-trail { gap: 4px 14px; padding-left: 62px; margin-top: 2px; }
 .ts-tr { font-size: 11.5px; color: var(--ink-3); }
 .ts-tr b { font-weight: 400; color: var(--ink-2); }
 .ts-tr i { color: var(--ok); }

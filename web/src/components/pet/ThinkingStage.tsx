@@ -1,13 +1,13 @@
-// 回答顶部的「舞台」：小人跳进回答里干活，旁边一个像素对话框说它在干嘛，下面一步一个列出走过的步骤。
+// 回答顶部的「舞台」：小人跳进回答里干活，旁边一个对话框说它在干嘛，下面一步一个列出走过的步骤。
 // 答完整个舞台收起（换回「查了几步」那一行）。动作由 thinking.ts 按系统正在做的事挑。
 import { useEffect, useRef, useState } from 'react';
 import type { AssistantStep } from '../../lib/types';
-import { PixelIcon, PixelSprite } from './PixelSprite';
+import { Mascot } from './Mascot';
 import { ACTS, HOLD_MS, pickAct } from './thinking';
 import type { Act, Live } from './thinking';
 import { Icon } from '../Icons';
 
-const SIZE = 40;
+const SIZE = 50;
 
 export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasText: boolean }) {
   const live = useRef<Live>({ steps, hasText, startedAt: 0, firstTextAt: null, quietSince: 0 });
@@ -41,16 +41,12 @@ export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasT
     return () => clearInterval(t);
   }, []);
 
-  const def = ACTS[shown.act];
   const [idiom, plain] = shown.say.split(' · ');
-  const unit = SIZE / 32;
   return (
     <div className="ts">
       <div className="ts-row">
-        <div className={'ts-pet' + (shown.act === 'idea' ? ' bob' : '')} key={shown.act} style={{ ['--ts-speed' as string]: `${def.speed}s` }}>
-          <PixelSprite pose={def.frames[0]} width={SIZE} className="ts-f1" />
-          {def.frames[1] !== def.frames[0] && <PixelSprite pose={def.frames[1]} width={SIZE} className="ts-f2" />}
-          {def.icon && <PixelIcon icon={def.icon} unit={unit} className={'ts-ic ts-ic-' + def.icon} />}
+        <div className="ts-pet" key={shown.act}>
+          <Mascot act={shown.act} width={SIZE} />
         </div>
         <div className="ts-say" role="status" aria-live="polite">
           <span className="ts-say-t">

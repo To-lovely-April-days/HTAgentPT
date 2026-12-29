@@ -23,11 +23,11 @@
 .pet-tip b { font-family: var(--mono); font-size: 11px; font-weight: 500; color: #f2a7b3; letter-spacing: .06em; }
 @keyframes pet-pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
-/* ── 回答里的舞台：小人干活 + 像素对话框 + 走过的步骤 ── */
+/* ── 回答里的舞台：小人干活 + 对话框 + 走过的步骤 ── */
 .chat-assistant.staging > .chat-avatar { visibility: hidden; }
 .ts { display: flex; flex-direction: column; gap: 10px; margin: 2px 0 12px; }
 .ts-row { display: flex; align-items: flex-end; gap: 14px; min-height: 64px; }
-.ts-pet { position: relative; flex: 0 0 auto; line-height: 0; animation: ts-in .25s steps(3); }
+.ts-pet { position: relative; flex: 0 0 auto; line-height: 0; animation: ts-in .25s ease-out; }
 .ts-pet svg { display: block; }
 .ts-f1, .ts-f2 { animation: ts-f1 var(--ts-speed, .5s) steps(1) infinite; }
 .ts-f2 { position: absolute; left: 0; top: 0; animation-name: ts-f2; }
@@ -56,7 +56,28 @@
 .ts-tr.error i { color: #b42318; }
 .ts-tr b { font-weight: 500; color: #111; }
 .ts-tr span { color: #9a9a9a; font-family: var(--mono); font-size: 11.5px; }
+
+/* ── 回答里的小人（矢量版，见 Mascot.tsx）：干活时轻轻动，右上角冒一个小圆牌 ── */
+.mc { position: relative; display: inline-block; flex: 0 0 auto; line-height: 0; }
+.mc-fig { display: block; overflow: visible; }
+.mc-head, .mc-eyes { transform-box: fill-box; }
+.mc-head { transform-origin: 50% 92%; }
+.mc-eyes { transform-origin: 50% 50%; }
+.mc.live .mc-eyes { animation: mc-blink 4.2s ease-in-out infinite; }
+.mc-bob .mc-fig { animation: mc-bob 1.1s ease-in-out infinite; }
+.mc-tilt .mc-head { animation: mc-tilt 1.8s ease-in-out infinite; }
+.mc-hop .mc-fig { animation: mc-hop .7s ease-in-out infinite; }
+.mc-shake .mc-fig { animation: mc-shake .5s ease-in-out infinite; }
+@keyframes mc-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5%; } }
+@keyframes mc-tilt { 0%, 100% { rotate: -5deg; } 50% { rotate: 5deg; } }
+@keyframes mc-hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -12%; } }
+@keyframes mc-shake { 0%, 100% { translate: 0 0; } 25% { translate: -4% 0; } 75% { translate: 4% 0; } }
+@keyframes mc-blink { 0%, 92%, 100% { scale: 1 1; } 96% { scale: 1 .1; } }
+.mc-badge { position: absolute; right: -32%; top: -10%; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #C8102E;
+  border: 1px solid #DFE2E8; box-shadow: 0 1px 4px rgba(16, 24, 40, .12); animation: mc-pop .22s ease-out; }
+@keyframes mc-pop { from { scale: .5; opacity: 0; } to { scale: 1; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
+  .mc.live .mc-eyes, .mc-bob .mc-fig, .mc-tilt .mc-head, .mc-hop .mc-fig, .mc-shake .mc-fig, .mc-badge { animation: none; }
   .pet.glide { transition: none; }
   .pet.jumping, .pet-z, .pet-tip { animation: none; }
   .ts-pet, .ts-pet.bob, .ts-f1, .ts-say i, .ts-tr.running i { animation: none; }
