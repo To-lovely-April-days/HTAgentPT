@@ -1,0 +1,198 @@
+using HT.Agent.Application.Abstractions;
+using HT.Agent.Application.Logic;
+using HT.Agent.Domain;
+using Microsoft.Extensions.Logging;
+
+namespace HT.Agent.Infrastructure.Services;
+
+/// <summary>「电脑助手」：用户在桌面端的小窗口里说一件事，这里一步一步替他在那台电脑上做。
+/// 每一步：让桌面端截屏 → 模型看着截图决定下一步（PcRules）→ 桌面端照做 → 再截屏。
+/// 发送、删除、提交这类先问用户；密码不代填；用户自己动了鼠标就停；步数有上限；同一步原地打转会停。
+/// 截屏只在这一步里用，不存。这条线和问答的助手是分开的：不查资料、不记进对话，只管操作。</summary>
+public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurrentUser me, IAuditWriter audit, IRuntimeConfig config, ILogger<PcAgentService> logger)
+{
+    /// <summary>后台有没有开（pc.enabled，默认开）。</summary>
+    public async Task<bool> EnabledAsync(CancellationToken ct)
+        => !(await config.GetStringAsync(ConfigKeys.PcEnabled, "on", ct)).Trim().Equals("off", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>做一件事，过程随 emit 发出去：
+    /// need（要桌面端做的：op = shot 截屏 / act 动手 / confirm 问同不同意 / ask 问一句话，都带 id，做完用这个 id 回话）、
+    /// step（第几步、在干什么、状态 doing / done / skipped / failed）、end（结束：ok、text 一句话、steps 做了几步）。</summary>
+    public async Task RunAsync(string task, Func<QaEvent, Task> emit, CancellationToken ct)
+    {
+        var maxSteps = Math.Clamp(await config.GetIntAsync(ConfigKeys.PcMaxSteps, PcRules.DefaultMaxSteps, ct), 5, 60);
+        var history = new List<string>();
+        var done = 0;
+        var outcome = "断开了";
+        var ok = false;
+
+        async Task<PcBridge.Reply?> NeedAsync(object what, string id, int seconds)
+        {
+            var wait = bridge.ExpectAsync(me.UserId, id, TimeSpan.FromSeconds(seconds), ct);
+            await emit(new QaEvent("need", what));
+            return await wait;
+        }
+        async Task EndAsync(bool good, string text)
+        {
+            ok = good;
+            outcome = text;
+            await emit(new QaEvent("end", new { ok = good, text, steps = done }));
+        }
+        Task StepAsync(int n, string say, string state) => emit(new QaEvent("step", new { n, say, state }));
+
+        try
+        {
+            string? lastSig = null;
+            var same = 0;
+            var bad = 0;
+            for (var n = 1; ; n++)
+            {
+                if (n > maxSteps)
+                {
+                    await EndAsync(false, $"已经做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就再说一遍。");
+                    return;
+                }
+                // 1. 截屏
+                var shotId = Guid.NewGuid().ToString("N");
+                var shot = await NeedAsync(new { id = shotId, op = "shot" }, shotId, 30);
+                if (shot is null || !shot.Ok || shot.Image is null)
+                {
+                    await EndAsync(false, "截不到这台电脑的屏幕" + (shot?.Error is { Length: > 0 } why ? "：" + why : "（桌面端没有回应）") + "。");
+                    return;
+                }
+                // 2. 模型看着截图决定下一步
+                string reply;
+                try { reply = await vision.AskAsync(shot.Image, "image/jpeg", PcRules.Rules, PcRules.StepPrompt(task, history), 300, ct); }
+                catch (VisionUnavailableException ex)
+                {
+                    logger.LogWarning("电脑助手：模型看不了图：{Error}", ex.Message);
+                    await EndAsync(false, "模型现在看不了图，做不了电脑上的操作。请告诉管理员。");
+                    return;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+                {
+                    logger.LogWarning(ex, "电脑助手：模型服务出错");
+                    await EndAsync(false, "模型服务现在连不上，先停下。过一会儿再试。");
+                    return;
+                }
+                var step = PcRules.Parse(reply);
+                if (step is null)
+                {
+                    logger.LogWarning("电脑助手：模型的回话读不懂：{Reply}", PcRules.Clip(reply, 200));
+                    if (++bad >= PcRules.MaxBadInARow)
+                    {
+                        await EndAsync(false, "模型这一步的回话读不懂，我先停下。换个说法再试一次。");
+                        return;
+                    }
+                    history.Add("（这一步的回话格式不对，没有执行。只输出一行 JSON）");
+                    continue;
+                }
+                bad = 0;
+                // 原地打转：同一步连着做，就是点了没反应还在点
+                var sig = PcRules.Signature(step);
+                same = sig == lastSig ? same + 1 : 1;
+                lastSig = sig;
+                if (same >= PcRules.MaxSameInARow && step.Kind is not ("done" or "fail" or "ask"))
+                {
+                    await EndAsync(false, $"「{step.Say}」连着做了 {same} 次都没有变化，我先停下。你看一下屏幕上是什么情况。");
+                    return;
+                }
+
+                switch (step.Kind)
+                {
+                    case "done":
+                        await EndAsync(true, step.Text.Length > 0 ? step.Text : "做完了。");
+                        return;
+                    case "fail":
+                        await EndAsync(false, step.Text.Length > 0 ? step.Text : "这件事我做不了。");
+                        return;
+                    case "ask":
+                    {
+                        var askId = Guid.NewGuid().ToString("N");
+                        await StepAsync(n, step.Say, "doing");
+                        var answer = await NeedAsync(new { id = askId, op = "ask", text = step.Text }, askId, 300);
+                        if (answer is null)
+                        {
+                            await EndAsync(false, "等了 5 分钟没有回答，我先停下。");
+                            return;
+                        }
+                        history.Add($"问用户：{step.Text} → 用户回答：{PcRules.Clip((answer.Text ?? "").Trim(), 300)}");
+                        await StepAsync(n, step.Say, "done");
+                        done++;
+                        continue;
+                    }
+                    case "wait":
+                        await StepAsync(n, step.Say, "doing");
+                        await Task.Delay(1500, ct);
+                        history.Add(step.Say);
+                        await StepAsync(n, step.Say, "done");
+                        done++;
+                        continue;
+                }
+
+                // 3. 要动手的：点、打字、按键、滚动
+                if (PcRules.IsSecretTyping(step))
+                {
+                    history.Add($"{step.Say} → 没有做：密码、验证码这类不替用户填，用 ask 请用户自己填");
+                    await StepAsync(n, step.Say, "skipped");
+                    continue;
+                }
+                var confirmed = false;
+                if (PcRules.NeedsConfirm(step))
+                {
+                    var confirmId = Guid.NewGuid().ToString("N");
+                    await StepAsync(n, step.Say, "doing");
+                    var yes = await NeedAsync(new { id = confirmId, op = "confirm", text = step.Say }, confirmId, 120);
+                    if (yes is null)
+                    {
+                        await EndAsync(false, $"「{step.Say}」要你同意才做，等了 2 分钟没有回应，我先停下。");
+                        return;
+                    }
+                    if (!yes.Ok)
+                    {
+                        history.Add($"{step.Say} → 用户没同意，没有做");
+                        await StepAsync(n, step.Say, "skipped");
+                        continue;
+                    }
+                    confirmed = true;
+                }
+                await StepAsync(n, step.Say, "doing");
+                var actId = Guid.NewGuid().ToString("N");
+                var acted = await NeedAsync(new
+                {
+                    id = actId, op = "act", kind = step.Kind, x = step.X, y = step.Y, text = step.Text,
+                    keys = step.Kind == "key" && PcRules.NormalizeKeys(step.Keys) is { } ks ? string.Join("+", ks) : "",
+                    direction = step.Direction, amount = step.Amount, enter = step.Enter,
+                }, actId, 30);
+                if (acted is null)
+                {
+                    await EndAsync(false, "桌面端没有回应，我先停下。");
+                    return;
+                }
+                if (acted.Moved)
+                {
+                    await StepAsync(n, step.Say, "skipped");
+                    await EndAsync(false, "你动了鼠标，我先停下了。要接着做就再说一遍。");
+                    return;
+                }
+                if (!acted.Ok)
+                {
+                    history.Add($"{step.Say} → 没做成：{PcRules.Clip(acted.Error ?? "桌面端没做成", 100)}");
+                    await StepAsync(n, step.Say, "failed");
+                    continue;
+                }
+                history.Add(step.Say + (confirmed ? "（用户同意了）" : ""));
+                await StepAsync(n, step.Say, "done");
+                done++;
+                // 等界面反应过来再截下一张
+                await Task.Delay(step.Kind is "type" ? 300 : 800, ct);
+            }
+        }
+        finally
+        {
+            // 留一条记录：谁、让它做什么、做了哪几步、结果（截屏不留）
+            await audit.WriteAsync(new AuditEntry("pc.run", ok ? AuditResult.Success : AuditResult.Failed, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
+                Detail: new { task = PcRules.Clip(task, 300), steps = history.Take(60).ToList(), outcome = PcRules.Clip(outcome, 300) }, Ip: me.Ip), CancellationToken.None);
+        }
+    }
+}

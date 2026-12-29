@@ -12,7 +12,33 @@ namespace HT.Agent.Infrastructure.Clients;
 /// 由调用方停掉这一批，解析照常完成。</summary>
 public class OpenAiVisionClient(IHttpClientFactory httpFactory, IRuntimeConfig config) : IVisionClient
 {
-    public async Task<string> DescribeAsync(byte[] image, string contentType, string instruction, CancellationToken ct = default)
+    public Task<string> DescribeAsync(byte[] image, string contentType, string instruction, CancellationToken ct = default)
+        => SendAsync(model => BuildBody(model, image, contentType, instruction), ct);
+
+    /// <summary>看着图答一句（电脑助手每一步）：规矩放 system，这一步的话和截图放 user；温度 0，回话要稳。</summary>
+    public Task<string> AskAsync(byte[] image, string contentType, string system, string user, int maxTokens, CancellationToken ct = default)
+        => SendAsync(model => new
+        {
+            model,
+            temperature = 0.0,
+            max_tokens = maxTokens,
+            stream = false,
+            messages = new object[]
+            {
+                new { role = "system", content = system },
+                new
+                {
+                    role = "user",
+                    content = new object[]
+                    {
+                        new { type = "text", text = user },
+                        new { type = "image_url", image_url = new { url = $"data:{contentType};base64,{Convert.ToBase64String(image)}" } }
+                    }
+                }
+            }
+        }, ct);
+
+    private async Task<string> SendAsync(Func<string, object> build, CancellationToken ct)
     {
         var chatUrl = await config.GetStringAsync(ConfigKeys.ChatModelUrl, "http://127.0.0.1:8000/v1", ct);
         var baseUrl = (await config.GetStringAsync(ConfigKeys.VisionUrl, "", ct)).Trim();
@@ -21,7 +47,7 @@ public class OpenAiVisionClient(IHttpClientFactory httpFactory, IRuntimeConfig c
         if (model.Length == 0) model = await config.GetStringAsync(ConfigKeys.ChatModelName, "chat-default", ct);
         var apiKey = (await config.GetStringAsync(ConfigKeys.ChatApiKey, "", ct)).Trim();
 
-        var body = BuildBody(model, image, contentType, instruction);
+        var body = build(model);
         var http = httpFactory.CreateClient("model");
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/chat/completions")
         {

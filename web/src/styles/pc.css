@@ -1,0 +1,47 @@
+/* 电脑助手的小窗口（桌面端把主窗口收成右下角一小块，约 420×300） */
+.pcw { height: 100vh; display: flex; flex-direction: column; background: var(--panel); color: var(--ink); font-size: 13px; overflow: hidden; }
+.pcw-hd { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
+.pcw-hd b { font-weight: 600; }
+.pcw-sp { flex: 1; }
+.pcw-back { border: none; background: none; padding: 4px 6px; font: inherit; font-size: 12px; color: var(--ink-3); cursor: pointer; border-radius: 6px; }
+.pcw-back:hover { background: var(--accent-bg); color: var(--ink); }
+.pcw-log { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.pcw-tip p { margin: 0 0 6px; line-height: 1.6; }
+.pcw-tip-s { font-size: 12px; color: var(--ink-3); }
+.pcw-tip kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg-soft); }
+.pcw-egs { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin-top: 4px; }
+.pcw-egs button { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 12px; color: var(--ink-2); cursor: pointer; text-align: left; }
+.pcw-egs button:hover { border-color: var(--ink-4); color: var(--ink); }
+.pcw-ask { margin: 0 0 2px; padding: 6px 10px; align-self: flex-end; max-width: 92%; background: var(--accent-bg); border-radius: 10px; line-height: 1.5; word-break: break-word; }
+.pcw-step { display: flex; align-items: flex-start; gap: 7px; line-height: 1.5; color: var(--ink-2); }
+.pcw-step svg { flex: 0 0 auto; margin-top: 3px; color: var(--ok); }
+.pcw-step.doing { color: var(--ink); font-weight: 600; }
+.pcw-step.doing svg { color: var(--ink); }
+.pcw-step.skipped, .pcw-step.failed { color: var(--ink-3); }
+.pcw-step.skipped svg { color: var(--ink-4); }
+.pcw-step.failed svg { color: var(--cls-int); }
+.pcw-step em { font-style: normal; color: var(--ink-4); }
+.pcw-think { margin: 0; color: var(--ink-3); font-size: 12px; }
+.pcw-end { margin: 4px 0 0; padding: 7px 10px; border-radius: 8px; background: var(--cls-int-bg); border: 1px solid var(--cls-int-line); color: var(--ink); line-height: 1.55; }
+.pcw-end.ok { background: var(--ok-bg); border-color: var(--ok-line); }
+.pcw-q { flex: 0 0 auto; padding: 9px 12px; border-top: 1px solid var(--cls-int-line); background: var(--cls-int-bg); }
+.pcw-q p { margin: 0 0 7px; line-height: 1.5; font-weight: 600; }
+.pcw-q-b { display: flex; gap: 8px; }
+.pcw-q-b input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--line-strong); border-radius: 7px; padding: 0 9px; font: inherit; background: var(--panel); }
+.pcw-ft { flex: 0 0 auto; display: flex; align-items: flex-end; gap: 8px; padding: 9px 12px 11px; border-top: 1px solid var(--line); }
+.pcw-ft textarea { flex: 1; min-width: 0; resize: none; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 9px; font: inherit; line-height: 1.5; background: var(--panel); color: var(--ink); }
+.pcw-ft textarea:focus, .pcw-q-b input:focus { outline: 2px solid var(--accent-line); outline-offset: 0; border-color: var(--ink-4); }
+.pcw-ft textarea:disabled { background: var(--bg-soft); color: var(--ink-4); }
+.pcw-stop { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 1px solid var(--cls-conf-line); border-radius: 7px; background: var(--cls-conf-bg); color: var(--cls-conf); font: inherit; font-weight: 600; cursor: pointer; }
+.pcw-stop:hover { border-color: var(--cls-conf); }
+
+/* 用不了的时候（不在桌面端、不是 Windows、服务器没开）：窗口还是原来那么大，中间一段说明 */
+.pcw-wait { height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 24px; }
+.pcw-wait-t { color: var(--ink-3); }
+.pcw-wait-box { max-width: 440px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 32px 30px 28px; }
+.pcw-wait-ic { display: inline-flex; width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 14px; background: var(--accent-bg); color: var(--ink-2); }
+.pcw-wait-box h1 { margin: 14px 0 8px; font-size: 17px; }
+.pcw-wait-box p { margin: 0 0 18px; line-height: 1.7; color: var(--ink-2); }
+
+/* 智能体库里没有插画、用图标的卡片（电脑助手） */
+.agl-ic.agl-ic-i { display: flex; align-items: center; justify-content: center; left: 15px; top: 37px; width: 40px; height: 40px; border-radius: 11px; background: #E9EBF2; color: #3B4252; }

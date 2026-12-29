@@ -19,3 +19,10 @@ func ActivateExisting() bool { return false }
 
 // ChooseFolder 没有窗口就没法选。
 func ChooseFolder(start string) string { return "" }
+
+// 电脑助手的小窗口：没有窗口，什么都不做。
+func Compact(on bool)     {}
+func StopKey(on bool)     {}
+func AvoidPoint(x, y int) {}
+func BeforeShot()         {}
+func AfterShot()          {}

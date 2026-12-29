@@ -46,6 +46,7 @@ import SettingsPage from './pages/admin/SettingsPage'
 import StatsPage from './pages/admin/StatsPage'
 import PricesPage from './pages/prices/PricesPage'
 import AgentsPage from './pages/front/Agents'
+import PcPage from './pages/pc/PcPage'
 import ReviewPage from './pages/review/ReviewPage'
 import FilesPage from './pages/files/FilesPage'
 import ProjectLibPage from './pages/front/ProjectLib'
@@ -116,6 +117,8 @@ function App() {
       {/* 资料夹的独立入口：员工用这个链接，登录、注册、资料夹都在 /drive 下 */}
       <Route path="/drive/login" element={<LoginPage drive />} />
       <Route path="/drive/register" element={<RegisterPage drive />} />
+      {/* 电脑助手的小窗口：没有左边栏，整页就是它（桌面端把窗口收成右下角一小块） */}
+      <Route path="/pc" element={<Guarded><PcPage /></Guarded>} />
       <Route path="/drive" element={<Guarded loginPath="/drive/login"><DriveShell /></Guarded>}>
         <Route index element={<FilesPage />} />
         <Route path="profile" element={<ProfilePage />} />

@@ -75,3 +75,10 @@ func ChooseFolder(start string) string {
 	defer C.free(unsafe.Pointer(r))
 	return C.GoString(r)
 }
+
+// 电脑助手的小窗口：Mac 版还没有做，什么都不做。
+func Compact(on bool)     {}
+func StopKey(on bool)     {}
+func AvoidPoint(x, y int) {}
+func BeforeShot()         {}
+func AfterShot()          {}

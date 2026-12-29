@@ -199,6 +199,7 @@ func main() {
 		Notice:    a.getNotice,
 		SeenAuth:  a.auth.seen,
 		Sync:      a.syncHTTP,
+		Pc:        a.pcHTTP,
 	}, cfg.Secret, port)
 	if err != nil {
 		shell.Alert(appTitle+" 打不开", "本机的端口被占了："+err.Error())

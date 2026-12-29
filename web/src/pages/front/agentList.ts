@@ -4,6 +4,10 @@
 
 export interface AgentDef {
   code: string; skill: string; name: string; art: string;
+  /** 没有插画的用图标（Icons.tsx 里的名字），这时 art 留空 */
+  icon?: string;
+  /** 电脑助手：不是开一条对话，是把桌面端收成小窗口、替用户操作这台电脑（/pc 那一页）。skill 留空 */
+  pc?: boolean;
   /** 智能体库卡片上的说明（两行截断，鼠标停上去看全文） */
   blurb: string;
   /** 欢迎页名字下面那一句 */
@@ -17,6 +21,13 @@ export interface AgentDef {
 }
 
 export const AGENTS: AgentDef[] = [
+  {
+    code: 'pc', skill: '', pc: true, name: '电脑助手', art: '', icon: 'cursor',
+    blurb: '替你操作这台电脑。选它之后主窗口收成一个小窗口，说一件事，它就自己动鼠标、敲键盘，在电脑上的软件和网页里一步一步做。'
+      + '发送、删除、提交这类做之前会先问你；按 Esc 或者动一下鼠标它就停下。要在 Windows 版的 RTQEN 桌面端里用。',
+    desc: '替你动鼠标、敲键盘，在这台电脑的软件和网页里一步一步把事情做完。',
+    need: [], give: [], limit: '', asks: [], placeholder: '',
+  },
   {
     code: 'research', skill: 'literature-review', name: '深度研究', art: 'agents/research',
     blurb: '面向科研工作者，根据你输入的调研内容，自动理解研究需求，规划检索策略，在论文库、专利库和公司资料里中英文分头查，'

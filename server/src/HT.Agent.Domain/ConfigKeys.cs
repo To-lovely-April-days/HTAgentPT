@@ -61,6 +61,10 @@ public static class ConfigKeys
     public const string VisionModelName = "vision.name";
     /// <summary>每份文档最多看几张图（默认 30，大图优先）。</summary>
     public const string VisionMaxImages = "vision.max_images";
+    /// <summary>电脑助手（桌面端里替用户操作这台电脑）开不开：on / off，默认 on。要对话模型（或单独配的看图模型）能看图。</summary>
+    public const string PcEnabled = "pc.enabled";
+    /// <summary>电脑助手一件事最多做几步（默认 30，5–60）。到了就停下说明情况。</summary>
+    public const string PcMaxSteps = "pc.max_steps";
     // ── 检索链路参数（5.1 末段：均须可配置，不得硬编码）────
     public const string RecallTopK = "retrieval.recall_top_k";
     public const string RerankTopN = "retrieval.rerank_top_n";

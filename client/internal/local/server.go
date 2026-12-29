@@ -49,6 +49,8 @@ type Hooks struct {
 	SeenAuth func(token, terminal string)
 	// Sync 本地同步的那几个地址（/__rtqen/sync/ 后面的部分）。
 	Sync func(w http.ResponseWriter, r *http.Request, name string)
+	// Pc 电脑助手的那几个地址（/__rtqen/pc/ 后面的部分）：收成小窗口、截屏、动鼠标、敲键盘。
+	Pc func(w http.ResponseWriter, r *http.Request, name string)
 }
 
 // Server 是本机入口。
@@ -322,6 +324,8 @@ func (s *Server) own(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{})
 	case strings.HasPrefix(name, "sync/") && s.hooks.Sync != nil:
 		s.hooks.Sync(w, r, strings.TrimPrefix(name, "sync/"))
+	case strings.HasPrefix(name, "pc/") && s.hooks.Pc != nil:
+		s.hooks.Pc(w, r, strings.TrimPrefix(name, "pc/"))
 	case strings.HasPrefix(name, "ui/") && r.Method == http.MethodGet:
 		w.Header().Set("Cache-Control", "no-cache")
 		http.StripPrefix(prefix+"ui/", s.ui).ServeHTTP(w, r)

@@ -12,7 +12,8 @@ export default function AgentsPage() {
     const k = q.trim().toLowerCase();
     return k ? AGENTS.filter((a) => a.name.toLowerCase().includes(k) || a.blurb.toLowerCase().includes(k)) : AGENTS;
   }, [q]);
-  const use = (a: Agent) => nav('/chat', { state: { useSkill: a.skill, skillName: a.name, useAgent: a.code, n: Date.now() } });
+  // 电脑助手不是开对话：去它自己那一页，桌面端把主窗口收成小窗口
+  const use = (a: Agent) => (a.pc ? nav('/pc') : nav('/chat', { state: { useSkill: a.skill, skillName: a.name, useAgent: a.code, n: Date.now() } }));
 
   return (
     <div className="agl-page">
@@ -30,7 +31,9 @@ export default function AgentsPage() {
         {shown.map((a) => (
           <div key={a.code} className="agl-card" role="button" tabIndex={0} onClick={() => use(a)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(a); } }} title={a.blurb}>
-            <img className="agl-ic" src={`/front/${a.art}.png`} alt="" aria-hidden="true" />
+            {a.icon
+              ? <span className="agl-ic agl-ic-i" aria-hidden="true"><Icon name={a.icon} size={22} /></span>
+              : <img className="agl-ic" src={`/front/${a.art}.png`} alt="" aria-hidden="true" />}
             <h3 className="agl-n">{a.name}</h3>
             <p className="agl-b">{a.blurb}</p>
             <span className="agl-go" aria-hidden="true">使用</span>

@@ -14,6 +14,11 @@ public record ChatTurn(string Role, string Content);
 public interface IVisionClient
 {
     Task<string> DescribeAsync(byte[] image, string contentType, string instruction, CancellationToken ct = default);
+
+    /// <summary>看着图答一句：system 是规矩，user 是这一次要它做的事，maxTokens 是回话最长多少（电脑助手每一步用）。
+    /// 没有自己实现的（测试里的替身）就把两段并起来交给 DescribeAsync。</summary>
+    Task<string> AskAsync(byte[] image, string contentType, string system, string user, int maxTokens, CancellationToken ct = default)
+        => DescribeAsync(image, contentType, system + "\n\n" + user, ct);
 }
 
 /// <summary>看图走不通（模型不收图、接口不在）。调用方据此停掉这一批，不让解析失败。</summary>

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/jchv/go-webview2/pkg/edge"
@@ -43,14 +44,20 @@ var (
 	pIsIconic             = user32.NewProc("IsIconic")
 	pSystemParametersInfo = user32.NewProc("SystemParametersInfoW")
 	pGetDpiForSystem      = user32.NewProc("GetDpiForSystem")
+	pSetWindowPos         = user32.NewProc("SetWindowPos")
+	pGetWindowRect        = user32.NewProc("GetWindowRect")
+	pIsZoomed             = user32.NewProc("IsZoomed")
+	pRegisterHotKey       = user32.NewProc("RegisterHotKey")
+	pUnregisterHotKey     = user32.NewProc("UnregisterHotKey")
+	pSetWindowAffinity    = user32.NewProc("SetWindowDisplayAffinity")
 	pShellExecute         = shell32.NewProc("ShellExecuteW")
 	pSHBrowseForFolder    = shell32.NewProc("SHBrowseForFolderW")
 	pSHGetPathFromIDList  = shell32.NewProc("SHGetPathFromIDListW")
 
-	ole32             = windows.NewLazySystemDLL("ole32.dll")
-	pCoInitializeEx   = ole32.NewProc("CoInitializeEx")
-	pCoUninitialize   = ole32.NewProc("CoUninitialize")
-	pCoTaskMemFree    = ole32.NewProc("CoTaskMemFree")
+	ole32           = windows.NewLazySystemDLL("ole32.dll")
+	pCoInitializeEx = ole32.NewProc("CoInitializeEx")
+	pCoUninitialize = ole32.NewProc("CoUninitialize")
+	pCoTaskMemFree  = ole32.NewProc("CoTaskMemFree")
 )
 
 const (
@@ -62,10 +69,25 @@ const (
 	wmGetMinMaxInfo = 0x0024
 	wmSysCommand    = 0x0112
 	wmMoving        = 0x0216
+	wmHotkey        = 0x0312
 	wmApp           = 0x8000
 
-	swShow    = 5
-	swRestore = 9
+	swHide     = 0
+	swMaximize = 3
+	swShow     = 5
+	swShowNA   = 8 // 显示出来但不抢焦点
+	swRestore  = 9
+
+	// 电脑助手的小窗口
+	swpNoActivate = 0x0010
+	swpShowWindow = 0x0040
+	wdaExclude    = 0x11   // 截屏时当这个窗口不存在（Windows 10 2004 起）
+	hotkeyStop    = 1      // 自己给「停下」这个快捷键起的编号
+	modNoRepeat   = 0x4000 // 按住不放只算一次
+	vkEscape      = 0x1B
+	compactW      = 440
+	compactH      = 340
+	compactMargin = 16
 
 	mfString    = 0x0000
 	mfSeparator = 0x0800
@@ -127,6 +149,19 @@ var (
 
 	queueMu sync.Mutex
 	queue   []func()
+
+	// 电脑助手：主窗口收成右下角一个小窗口。只在窗口的线程上读写。
+	compact   bool
+	savedRect rect // 收起来之前窗口在哪、多大
+	savedMax  bool // 收起来之前是不是最大化
+	excluded  bool // 截屏时系统肯不肯把小窗口去掉
+	stopKeyOn bool
+)
+
+// 置顶和取消置顶时填在「放在谁后面」那一格的两个特殊值（-1 和 -2）
+var (
+	hwndTopmost   = ^uintptr(0)
+	hwndNoTopmost = ^uintptr(1)
 )
 
 func init() {
@@ -182,7 +217,16 @@ func wndProc(h, m, wp, lp uintptr) uintptr {
 		}
 	case wmGetMinMaxInfo:
 		info := (*minMaxInfo)(unsafe.Pointer(lp))
-		info.minTrackSize = point{int32(900 * scale), int32(600 * scale)}
+		if compact {
+			info.minTrackSize = point{int32(320 * scale), int32(220 * scale)}
+		} else {
+			info.minTrackSize = point{int32(900 * scale), int32(600 * scale)}
+		}
+	case wmHotkey:
+		// 电脑助手干活时按了 Esc：叫页面停下
+		if wp == hotkeyStop && chromium != nil {
+			chromium.Eval(`window.dispatchEvent(new Event("rtqen-pc-stop"))`)
+		}
 	case wmSysCommand:
 		switch wp & 0xFFF0 {
 		case cmdRetry:
@@ -214,6 +258,14 @@ func wndProc(h, m, wp, lp uintptr) uintptr {
 		r, _, _ := pDefWindowProc.Call(h, m, wp, lp)
 		return r
 	case wmClose:
+		// 小窗口上点关闭：不是退出软件，是回到主窗口（页面收到这个信号会停下手上的事、切回去）
+		if compact {
+			setCompact(false)
+			if chromium != nil {
+				chromium.Eval(`window.dispatchEvent(new Event("rtqen-pc-exit"))`)
+			}
+			return 0
+		}
 		pDestroyWindow.Call(h)
 	case wmDestroy:
 		pPostQuitMessage.Call(0)
@@ -421,4 +473,138 @@ func ChooseFolder(start string) string {
 		return ""
 	}
 	return windows.UTF16ToString(path[:])
+}
+
+// ---- 电脑助手：主窗口收成小窗口 ----
+
+// dispatchWait 把一件事排到窗口的线程上做，等它做完（最多等 2 秒，窗口卡住了也不把调用的人拖死）。
+func dispatchWait(f func()) {
+	if windows.GetCurrentThreadId() == mainThread {
+		f()
+		return
+	}
+	done := make(chan struct{})
+	dispatch(func() { f(); close(done) })
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+	}
+}
+
+func workArea() rect {
+	var work rect
+	pSystemParametersInfo.Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&work)), 0)
+	if work.right <= work.left || work.bottom <= work.top {
+		work = rect{0, 0, 1280, 800}
+	}
+	return work
+}
+
+// placeCompact 把小窗口放到屏幕下边：left 为真放左下角，否则右下角。
+func placeCompact(left bool) {
+	work := workArea()
+	w, h, m := int32(compactW*scale), int32(compactH*scale), int32(compactMargin*scale)
+	x := work.right - w - m
+	if left {
+		x = work.left + m
+	}
+	pSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(work.bottom-h-m), uintptr(w), uintptr(h), swpShowWindow)
+}
+
+func setStopKey(on bool) {
+	if hwnd == 0 || on == stopKeyOn {
+		return
+	}
+	if on {
+		if r, _, _ := pRegisterHotKey.Call(hwnd, hotkeyStop, modNoRepeat, vkEscape); r == 0 {
+			return // 别的软件占着 Esc：那就只能点小窗口上的「停下」
+		}
+	} else {
+		pUnregisterHotKey.Call(hwnd, hotkeyStop)
+	}
+	stopKeyOn = on
+}
+
+// setCompact 在窗口的线程上调用。
+func setCompact(on bool) {
+	if hwnd == 0 || on == compact {
+		return
+	}
+	if on {
+		savedMax = false
+		if z, _, _ := pIsZoomed.Call(hwnd); z != 0 {
+			savedMax = true
+			pShowWindow.Call(hwnd, swRestore)
+		}
+		pGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&savedRect)))
+		compact = true // 先记上，窗口才允许缩到这么小
+		placeCompact(false)
+		excluded = false
+		if pSetWindowAffinity.Find() == nil {
+			r, _, _ := pSetWindowAffinity.Call(hwnd, wdaExclude)
+			excluded = r != 0
+		}
+		return
+	}
+	setStopKey(false)
+	if pSetWindowAffinity.Find() == nil {
+		pSetWindowAffinity.Call(hwnd, 0)
+	}
+	excluded = false
+	compact = false
+	pSetWindowPos.Call(hwnd, hwndNoTopmost, uintptr(savedRect.left), uintptr(savedRect.top),
+		uintptr(savedRect.right-savedRect.left), uintptr(savedRect.bottom-savedRect.top), swpShowWindow)
+	if savedMax {
+		pShowWindow.Call(hwnd, swMaximize)
+	}
+}
+
+// Compact 主窗口收成右下角的小窗口（一直在最上面，截屏时系统会把它去掉），或者还原。
+func Compact(on bool) { dispatchWait(func() { setCompact(on) }) }
+
+// StopKey 开关「按 Esc 停下」。只在助手干活时开：开着的时候别的软件收不到 Esc。
+func StopKey(on bool) { dispatchWait(func() { setStopKey(on) }) }
+
+// AvoidPoint 要点的地方（屏幕上的像素位置）正好被小窗口挡住时，把小窗口挪到另一边。
+func AvoidPoint(x, y int) {
+	moved := false
+	dispatchWait(func() {
+		if !compact || hwnd == 0 {
+			return
+		}
+		var r rect
+		pGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+		pad := int32(12 * scale)
+		if int32(x) < r.left-pad || int32(x) > r.right+pad || int32(y) < r.top-pad || int32(y) > r.bottom+pad {
+			return
+		}
+		work := workArea()
+		placeCompact((r.left+r.right)/2 > (work.left+work.right)/2) // 现在在右边就挪到左边，反过来也一样
+		moved = true
+	})
+	if moved {
+		time.Sleep(200 * time.Millisecond) // 等它挪开、底下的窗口重画好
+	}
+}
+
+// BeforeShot / AfterShot 夹在截屏前后：系统不肯把小窗口从截屏里去掉的老系统上，截之前先藏起来，截完再露出来。
+func BeforeShot() {
+	hidden := false
+	dispatchWait(func() {
+		if compact && !excluded && hwnd != 0 {
+			pShowWindow.Call(hwnd, swHide)
+			hidden = true
+		}
+	})
+	if hidden {
+		time.Sleep(160 * time.Millisecond)
+	}
+}
+
+func AfterShot() {
+	dispatchWait(func() {
+		if compact && !excluded && hwnd != 0 {
+			pShowWindow.Call(hwnd, swShowNA)
+		}
+	})
 }
