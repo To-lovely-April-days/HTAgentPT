@@ -31,8 +31,9 @@ public static class SkillFiles
     /// <summary>允许导入的许可证（可商用、可修改）。没声明的不让导入。</summary>
     public static readonly string[] OpenLicenses = ["apache-2.0", "apache 2.0", "mit", "bsd-2-clause", "bsd-3-clause", "isc", "cc-by-4.0", "cc0-1.0", "mpl-2.0", "unlicense"];
 
-    /// <summary>正文上限（字）：本地模型一次看得完。</summary>
-    public const int MaxBody = 3000;
+    /// <summary>正文上限（字）：本地模型一次看得完。原来是 3000（2026-11-22 定的，那时模型的上下文是 8K）；
+    /// 上下文到 32K 以后，2026-12-30 用户定放宽到 6000。技能每用一次全文都进上下文，还是越短越好。</summary>
+    public const int MaxBody = 6000;
 
     public static Parsed Parse(string text)
     {
