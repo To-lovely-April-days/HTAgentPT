@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HT.Agent.Application.Abstractions;
 using HT.Agent.Domain;
 
@@ -47,7 +48,14 @@ public class OpenAiVisionClient(IHttpClientFactory httpFactory, IRuntimeConfig c
         if (model.Length == 0) model = await config.GetStringAsync(ConfigKeys.ChatModelName, "chat-default", ct);
         var apiKey = (await config.GetStringAsync(ConfigKeys.ChatApiKey, "", ct)).Trim();
 
-        var body = build(model);
+        var body = JsonSerializer.SerializeToNode(build(model)) as JsonObject ?? new JsonObject();
+        // Muse Glimmer 不带思考强度时按最高的 xhigh 想：看图这里要的是照实说、指位置，给最低的 low，
+        // 再多留 1500 个字给它想（想的也算在 max_tokens 里，不留的话答案会被挤掉）
+        if (model.Contains("glimmer", StringComparison.OrdinalIgnoreCase))
+        {
+            body["reasoning_effort"] = "low";
+            body["max_tokens"] = (body["max_tokens"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 900) + 1500;
+        }
         var http = httpFactory.CreateClient("model");
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/chat/completions")
         {

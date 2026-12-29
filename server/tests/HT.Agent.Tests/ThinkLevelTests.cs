@@ -122,6 +122,18 @@ public class ThinkLevelTests
         Assert.Null(ds["top_k"]);
         Assert.Null(ds["chat_template_kwargs"]!["reasoning_effort"]);
         Assert.True(OpenAiToolChatClient.IsQwen("qwen-local", "x"));
+
+        // Muse Glimmer：思考强度写在请求里，没有「不思考」（最低 low），不带 Qwen 的那些参数
+        var g = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Effort = "xhigh" }, qwen: false, glimmer: true);
+        Assert.Equal("xhigh", g["reasoning_effort"]!.GetValue<string>());
+        Assert.Null(g["chat_template_kwargs"]);
+        Assert.Equal(64, g["top_k"]!.GetValue<int>());
+        var gFast = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Think = false, PresencePenalty = 1.5 }, qwen: false, glimmer: true);
+        Assert.Equal("low", gFast["reasoning_effort"]!.GetValue<string>());
+        Assert.Null(gFast["presence_penalty"]);
+        Assert.True(OpenAiToolChatClient.IsGlimmer("glimmer-local", "x"));
+        Assert.True(OpenAiToolChatClient.IsGlimmer("", "meta-models/Muse-Glimmer-1.5-30B-NVFP4"));
+        Assert.False(OpenAiToolChatClient.IsGlimmer("qwen-local", "Qwen/Qwen3.8-27B"));
         Assert.False(OpenAiToolChatClient.IsQwen("deepseek", "deepseek-chat"));
     }
 

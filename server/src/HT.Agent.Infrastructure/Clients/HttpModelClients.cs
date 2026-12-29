@@ -50,15 +50,16 @@ public class OpenAiChatClient(IHttpClientFactory httpFactory, IRuntimeConfig con
     private async Task<(string Url, object Body, string ApiKey)> BuildAsync(IReadOnlyList<ChatTurn> messages, bool stream, CancellationToken ct)
     {
         var baseUrl = (await config.GetStringAsync(ConfigKeys.ChatModelUrl, "http://127.0.0.1:8000/v1", ct)).TrimEnd('/');
-        var body = new
-        {
-            model = await config.GetStringAsync(ConfigKeys.ChatModelName, "chat-default", ct),
-            messages = messages.Select(m => new { role = m.Role, content = m.Content }),
-            temperature = await config.GetDoubleAsync(ConfigKeys.ChatTemperature, 0.2, ct),
-            // 默认 1024：本地模型常见 8K 上下文，提示词 + 回答长度不能超过它（技术协议的提示词本来就长）
-            max_tokens = await config.GetIntAsync(ConfigKeys.ChatMaxTokens, 1024, ct),
-            stream
-        };
+        var model = await config.GetStringAsync(ConfigKeys.ChatModelName, "chat-default", ct);
+        var turns = messages.Select(m => new { role = m.Role, content = m.Content });
+        var temperature = await config.GetDoubleAsync(ConfigKeys.ChatTemperature, 0.2, ct);
+        // 默认 1024：本地模型常见 8K 上下文，提示词 + 回答长度不能超过它（技术协议的提示词本来就长）
+        var max = await config.GetIntAsync(ConfigKeys.ChatMaxTokens, 1024, ct);
+        // Muse Glimmer 不带思考强度时按最高的 xhigh 想，这里是翻译、判断这类直接要答案的活：给最低的 low，
+        // 并且多留 1500 个字给它想（它想的也算在 max_tokens 里，不留的话答案会被挤掉）
+        var body = model.Contains("glimmer", StringComparison.OrdinalIgnoreCase)
+            ? (object)new { model, messages = turns, temperature, max_tokens = max + 1500, stream, reasoning_effort = "low" }
+            : new { model, messages = turns, temperature, max_tokens = max, stream };
         // 在线服务（如 DeepSeek）要求 Bearer 密钥；本地端点留空即可
         var apiKey = await config.GetStringAsync(ConfigKeys.ChatApiKey, "", ct);
         return ($"{baseUrl}/chat/completions", body, apiKey.Trim());

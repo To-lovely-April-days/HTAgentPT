@@ -26,7 +26,7 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
         var baseUrl = (await config.GetStringAsync(ConfigKeys.ChatModelUrl, "http://127.0.0.1:8000/v1", ct)).TrimEnd('/');
         var model = await config.GetStringAsync(ConfigKeys.ChatModelName, "chat-default", ct);
         var provider = await config.GetStringAsync(ConfigKeys.ChatProvider, "", ct);
-        if (!IsQwen(provider, model) || NoTokenize.ContainsKey(baseUrl)) return null;
+        if (!(IsQwen(provider, model) || IsGlimmer(provider, model)) || NoTokenize.ContainsKey(baseUrl)) return null;
         var root = System.Text.RegularExpressions.Regex.Replace(baseUrl, @"/v1$", "");
         var apiKey = (await config.GetStringAsync(ConfigKeys.ChatApiKey, "", ct)).Trim();
         var chat = BuildBody(model, messages, tools, new ToolRoundOptions(tools.Count > 0, think), qwen: true);
@@ -79,7 +79,8 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
         var apiKey = (await config.GetStringAsync(ConfigKeys.ChatApiKey, "", ct)).Trim();
         var provider = await config.GetStringAsync(ConfigKeys.ChatProvider, "", ct);
 
-        var body = BuildBody(model, messages, tools, options, IsQwen(provider, model));
+        var glimmer = IsGlimmer(provider, model);
+        var body = BuildBody(model, messages, tools, options, IsQwen(provider, model) && !glimmer, glimmer);
         var http = httpFactory.CreateClient("assistant");
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions")
         {
@@ -138,7 +139,14 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
     internal static bool IsQwen(string provider, string model)
         => provider.Contains("qwen", StringComparison.OrdinalIgnoreCase) || model.Contains("qwen", StringComparison.OrdinalIgnoreCase);
 
-    internal static JsonObject BuildBody(string model, IReadOnlyList<AgentMessage> messages, IReadOnlyList<ToolSpec> tools, ToolRoundOptions o, bool qwen = false)
+    /// <summary>本地的 Muse Glimmer（Meta，2026-12 换上的对话模型）：思考强度、采样的说法和 Qwen 不一样，见 BuildBody。</summary>
+    internal static bool IsGlimmer(string provider, string model)
+        => provider.Contains("glimmer", StringComparison.OrdinalIgnoreCase) || model.Contains("glimmer", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>系统里的思考强度（off / low / medium / xhigh）换成 Muse Glimmer 认的：它没有「不思考」，最低是 low。</summary>
+    internal static string GlimmerEffort(string? effort) => effort switch { "medium" => "medium", "high" => "high", "xhigh" => "xhigh", _ => "low" };
+
+    internal static JsonObject BuildBody(string model, IReadOnlyList<AgentMessage> messages, IReadOnlyList<ToolSpec> tools, ToolRoundOptions o, bool qwen = false, bool glimmer = false)
     {
         var msgs = new JsonArray();
         foreach (var m in messages)
@@ -171,6 +179,17 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             if (o.TopP is { } p) body["top_p"] = p;
             if (o.TopK is { } k) body["top_k"] = k;
             if (o.PresencePenalty is { } pp) body["presence_penalty"] = pp;
+        }
+        if (glimmer)
+        {
+            // Muse Glimmer 1.5：思考强度是请求里的 reasoning_effort（low / medium / high / xhigh），不带的话它按最高的 xhigh 想；
+            // 没有「不思考」这一档，快速档给最低的 low。它的对话模板不认 enable_thinking。
+            // 采样按 Meta 模型说明里建议的（top_p 0.95、top_k 64），不用 Qwen 那一组
+            body.Remove("chat_template_kwargs");
+            body.Remove("presence_penalty");
+            body["reasoning_effort"] = GlimmerEffort(o.Think ? o.Effort : null);
+            body["top_p"] = 0.95;
+            body["top_k"] = 64;
         }
         if (tools.Count > 0)
         {

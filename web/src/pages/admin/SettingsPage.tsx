@@ -139,6 +139,13 @@ const MODEL_OPTIONS: ModelOption[] = [
     desc: '本机或内网推理服务上的本地模型，数据不出内网。服务地址可按实际部署修改。',
     url: 'http://127.0.0.1:8000/v1', modelName: 'Qwen/Qwen3.8-27B', needsKey: false, urlEditable: true,
   },
+  {
+    // 2026-12-30 用户定换成它。模型服务要先在服务器上切过去（deploy/model-switch/glimmer.sh），再在这里选
+    id: 'glimmer-local', title: 'Muse Glimmer 1.5 30B', badge: '本地部署',
+    iconUrl: null, iconFallback: 'M', fallbackBg: '#0866FF', fallbackFg: '#ffffff',
+    desc: 'Meta 的本地模型，面向连续干活和调工具，自带看图。数据不出内网。要先在服务器上把模型服务切到它，再在这里选。',
+    url: 'http://127.0.0.1:8000/v1', modelName: 'meta-models/Muse-Glimmer-1.5-30B-NVFP4', needsKey: false, urlEditable: true,
+  },
 ];
 
 function ModelIcon({ opt }: { opt: ModelOption }) {
@@ -163,10 +170,12 @@ function ServicePicker({ title, hint, options, cfg, keys, keyLabel = '接口密�
   const qc = useQueryClient();
   const current = cfg[keys.provider] ?? 'stub';
   const editableOpt = options.find((o) => o.urlEditable);
+  // 现在用的是哪个「地址可改」的选项都算（本地模型有两个：Qwen 和 Muse Glimmer），不然选了第二个以后地址框会变回出厂的 127.0.0.1
+  const currentEditable = !!options.find((o) => o.id === current)?.urlEditable;
   const [selected, setSelected] = useState(current);
   const [apiKey, setApiKey] = useState('');
   const [localUrl, setLocalUrl] = useState(
-    keys.url && cfg[keys.url] && current === editableOpt?.id ? cfg[keys.url] : (editableOpt?.url ?? ''));
+    keys.url && cfg[keys.url] && currentEditable ? cfg[keys.url] : (editableOpt?.url ?? ''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);

@@ -12,7 +12,7 @@
 第二步在服务器本机问模型、判分。只用 Python 标准库。
 
     LOCATE_URL    模型服务地址，默认 http://172.17.0.1:8000/v1
-    LOCATE_MODEL  模型名，默认 Qwen/Qwen3.8-27B
+    LOCATE_MODEL  模型名，默认 Qwen/Qwen3.8-27B（换成 Muse Glimmer 后写 meta-models/Muse-Glimmer-1.5-30B-NVFP4）
     LOCATE_PARALLEL 同时问几道，默认 3（别占满同事的名额）
 
 判分：模型给的点落在目标的框里算对。不同模型报坐标的习惯不一样（有的报像素，有的报 0–1000 的比例），
@@ -296,6 +296,11 @@ def call(url, model, png_b64, say, system, mime="image/png"):
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": [{"type": "text", "text": say},
                                                       {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (mime, png_b64)}}]}]}
+    if "glimmer" in model.lower():
+        # Muse Glimmer：没有「不思考」的开关，思考强度给最低的 low；它想的也算在 max_tokens 里，多留一些
+        body.pop("chat_template_kwargs", None)
+        body["reasoning_effort"] = "low"
+        body["max_tokens"] = 1600
     req = urllib.request.Request(url.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     t = time.time()
     with urllib.request.urlopen(req, timeout=180) as r:
