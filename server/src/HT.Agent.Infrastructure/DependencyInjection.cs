@@ -127,6 +127,7 @@ public static class DependencyInjection
         services.AddSingleton<OfficeCheckClient>();
         services.AddSingleton<PaperCoverService>();
         services.AddSingleton<JournalCoverService>();
+        services.AddSingleton<CnJournalService>();   // 化工学报、化工进展：从期刊官网取新论文
         services.AddSingleton<BrowserClient>();
         services.AddSingleton<DwsimClient>();
         // 钉钉、ERP 的 MCP 接入：客户端、后端自带的两个 MCP 服务、它们之间的口令
@@ -154,6 +155,7 @@ public static class DependencyInjection
         services.AddHostedService<MadeFileCleanupWorker>();
         services.AddHostedService<PptTemplateImportWorker>();
         services.AddHostedService<LitTaskWorker>();
+        services.AddHostedService<CnJournalWorker>();
         return services;
     }
 }

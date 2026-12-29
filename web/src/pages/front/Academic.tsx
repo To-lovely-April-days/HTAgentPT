@@ -1,5 +1,5 @@
 // 前台「学术发现」：照客户设计稿「学术发现-所有订阅」「学术发现-期刊库」1:1。
-// 我的订阅：左边订阅树（期刊 / 学者 / 关键词，可加可删），右边 AI 速览 + 订阅里新出的论文；期刊库：国际期刊、中国期刊两栏，找刊、订刊、看新论文。
+// 我的订阅：左边订阅树（期刊 / 学者 / 关键词，可加可删），右边 AI 速览 + 订阅里新出的论文；期刊库：国际期刊、中国期刊两栏，找刊、订刊、看新论文（中国期刊里的化工学报、化工进展是服务器每天从期刊官网取来的）。
 // 论文来自 OpenAlex；卡片上的中文标题、中文要点是大模型翻的，列表出来以后再补上。收藏只自己看，点赞按公司计数。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type UseInfiniteQueryResult } from '@tanstack/react-query';
@@ -15,7 +15,8 @@ interface Card {
   fullText: string | null;
 }
 interface Journal { id: string; name: string; publisher: string | null; works: number; subscribed: boolean }
-interface FeedPage { items: Card[]; more: boolean; error?: string; journals?: Journal[] }
+/** note：这一页顶上要说明的话（中国期刊里的化工学报、化工进展从哪来、这次取没取成）。 */
+interface FeedPage { items: Card[]; more: boolean; error?: string; journals?: Journal[]; note?: string | null }
 interface Author { id: string; name: string; inst: string | null; works: number }
 interface Brief { date: string; text: string; refs: { n: number; workId: string; title: string; source: string | null; url: string }[] }
 
@@ -334,6 +335,7 @@ function LibraryView({ seed }: { seed: { q: string; n: number } }) {
     getNextPageParam: (last, all) => (last.more && all.length < 30 ? all.length + 1 : undefined),
   });
   const journals = feed.data?.pages[0]?.journals ?? [];
+  const note = scope === 'cn' && !journal ? feed.data?.pages[0]?.note : null;
 
   const sub = useMutation({
     mutationFn: (j: Journal) => post('/api/academic/subs', { kind: 'journal', lang: scope === 'cn' ? 'zh' : 'en', key: j.id, name: j.name }),
@@ -380,6 +382,7 @@ function LibraryView({ seed }: { seed: { q: string; n: number } }) {
             ))}
           </div>
         )}
+        {note && <p className="aca-note">{note}</p>}
         <PaperGrid feed={feed} empty={<div className="aca-empty">没找到相关的论文，换个词试试。</div>} />
       </div>
     </div>
@@ -443,7 +446,8 @@ function useZh(items: Card[]) {
   const [map, setMap] = useState<Record<string, { title: string; gist: string } | null>>({});
   const asked = useRef(new Set<string>());
   useEffect(() => {
-    const todo = items.filter((c) => !c.zhTitle && !c.gist && !asked.current.has(c.workId)).map((c) => c.workId);
+    // 从期刊官网取来的（编号 C 开头）本来就是中文，不用翻
+    const todo = items.filter((c) => !c.workId.startsWith('C') && !c.zhTitle && !c.gist && !asked.current.has(c.workId)).map((c) => c.workId);
     if (todo.length === 0) return;
     todo.forEach((id) => asked.current.add(id));
     for (let i = 0; i < todo.length; i += 12) {
@@ -485,6 +489,8 @@ function PaperCard({ c, zh, onMark }: { c: Card; zh: { title: string; gist: stri
   const [copied, setCopied] = useState(false);
   const zhTitle = zh?.title && !isZh(c.title) && zh.title !== c.title ? zh.title : '';
   const abs = zh?.gist || c.abstract;
+  // 从期刊官网取来的中文刊论文：没有被引次数，原文在期刊官网
+  const fromSite = c.workId.startsWith('C');
   const share = async () => {
     try { await navigator.clipboard.writeText(`${zhTitle ? zhTitle + '\n' : ''}${c.title}\n${c.url}`); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* 浏览器不让复制就算了 */ }
   };
@@ -493,7 +499,7 @@ function PaperCard({ c, zh, onMark }: { c: Card; zh: { title: string; gist: stri
       <div className="aca-src"><JournalMark id={c.sourceId} name={c.source ?? ''} className="aca-av" /><span className="aca-src-n" title={c.source ?? ''}>{c.source ?? '未注明期刊'}</span></div>
       <div className="aca-meta">
         <span className="aca-date"><Icon name="calendar" size={17} stroke={1.8} />{c.date || '—'}</span>
-        <span className="aca-hot" title={`被引用 ${c.cited} 次`}><Icon name="flame" size={19} stroke={1.8} />{kfmt(c.cited)}</span>
+        {!fromSite && <span className="aca-hot" title={`被引用 ${c.cited} 次`}><Icon name="flame" size={19} stroke={1.8} />{kfmt(c.cited)}</span>}
       </div>
       <h3 className="aca-ti"><a href={c.url} target="_blank" rel="noreferrer" title={c.title}>{c.title}</a></h3>
       {zh === undefined && !isZh(c.title)
@@ -515,7 +521,7 @@ function PaperCard({ c, zh, onMark }: { c: Card; zh: { title: string; gist: stri
           {copied ? <Icon name="check" size={17} stroke={2} /> : <Icon name="reply" size={18} stroke={1.8} />}
         </button>
         <a className="aca-orig" href={c.fullText || c.url} target="_blank" rel="noreferrer"
-          title={c.fullText ? '开放获取，可以免费看全文' : '打开出版社的论文页；全文多半要订阅才能看'}>
+          title={c.fullText ? '开放获取，可以免费看全文' : fromSite ? '打开期刊官网的论文页' : '打开出版社的论文页；全文多半要订阅才能看'}>
           <Icon name="external" size={16} stroke={1.9} />{c.fullText ? '免费全文' : '查看原文'}
         </a>
       </div>

@@ -15,13 +15,14 @@ namespace HT.Agent.Api.Controllers;
 
 /// <summary>「学术发现」页（照客户设计稿「学术发现-所有订阅」「学术发现-期刊库」）：
 /// 我的订阅——订期刊、学者、关键词，看它们新出的论文；AI 速览把订阅里最近的论文用中文讲一遍；
-/// 期刊库——国际期刊、中国期刊两栏，找期刊、订期刊、看各刊新论文。论文都来自 OpenAlex。
+/// 期刊库——国际期刊、中国期刊两栏，找期刊、订期刊、看各刊新论文。论文都来自 OpenAlex；
+/// 只有中国期刊里的化工学报、化工进展是每天从期刊官网取来的（CnJournalService，OpenAlex 里没有这两本）。
 /// 卡片上的中文标题和中文要点是大模型翻的（打开页面后另外取，不拖慢列表）；收藏只自己看，点赞按公司计数。</summary>
 [ApiController]
 [Route("api/academic")]
 [Authorize]
 public partial class AcademicController(AppDbContext db, ICurrentUser me, AcademicClient oa, IRuntimeConfig config,
-    IMemoryCache cache, IChatModelClient llm, JournalCoverService covers, ILogger<AcademicController> logger) : ControllerBase
+    IMemoryCache cache, IChatModelClient llm, JournalCoverService covers, CnJournalService cnJournals, ILogger<AcademicController> logger) : ControllerBase
 {
     private const int PageSize = 12;
     private const int MaxSubs = 100;
@@ -145,6 +146,8 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
     // ── 期刊库 ──────────────────────────────────────────
 
     /// <summary>期刊库。scope=intl 国际期刊 / cn 中国期刊。
+    /// 中国期刊不带词：从期刊官网取来的化工学报、化工进展，新的在前（还一篇没取到时，退回去显示在中国出版的那一组刊，并说明）；
+    /// 中国期刊带词：这两本刊里对得上的排在第一页最前面，后面照旧是论文库里的。
     /// 不带词：这一栏常看期刊的新论文；带词：先给对得上的期刊（可订阅），再给近三年相关的论文；journal=S…：只看这本刊。</summary>
     [HttpGet("explore")]
     public async Task<IActionResult> Explore([FromQuery] string? scope, [FromQuery] string? q, [FromQuery] string? journal, [FromQuery] int page, CancellationToken ct)
@@ -153,6 +156,28 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
         var cn = scope == "cn";
         q = (q ?? "").Trim();
         if (q.Length > 100) q = q[..100];
+
+        string? note = null;
+        var localHits = new List<Card>();
+        if (cn && journal is null)
+        {
+            var local = await cnJournals.PapersAsync(ct);
+            if (q.Length == 0)
+            {
+                note = await CnNoteAsync(local.Count, ct);
+                if (local.Count > 0)
+                {
+                    var slice = local.Skip((page - 1) * PageSize).Take(PageSize).Select(CnCard).ToList();
+                    return Ok(new { journals = Array.Empty<object>(), items = await MarkAsync(slice, ct), more = local.Count > page * PageSize, note });
+                }
+            }
+            else if (page == 1)
+            {
+                string word = q;
+                localHits = local.Where(p => CnHit(p, word)).Take(PageSize).Select(CnCard).ToList();
+            }
+        }
+
         var mailto = await config.GetStringAsync(ConfigKeys.OpenAlexMailto, "", ct);
         string filter, sort;
         string? search = null;
@@ -175,18 +200,48 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 logger.LogWarning(e, "学术发现：期刊库没取到");
-                return Ok(new { journals = await journalsTask, items = Array.Empty<Card>(), more = false, error = "论文库暂时连不上，过一会儿再看" });
+                return Ok(new { journals = await journalsTask, items = await MarkAsync(localHits, ct), more = false, error = "论文库暂时连不上，过一会儿再看", note });
             }
             cache.Set(key, papers, TimeSpan.FromMinutes(30));
         }
         var found = await journalsTask;
+        var items = await CardsAsync(papers, ct);
+        if (localHits.Count > 0) items.InsertRange(0, await MarkAsync(localHits, ct));
         var mine = await db.AcademicSubs.AsNoTracking().Where(s => s.UserId == me.UserId && s.Kind == "journal").Select(s => s.Key).ToListAsync(ct);
         return Ok(new
         {
             journals = found.Select(j => new { j.Id, j.Name, j.Publisher, j.Works, subscribed = mine.Contains(j.Id) }),
-            items = await CardsAsync(papers, ct),
+            items,
             more = papers.Count >= PageSize,
+            note,
         });
+    }
+
+    private static Card CnCard(CnJournalService.Paper p) =>
+        new(p.Id, p.Title, p.Source, null, p.Date, 0, p.Authors, p.Abstract, p.Url, "zh");
+
+    private static bool CnHit(CnJournalService.Paper p, string q) =>
+        p.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || p.Abstract.Contains(q, StringComparison.OrdinalIgnoreCase)
+        || p.Authors.Any(a => a.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>「中国期刊」顶上那句话：化工学报、化工进展从哪来、多久取一次；哪本这次没取成也照实说。count 是现在存着多少篇。</summary>
+    private async Task<string> CnNoteAsync(int count, CancellationToken ct)
+    {
+        var status = await cnJournals.StatusAsync(ct);
+        var names = string.Join("、", CnJournalService.Sites.Select(s => s.Name));
+        var bad = status.Where(s => s.Error is not null).ToList();
+        if (count == 0)
+        {
+            var why = bad.Count == 0 ? "每天取一次，刚更新完系统要等几分钟" : bad[0].Error;
+            return $"{names}的论文还没从期刊官网取到（{why}），先显示在中国出版的其它期刊。";
+        }
+        var text = $"{names}每天从期刊官网取一次新论文，点开回官网看全文。";
+        foreach (var s in bad)
+        {
+            var since = s.LastOk is { } ok ? ok.ToOffset(TimeSpan.FromHours(8)).ToString("M月d日") : "之前";
+            text += $"{s.Name}这次没取成（{s.Error}），显示的是{since}取到的。";
+        }
+        return text;
     }
 
     private async Task<List<AcademicClient.Journal>> FindJournalsAsync(string q, bool cn, string? mailto, CancellationToken ct)
@@ -236,7 +291,7 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
     [HttpPut("marks/{workId}/{kind}")]
     public async Task<IActionResult> Mark(string workId, string kind, [FromBody] MarkBody b, CancellationToken ct)
     {
-        if (!WorkId().IsMatch(workId) || kind is not ("fav" or "like")) return BadRequest(new { message = "不对" });
+        if (!MarkId().IsMatch(workId) || kind is not ("fav" or "like")) return BadRequest(new { message = "不对" });
         if (await db.PaperMarks.AnyAsync(m => m.UserId == me.UserId && m.WorkId == workId && m.Kind == kind, ct)) return Ok();
         var card = b.Card is { } c && c.WorkId == workId && !string.IsNullOrWhiteSpace(c.Title)
             ? c with
@@ -450,6 +505,10 @@ public partial class AcademicController(AppDbContext db, ICurrentUser me, Academ
 
     [GeneratedRegex(@"^W\d{2,12}$")]
     private static partial Regex WorkId();
+
+    /// <summary>能收藏、点赞的论文编号：OpenAlex 的（W…），或者从期刊官网取来的（C…，见 CnJournalService.IdOf）。</summary>
+    [GeneratedRegex(@"^[WC]\d{2,12}$")]
+    private static partial Regex MarkId();
 
     /// <summary>OpenAlex 筛选串里有特殊含义的符号（逗号分条件、竖线是「或」、冒号、引号），关键词里的换成空格。</summary>
     [GeneratedRegex(@"[,|:""!<>]+")]
