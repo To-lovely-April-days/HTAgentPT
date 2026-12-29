@@ -4,6 +4,7 @@
     r = htslides.run(spec, 'out/方案.pptx')               # 只检查；全部通过就顺手导出
     r = htslides.run(spec, 'out/方案.pptx', final=True)   # 最后一次：没通过的页换成固定版式，一定导出
     htslides.sample('out/样页.pptx')                      # 模板库里的缩略图用
+    htslides.preview(spec, 3, 12)                         # 做的过程中给人看的一页（spec 里只放这一页）：返回加好标题页脚的 SVG
 
 检查和导出用的是 PPT Master（MIT 许可，Copyright (c) 2025-2026 Hugo He，https://github.com/hugohe3/ppt-master），
 原样放在 /opt/ppt-master/skills/ppt-master：它的检查程序量每行字有没有超出卡片和画布，转换程序把 SVG 转成 PowerPoint 里的文本框和形状。
@@ -464,9 +465,40 @@ def ready():
     return True
 
 
-def run(spec, out, final=False):
+def _design(spec):
     design = dict(DEFAULT)
     design.update({k: v for k, v in (spec.get("design") or {}).items() if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v)})
+    return design
+
+
+def preview(spec, n, total):
+    """做的过程中给人看的一页：和最后导出时一样加标题、页脚，返回 {"svg", "fallback"}。
+    spec["pages"] 里只放这一页；n、total 是它的页码和总页数。没画出来、读不了的用固定版式（fallback 为真）。
+    照片不放进去（一张图几兆，传不动），只在留的位置上写「照片」。"""
+    design = _design(spec)
+    page = dict((spec.get("pages") or [{}])[0])
+    photo = bool(page.pop("image", None))
+    root, fallback = None, False
+    if page.get("svg"):
+        root, _ = _load(page["svg"])
+    if root is None:
+        fallback = True
+        root, err = _load(_fallback(dict(page, image="x") if photo else page, design))
+        if root is None:
+            raise RuntimeError("固定版式读不了：" + str(err))
+    root = _dress(root, page, n, total, design, str(spec.get("deck") or "").strip())
+    slot = _photo_slot(root) if photo else None
+    if slot is not None:
+        try:
+            x, y, w, h = (float(slot.get(k) or 0) for k in ("x", "y", "width", "height"))
+            _sub(root, "text", "照片", x=round(x + w / 2), y=round(y + h / 2 + 8), font_size=22, fill=design["muted"], text_anchor="middle")
+        except ValueError:
+            pass
+    return {"svg": _tostring(root), "fallback": fallback}
+
+
+def run(spec, out, final=False):
+    design = _design(spec)
     pages = spec.get("pages") or []
     total = len(pages)
     deck = str(spec.get("deck") or "").strip()

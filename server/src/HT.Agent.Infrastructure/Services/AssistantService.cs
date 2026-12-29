@@ -3423,11 +3423,15 @@ public sealed class AssistantService(
         {
             Task Progress(string what) => stepId is null ? Task.CompletedTask
                 : emit(new QaEvent("step", new { id = stepId, tool = "make_ppt", label, detail = $"{fileName} · 自由设计 · {what}", status = "running" }));
+            // 右侧实时看：画好一页送一页（网页那边按 id 认是哪一次做 PPT）
+            var pageCount = pages.Count;
+            Task Show(PptDesignService.Live l) => stepId is null ? Task.CompletedTask
+                : emit(new QaEvent("ppt_live", new { id = stepId, file = fileName, total = pageCount, page = l.Page, state = l.State, svg = l.Svg, titles = l.Titles }));
             design = await pptDesign.BuildAsync(pages, Path.GetFileNameWithoutExtension(fileName) ?? "", palette, images,
                 async (system, user, maxTokens, temperature, c) =>
                     (await new SlotClient(model).RunRoundAsync([new AgentMessage("system", system), new AgentMessage("user", user)], [],
                         new ToolRoundOptions(AllowTools: false, Think: false, MaxTokens: maxTokens, Temperature: temperature), null, c)).Content,
-                Progress, ct);
+                Progress, ct, Show);
             data = design.File;
             if (data is null)
             {
@@ -3439,6 +3443,7 @@ public sealed class AssistantService(
                         ? new ToolOutcome("计算环境连不上，这次没法做 PPT：在回答里直接给每页内容。", "计算环境不可用", label, fileName, "计算环境不可用", Failed: true)
                         : new ToolOutcome($"「自由设计」这次没做成（{design.Error}）。template 换成别的模板再调一次 make_ppt（内容不变）。", "没做出来", label, fileName, "没做出来", Failed: true);
                 await Progress($"没做成，改用自带主题「{back.Name}」");
+                await Show(new PptDesignService.Live(0, "theme"));
                 designNote = $"这次「自由设计」没做成（{design.Error}），改用了固定版式的自带主题「{back.Name}」：在回答里照实说一句，不要为这个再调一次 make_ppt。\n";
                 tpl = back;
                 design = null;

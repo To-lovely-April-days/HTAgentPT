@@ -489,3 +489,31 @@ button.sess-file:hover { background: #ebebe8; color: var(--ink); }
 .m3-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .m3-tag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 8px; background: rgba(12, 12, 15, .88); border: 1px solid rgba(255, 255, 255, .55);
   color: #fff; font-size: 12px; white-space: nowrap; will-change: transform; }
+
+/* 做 PPT 时右侧实时看：上面一张大图，下面每一页的小图 */
+.pl-st { flex: 0 0 auto; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.pl-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.pl-big .ppt-th { border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(16, 24, 40, .1), 0 0 0 1px rgba(0, 0, 0, .07); }
+.pl-big .ppt-th img, .pl-pg .ppt-th img { object-fit: contain; }
+.pl-cap { display: flex; align-items: baseline; gap: 9px; margin-top: 9px; font-size: 13px; color: var(--ink-2); min-width: 0; }
+.pl-cap .m { flex: 0 0 auto; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.pl-cap b { min-width: 0; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-cap-s { flex: 0 0 auto; font-size: 12px; color: var(--ink-3); }
+.pl-follow { flex: 0 0 auto; margin-left: auto; border: none; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
+.pl-follow:hover { color: var(--ink); }
+.pl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pv.wide .pl-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.pl-pg { display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; }
+.pl-pg .ppt-th { background: #fff; }
+.pl-pg.on .ppt-th { box-shadow: 0 0 0 2px var(--accent); }
+.pl-pg-i { position: relative; display: block; }
+.pl-pg-n { font-size: 10.5px; color: var(--ink-4); font-family: var(--mono); }
+.pl-tag { position: absolute; left: 5px; bottom: 5px; padding: 1px 6px; border-radius: 999px; background: rgba(20, 20, 20, .74); color: #fff; font-size: 10.5px; line-height: 1.5; }
+.pl-wait { display: flex; height: 100%; align-items: center; justify-content: center; font-size: 11px; color: var(--ink-4); }
+.pl-big .pl-wait { font-size: 13px; }
+.pl-pg.busy .ppt-th { animation: pl-pulse 1.5s ease-in-out infinite; }
+@keyframes pl-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .pl-pg.busy .ppt-th { animation: none; } }
+.pl-note { margin: 0; padding: 0; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+/* 预览栏关着的时候：对话区右上角一个按钮再打开 */
+.ppt-open { position: absolute; top: 12px; right: 52px; z-index: 3; background: var(--panel); }

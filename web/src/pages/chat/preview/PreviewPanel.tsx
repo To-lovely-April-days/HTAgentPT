@@ -1,4 +1,4 @@
-// 对话页右侧的预览面板：网页代码、网页浏览、长文档、文件、三维模型，同一个位置轮流显示。
+// 对话页右侧的预览面板：网页代码、网页浏览、长文档、文件、三维模型、正在做的 PPT，同一个位置轮流显示。
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, postDownload } from '../../../lib/api';
 import { Prose } from '../../../components/Prose';
@@ -6,6 +6,8 @@ import { FileView } from '../../../components/FileView';
 import { ModelView } from '../../../components/model/ModelView';
 import { HtmlPreview } from './HtmlPreview';
 import { WebBrowser } from './WebBrowser';
+import { PptLivePanel } from './PptLive';
+import type { PptLive } from './PptLive';
 import type { WebTab } from './WebBrowser';
 import { Icon } from '../../../components/Icons';
 
@@ -14,7 +16,9 @@ export type Panel =
   | { kind: 'web' }
   | { kind: 'doc'; title: string; markdown: string }
   | { kind: 'file'; src: string; fileName: string }
-  | { kind: 'model'; src: string; fileName: string };
+  | { kind: 'model'; src: string; fileName: string }
+  /** 正在做的 PPT：内容在 pptLive 里，画好一页多一页 */
+  | { kind: 'ppt' };
 
 /** 长文档：按文档排版看，左边目录，可导出 Word / PDF。 */
 function DocPanel({ title, markdown, onClose }: { title: string; markdown: string; onClose: () => void }) {
@@ -60,8 +64,8 @@ function DocPanel({ title, markdown, onClose }: { title: string; markdown: strin
   );
 }
 
-export function PreviewPanel({ panel, htmlVersions, webTabs, webActive, sessionId, setPanel, setWebActive, closeWebTab, openWeb, setLive, adoptTabs, onClose }: {
-  panel: Panel; htmlVersions: string[]; webTabs: WebTab[]; webActive: number; sessionId: string | null;
+export function PreviewPanel({ panel, htmlVersions, webTabs, webActive, sessionId, pptLive, setPanel, setWebActive, closeWebTab, openWeb, setLive, adoptTabs, onClose }: {
+  panel: Panel; htmlVersions: string[]; webTabs: WebTab[]; webActive: number; sessionId: string | null; pptLive: PptLive | null;
   setPanel: (p: Panel) => void; setWebActive: (i: number) => void; closeWebTab: (i: number) => void; openWeb: (url: string) => void;
   setLive: (i: number, live: string, url?: string, title?: string) => void; adoptTabs: (tabs: WebTab[]) => void; onClose: () => void;
 }) {
@@ -84,6 +88,7 @@ export function PreviewPanel({ panel, htmlVersions, webTabs, webActive, sessionI
           <div className="pv-file sc"><FileView key={panel.src} src={panel.src} fileName={panel.fileName} /></div>
         </div>
       )}
+      {panel.kind === 'ppt' && pptLive && <PptLivePanel key={pptLive.id} live={pptLive} onClose={onClose} />}
       {panel.kind === 'model' && (
         <div className="pv-inner">
           <div className="pv-hd">

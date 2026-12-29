@@ -56,6 +56,8 @@ import { PreviewPanel } from './preview/PreviewPanel';
 import { PidEditor } from './blocks/pid/PidEditor';
 import { PidEditCtx } from './blocks/pid/pidEdit';
 import type { Panel } from './preview/PreviewPanel';
+import { pptLiveApply, pptLiveDone, pptLiveRunning, pptLiveStop } from './preview/PptLive';
+import type { PptLive } from './preview/PptLive';
 import type { WebTab } from './preview/WebBrowser';
 import { PreviewCtx, htmlBlocks, isModelFile } from '../../components/code/preview';
 import { PlusMenu } from './PlusMenu';
@@ -185,6 +187,8 @@ export default function ChatPage() {
     setPidEdit(next);
   };
   useEffect(() => { pidEditRef.current = pidEdit; }, [pidEdit]);
+  // 正在做的 PPT：画好一页多一页，右侧实时看
+  const [pptLive, setPptLive] = useState<PptLive | null>(null);
   const [webTabs, setWebTabs] = useState<WebTab[]>([]);
   const [webActive, setWebActive] = useState(0);
   // 助手联网时自动开右侧网页；人正在看文件、文档、网页预览之类别的东西时不抢
@@ -390,6 +394,14 @@ export default function ChatPage() {
               // 助手在内置浏览器里开了网页：右边面板跟着打开这个标签
               openPreview({ kind: 'web', url: p.url as string, title: p.title as string, live: p.tab as string });
               break;
+            case 'ppt_live':
+              setPptLive((cur) => pptLiveApply(cur, p));
+              // 开始做 PPT：右边打开实时预览。人正在看文件、文档这些别的东西时不抢，窗口太窄放不下也不开（上面有「看 PPT 预览」）
+              if (p.state === 'start' && window.innerWidth >= 1100 && !pidEditRef.current
+                && (!panelRef.current || panelRef.current.kind === 'web' || panelRef.current.kind === 'ppt')) {
+                setRefs(null); setPanel({ kind: 'ppt' });
+              }
+              break;
             case 'agents': {
               const card = ev.payload as AgentsCardData;
               setMsgs((x) => x.map((m) => {
@@ -417,6 +429,9 @@ export default function ChatPage() {
             case 'artifact':
               // 正式卡片：有同一个调用的草稿就原地换掉，不跳位置；改过重画的那种，把它换掉的上一张收掉，回答里只留一张
               setMsgs((x) => x.map((m) => (m.id === id ? { ...m, artifacts: upsertDraft(typeof p.replaces === 'string' ? (m.artifacts ?? []).filter((a) => draftOf(a) !== p.replaces) : m.artifacts ?? [], ev.payload as ToolArtifact) } : m)));
+              // 实时预览里的那份 PPT 做好了：换成导出文件的每页图
+              if (p.kind === 'file' && typeof p.title === 'string')
+                setPptLive((cur) => pptLiveDone(cur, p.title as string, Array.isArray(p.pages) ? (p.pages as string[]) : []));
               // 助手读了网页：右侧跟着打开（阅读模式）
               if (p.kind === 'webpage' && typeof p.url === 'string') autoWeb(p.url, p.title as string | undefined);
               // 助手做好了三维模型：右侧直接打开三维预览（窗口太窄放不下就不自动开，卡片上有按钮）
@@ -490,7 +505,8 @@ export default function ChatPage() {
         else { failed = 'soft'; failMsg = err instanceof ApiError ? err.message : '连接中断，本轮未完成'; }
       } finally {
         if (abortRef.current === ac) abortRef.current = null;
-        // 这一段结束（答完、断了、停了）：还挂着的卡片草稿收掉
+        // 这一段结束（答完、断了、停了）：还挂着的卡片草稿收掉，没做完的 PPT 不再显示「正在画」
+        setPptLive(pptLiveStop);
         setMsgs((x) => x.map((m) => (m.id === id && m.artifacts?.some(isDraft) ? { ...m, artifacts: m.artifacts.filter((a) => !isDraft(a)) } : m)));
       }
       if (failed !== 'soft') { patch(id, { streaming: false }); return; }
@@ -631,7 +647,7 @@ export default function ChatPage() {
       setRevision((n) => n + 1);
       setFocusSource(null);
       setRefs(null);
-      setPanel(null); setWebTabs([]); setPidEdit(null);
+      setPanel(null); setWebTabs([]); setPidEdit(null); setPptLive(null);
     } catch (err) {
       push({ id: newId(), role: 'assistant', text: '', error: err instanceof ApiError ? err.message : '这条对话打不开' });
     } finally { setBusy(false); setOpening(null); }
@@ -642,7 +658,7 @@ export default function ChatPage() {
     if (busy) return;
     setMsgs([]); setQaSessionId(null); setGenSessionId(null); setGenTitle(null); setFocusSource(null); setMode('auto'); setRefs(null); setLevel('auto');
     setSkill(null); setPpt(null); setProjectId(inProject);
-    setPanel(null); setWebTabs([]); setPidEdit(null);
+    setPanel(null); setWebTabs([]); setPidEdit(null); setPptLive(null);
     att.clear();
   }, [busy, att]);
 
@@ -874,6 +890,11 @@ export default function ChatPage() {
               <Icon name="panelR" size={16} />
             </button>
           )}
+          {pptLiveRunning(pptLive) && panel?.kind !== 'ppt' && !pidEdit && (
+            <button type="button" className="gbtn ppt-open" title="在右边看正在做的 PPT，画好一页多一页" onClick={() => { setRefs(null); setPanel({ kind: 'ppt' }); }}>
+              <Icon name="present" size={13} />看 PPT 预览
+            </button>
+          )}
           {project && msgs.length > 0 && (
             <div className="chat-crumb">
               <Icon name="box" size={13} />
@@ -954,7 +975,7 @@ export default function ChatPage() {
             onClose={() => setShowPreview(false)} />
         )}
         {panel && !pidEdit && (
-          <PreviewPanel panel={panel} htmlVersions={htmlVersions} webTabs={webTabs} webActive={webActive} sessionId={qaSessionId}
+          <PreviewPanel panel={panel} htmlVersions={htmlVersions} webTabs={webTabs} webActive={webActive} sessionId={qaSessionId} pptLive={pptLive}
             setPanel={setPanel} setWebActive={setWebActive} closeWebTab={closeWebTab}
             openWeb={(url) => openPreview({ kind: 'web', url })} setLive={setLive} adoptTabs={adoptTabs} onClose={() => setPanel(null)} />
         )}

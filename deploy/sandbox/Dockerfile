@@ -48,7 +48,7 @@ COPY htslides.py /tmp/
 # 装完当场做一份样页：做不出来同样只给一行 WARNING
 RUN SP="$(python -c 'import site; print(site.getsitepackages()[0])')" && cp /tmp/htslides.py "$SP/" \
  && (python -m compileall -q /opt/ppt-master/skills/ppt-master/scripts >/dev/null 2>&1 || true) \
- && (cd /tmp && python -c "import htslides; htslides.ready(); r = htslides.sample('out/sample.pptx'); r = htslides.sample('out/sample.pptx'); print('ppt design ok', r['slides'])" && rm -rf /tmp/out \
+ && (cd /tmp && python -c "import htslides; htslides.ready(); r = htslides.sample('out/sample.pptx'); r = htslides.sample('out/sample.pptx'); v = htslides.preview({'pages': htslides.SAMPLE[1:2]}, 2, 6); assert v['svg'].startswith('<svg') and not v['fallback']; print('ppt design ok', r['slides'])" && rm -rf /tmp/out \
      || echo "WARNING: htslides (PPT 逐页设计) not usable")
 
 RUN useradd -m -u 10001 runner
