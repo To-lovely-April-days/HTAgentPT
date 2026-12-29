@@ -9,6 +9,7 @@ import { BlockCard, blockMeta } from './blocks/BlockCard';
 import { LitOfferCard, LitResultCard } from './LitCards';
 import { SimCard } from './SimCard';
 import { PptPages, Restyle } from './PptTemplates';
+import { PPT_TEMPLATE_PICK } from './pptUtil';
 import { isModelFile, usePreview } from '../../components/code/preview';
 import { Icon } from '../../components/Icons';
 import { Btn, FootNote, KvList, ResultCard, Tag } from '../../components/Kit';
@@ -433,7 +434,7 @@ function PptFileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>
     <ResultCard className="ppt-card" icon="present" title={a.title}
       sub={<>{msg ?? a.detail}{a.template?.license ? `（${a.template.license}）` : ''}</>}
       right={<>
-        {onSend && <Restyle current={a.template} fileName={a.title} onSend={onSend} />}
+        {onSend && PPT_TEMPLATE_PICK && <Restyle current={a.template} fileName={a.title} onSend={onSend} />}
         <Btn kind="pri" icon="download" onClick={() => void download(a.url, a.title).catch((e) => setMsg(e instanceof ApiError ? e.message : '下载失败'))}>下载</Btn>
       </>}
       >

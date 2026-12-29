@@ -261,9 +261,14 @@ public sealed class AssistantService(
         var pptList = new List<(Guid Id, string Name, string Tags)>();
         if (fileKinds.Contains("pptx"))
         {
-            pptList = (await db.PptTemplates.AsNoTracking().Where(t => t.Enabled && t.Status == "ready")
+            var pptRows = await db.PptTemplates.AsNoTracking().Where(t => t.Enabled && t.Status == "ready")
                 .OrderBy(t => t.Slug == PptTemplateService.DesignSlug ? -1 : t.Slug.StartsWith(PptTemplateService.ThemePrefix) ? 0 : t.BuiltIn ? 2 : 1).ThenBy(t => t.Name)
-                .Select(t => new { t.Id, t.Name, t.Tags }).ToListAsync(ct)).Select(t => (t.Id, t.Name, t.Tags)).ToList();
+                .Select(t => new { t.Id, t.Name, t.Tags, t.Slug }).ToListAsync(ct);
+            // 「自由设计」能用就只用它：员工不再挑模板（界面上的入口也隐藏了）。别的模板只在它做不成时由系统退回去用（MakePptAsync 里直接查库）；
+            // 它还没装好（沙箱没重建、样页没做出来）时照旧给全部模板，PPT 不至于做不了
+            if (pptRows.Any(t => t.Slug == PptTemplateService.DesignSlug))
+                pptRows = pptRows.Where(t => t.Slug == PptTemplateService.DesignSlug).ToList();
+            pptList = pptRows.Select(t => (t.Id, t.Name, t.Tags)).ToList();
             if (pptList.Count > 0) ((HashSet<string>)enabled).Add("make_ppt");
         }
         if (skills.Count > 0) ((HashSet<string>)enabled).Add("use_skill");
@@ -3086,18 +3091,18 @@ public sealed class AssistantService(
         };
         return new ToolSpec("make_ppt",
             "做一份 PPT 文件（.pptx），检查过才交给用户，文件卡上能看每一页。先把内容查清楚、数字有出处，再一页一页写好交过来。"
-            + "默认用「自由设计」：每一页的版式和图示由系统按你写的内容逐页设计（要几分钟，调一次就行，等它做完），标题、页脚、页码系统统一加；其它模板是固定版式。"
+            + "每一页的版式和图示由系统按你写的内容逐页设计（要几分钟，调一次就行，等它做完），标题、页脚、页码系统统一加。"
             + "页面类型：cover 封面（title、subtitle）；toc 目录（items 只写 title）；section 过渡页（title、subtitle）；list 要点（bullets）；"
             + "items 几栏（items 2–6 栏，每栏 title + text）；num 大数字（numbers 2–4 个）；table 表格（rows，第一行表头，最多 8 行 5 列）；"
             + "img 图文（bullets，可选 image）；end 结尾（title 默认「谢谢」，subtitle 写公司名）。"
-            + "换模板重做：redo 写上一份的文件名、template 写新模板，pages 不用再给。",
+            + "换配色重做：redo 写上一份的文件名、colors 写新配色，pages 不用再给。",
             Obj(new()
             {
                 ["file_name"] = Str("文件名，如「30L加氢釜方案」"),
-                ["template"] = Str("模板名字（系统提示里列的那些）；不写就用用户选的，没选就是「自由设计」"),
-                ["colors"] = Str("用「自由设计」时的配色：深海蓝（默认，工业、技术交流）/ 靛蓝（给客户的方案、报价）/ 石墨橙（内部汇报）"),
+                ["template"] = Str("一般不用写；只有系统提示里列了多套模板时才写模板名字"),
+                ["colors"] = Str("配色：深海蓝（默认，工业、技术交流）/ 靛蓝（给客户的方案、报价）/ 石墨橙（内部汇报）"),
                 ["pages"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = page, ["maxItems"] = PptPages.MaxPages },
-                ["redo"] = Str("换模板重做时：上一份 PPT 的文件名"),
+                ["redo"] = Str("换配色重做时：上一份 PPT 的文件名"),
             }));
     }
 
@@ -3234,6 +3239,16 @@ public sealed class AssistantService(
         if (list.Count == 0) return "";
         var sb = new StringBuilder("\n做 PPT 文件：用 make_ppt（不要用 run_python 写 python-pptx）。10 分钟的汇报 8–12 页，一页一个意思；标题 12 字以内，要点每条 30 字以内；"
             + "数字、参数、案例都要先查到出处，价格和承诺类内容提醒员工发给客户前核对。");
+        if (list.Count == 1 && list[0].Name == PptTemplateService.DesignName)
+        {
+            // 只有「自由设计」：不提模板，只说配色
+            sb.AppendLine("每一页的版式和图示由系统按你写的内容逐页设计，要几分钟，调一次 make_ppt 等它做完就行；template 不用写。"
+                + "配色写在 colors 里：工业、技术交流用「深海蓝」（默认），给客户的方案、报价用「靛蓝」，内部汇报用「石墨橙」。"
+                + "页面上只会出现你写在 pages 里的字，所以每页要写全、写准：不要指望系统替你补内容。");
+            sb.AppendLine("用户说「换个风格」「换个配色」重做时：make_ppt 的 redo 写上一份的文件名、colors 写新配色，内容不变、不要重写。"
+                + "现在没有别的模板可以选：用户要指定模板时照实说，可以换的是配色。");
+            return sb.ToString();
+        }
         sb.Append("模板（名字：风格）：").Append(string.Join("；", list.Select(t => $"{t.Name}：{t.Tags.Replace(",", "、")}"))).AppendLine("。");
         if (chosen is { } c && list.FirstOrDefault(t => t.Id == c) is { Name: not null } pick)
             sb.AppendLine($"用户在输入框选了模板「{pick.Name}」：这次做 PPT 就用它。");
@@ -3402,7 +3417,7 @@ public sealed class AssistantService(
         byte[]? data = null;
         JsonNode? buildReport = null;
         PptDesignService.Result? design = null;
-        var palette = PptDesign.PickPalette(S("colors"));
+        var palette = PptDesign.PickPalette(S("colors") ?? S("template"));       // 配色有时被写进了 template（「换成靛蓝」）
         var designNote = "";
         if (PptTemplateService.IsDesign(tpl))
         {
@@ -3483,17 +3498,19 @@ public sealed class AssistantService(
         forModel = designNote + forModel;
         var card = new
         {
-            kind = "file", title = row.FileName, url = $"/api/chat/made-files/{row.Id}", detail = $"{slides} 页 · 模板「{tpl.Name}」", ok = true,
-            pages = shots, template = new { id = tpl.Id, name = tpl.Name, license = tpl.License, source = tpl.Source }, checks,
+            kind = "file", title = row.FileName, url = $"/api/chat/made-files/{row.Id}",
+            detail = design is not null ? $"{slides} 页 · 逐页设计 · 配色「{palette.Name}」" : $"{slides} 页 · 模板「{tpl.Name}」", ok = true,
+            pages = shots, template = new { id = tpl.Id, name = tpl.Name, license = design is not null ? null : tpl.License, source = tpl.Source }, checks,
         };
         run.Artifacts.Add(card);
         await emit(new QaEvent("artifact", card));
         await audit.WriteAsync(new AuditEntry("qa.file.made", AuditResult.Success, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
             TargetType: "made_file", TargetId: row.Id.ToString(), Detail: new { kind = "pptx", name = row.FileName, size = row.Size, template = tpl.Name, slides }), ct);
-        var text = $"《{row.FileName}》已做好并检查通过：{slides} 页，模板「{tpl.Name}」，用户可以在文件卡上看每一页、下载。"
+        var how = design is not null ? $"逐页设计，配色「{palette.Name}」" : $"模板「{tpl.Name}」";
+        var text = $"《{row.FileName}》已做好并检查通过：{slides} 页，{how}，用户可以在文件卡上看每一页、下载。"
                    + "回答里一行一页说每页讲什么，说明哪些数字要员工核对；不要把整份内容再贴一遍。\n" + forModel;
-        return new ToolOutcome(text, $"（较早做的 PPT：《{row.FileName}》{slides} 页，模板「{tpl.Name}」）", label,
-            $"{row.FileName} · 模板「{tpl.Name}」", checks.Count > 1 && checks[1].Contains("放不下") ? $"{slides} 页 · {checks[1]}" : $"{slides} 页 · 检查通过");
+        return new ToolOutcome(text, $"（较早做的 PPT：《{row.FileName}》{slides} 页，{how}）", label,
+            $"{row.FileName} · {how}", checks.Count > 1 && checks[1].Contains("放不下") ? $"{slides} 页 · {checks[1]}" : $"{slides} 页 · 检查通过");
     }
 
     /// <summary>外部系统接入（钉钉、ERP）：通过 MCP 调对方的工具，结果整理成一行一条的文字，记成一条来源（回答里带编号引用）。

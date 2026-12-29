@@ -60,7 +60,7 @@ import type { WebTab } from './preview/WebBrowser';
 import { PreviewCtx, htmlBlocks, isModelFile } from '../../components/code/preview';
 import { PlusMenu } from './PlusMenu';
 import { PptPicker } from './PptTemplates';
-import { usePptTemplates } from './pptUtil';
+import { PPT_TEMPLATE_PICK, usePptTemplates } from './pptUtil';
 import type { PlusProps } from './PlusMenu';
 import { scopeLabel } from './composerUtil';
 import type { PluginRow, ProjectRow, Scope, ScopeOptions, SkillRow } from './composerUtil';
@@ -254,7 +254,7 @@ export default function ChatPage() {
   // 「＋ → PPT 模板」选的模板：这次对话做 PPT 都用它，开新对话清掉
   const [ppt, setPpt] = useState<PptTemplateRow | null>(null);
   const [pptPick, setPptPick] = useState(false);
-  const pptList = usePptTemplates();
+  const pptList = usePptTemplates(PPT_TEMPLATE_PICK);
   // 项目：这条对话在哪个项目里（新对话就是要建在哪个项目里）。对话还没开始、又在项目里时，显示项目首页
   const [projectId, setProjectId] = useState<string | null>(null);
   // 'new' = 侧栏点的新建（建好进项目首页）；'here' = 「＋」菜单里点的新建（建好把这条对话放进去）
@@ -753,13 +753,13 @@ export default function ChatPage() {
   const narrowed = scopeLabel(scope, scopeOptions);
   const plus: PlusProps = {
     // 选了做 PPT 的技能：顺手弹出模板，挑一套或者让助手挑
-    skills: skills.data?.length ? { list: skills.data, value: skill, onChange: (s) => { setSkill(s); if (s?.ppt && pptList.data?.length) setPptPick(true); } } : undefined,
+    skills: skills.data?.length ? { list: skills.data, value: skill, onChange: (s) => { setSkill(s); if (PPT_TEMPLATE_PICK && s?.ppt && pptList.data?.length) setPptPick(true); } } : undefined,
     plugins: plugins.data?.length ? { list: plugins.data, off, onToggle: toggleOff } : undefined,
     onManage: profile?.roleCode === 'admin' ? () => nav('/admin/skills') : undefined,
     memory: mem.data?.globalOn ? { on: mem.data.enabled, onToggle: () => void toggleMemory() } : undefined,
     scope: canScope ? { value: scope, options: scopeOptions, onChange: setScope } : undefined,
     project: { list: projects.data ?? [], value: projectId, onChange: (pid) => void moveProject(pid), onNew: () => setProjectDlg('here') },
-    ppt: pptList.data?.length ? { value: ppt?.name ?? null, onOpen: () => setPptPick(true) } : undefined,
+    ppt: PPT_TEMPLATE_PICK && pptList.data?.length ? { value: ppt?.name ?? null, onOpen: () => setPptPick(true) } : undefined,
   };
   const chips = (
     <>
