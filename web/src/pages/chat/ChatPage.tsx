@@ -31,7 +31,7 @@ import { UsedPanel } from './UsedPanel';
 import { CompareView } from './CompareView';
 import { LitSessionCtx } from './LitCards';
 import type { UsedCond } from './UsedPanel';
-import { ArtifactCards, AskCard } from './ToolCards';
+import { ArtifactCards, AskCard, isProcessCard } from './ToolCards';
 import { SideSlotCtx } from '../../Shell';
 import { TaskList } from '../../components/TaskList';
 import { Icon } from '../../components/Icons';
@@ -1182,14 +1182,16 @@ function AssistantMessage() {
         {m.notice && <div className="hint" style={{ marginBottom: 7 }}>{m.notice}</div>}
         {m.agentSteps && <AgentProgressCard steps={m.agentSteps} streaming={m.streaming} />}
         {m.plan && hasPlan
-          ? <PlanCard plan={m.plan} steps={m.steps ?? []} streaming={!!m.streaming} seconds={m.seconds} tokens={m.tokens} />
+          ? <PlanCard plan={m.plan} steps={m.steps ?? []} streaming={!!m.streaming} seconds={m.seconds} tokens={m.tokens} cards={(m.artifacts ?? []).filter(isProcessCard)} />
           : <>
             {staging && <ThinkingStage steps={plainSteps} hasText={!!m.text} tokens={m.tokens} />}
             {m.steps && !staging && <StepsCard steps={plainSteps} streaming={m.streaming} seconds={m.seconds} tokens={m.tokens} />}
           </>}
         {m.agents?.map((c) => <AgentsCard key={c.id} card={c} live={!!m.streaming} />)}
-        {/* 条件（conds）只在右侧「这次用到的」里列，回答里不单独出卡片 */}
-        {m.artifacts && m.artifacts.some((x) => x.kind !== 'conds') && <ArtifactCards items={m.artifacts} onSend={active ? sendText : undefined} messageId={m.messageId} />}
+        {/* 条件（conds）只在右侧「这次用到的」里列，回答里不单独出卡片。
+            列了计划的回答：过程里查到的资料（查文献、国家目录、读网页……）收在计划卡那一步下面，这里只留做出来的结果 */}
+        {m.artifacts && m.artifacts.some((x) => x.kind !== 'conds' && !(hasPlan && isProcessCard(x)))
+          && <ArtifactCards items={m.artifacts} skip={hasPlan ? isProcessCard : undefined} onSend={active ? sendText : undefined} messageId={m.messageId} />}
         {(() => {
           if (!m.text) return null;
           const onCite = m.evidence ? (n: number) => {
@@ -1346,7 +1348,8 @@ function joinResumed(a: Msg, b: Msg): Msg {
   for (const [k, v] of Object.entries(b) as [keyof Msg, unknown][]) {
     if (v !== undefined && v !== null && v !== '') (merged as unknown as Record<string, unknown>)[k] = v;
   }
-  const artifacts = [...(a.artifacts ?? []), ...(b.artifacts ?? [])];
+  // 后一轮的步骤编号是从头排的：前一轮的卡片要是和后一轮的步骤撞了号，就不再挂在那一步下面（免得挂错）
+  const artifacts = [...(a.artifacts ?? []).map((x) => (x.step && later.has(x.step) ? { ...x, step: undefined } : x)), ...(b.artifacts ?? [])];
   const seconds = (a.seconds ?? 0) + (b.seconds ?? 0);
   const tokens = (a.tokens ?? 0) + (b.tokens ?? 0);
   return { ...merged, id: a.id, steps, artifacts: artifacts.length > 0 ? artifacts : undefined,

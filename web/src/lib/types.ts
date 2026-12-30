@@ -528,7 +528,9 @@ export interface HazardChemCard {
   toxic?: boolean; listed?: boolean; classes?: string[]; variants?: { name: string; classes: string }[]; controlled?: string[]; note?: string | null;
 }
 
-export type ToolArtifact =
+/** step：这张卡是哪一次工具调用带出来的（AssistantStep 的 id）。列了计划的回答里，查到的资料按它收在那一步下面；老数据没有。 */
+export type ToolArtifact = ToolCard & { step?: string };
+type ToolCard =
   | { kind: 'calc'; code: string; stdout: string; error: string | null; images: string[]; seconds: number;
       /** 系统自动改代码之前出错的那几次（静默重跑），点开才看 */
       attempts?: { code: string; error: string; seconds: number }[] | null }

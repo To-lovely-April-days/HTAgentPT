@@ -131,6 +131,23 @@ public sealed class AssistantService(
         public int NextN = 1;
         /// <summary>这一轮生成的结果卡（计算结果、化学品数据），随消息存。不跨轮。</summary>
         public readonly List<object> Artifacts = [];
+        /// <summary>卡片是哪一次工具调用带出来的（步骤编号）：界面把查到的资料收在计划里那一步下面，不一张张堆在回答里。</summary>
+        public readonly Dictionary<object, string> CardStep = new(ReferenceEqualityComparer.Instance);
+        /// <summary>存进消息的卡片：带上步骤编号（step）。</summary>
+        public List<object> CardsOut() => Artifacts.Select(a => CardStep.TryGetValue(a, out var s) ? WithStep(a, s) : a).ToList();
+        /// <summary>工具执行期间发出的卡片，记下并带上这次调用的步骤编号；别的事件原样发。</summary>
+        public Func<QaEvent, Task> Tagged(Func<QaEvent, Task> emit, string? stepId) => stepId is null ? emit : e =>
+        {
+            if (e.Kind != "artifact" || e.Payload is JsonNode) return emit(e);
+            CardStep[e.Payload] = stepId;
+            return emit(new QaEvent("artifact", WithStep(e.Payload, stepId)));
+        };
+        private static object WithStep(object card, string step)
+        {
+            if (JsonSerializer.SerializeToNode(card, Json) is not JsonObject o) return card;
+            o["step"] = step;
+            return o;
+        }
         /// <summary>请用户确认时的问题和选项。</summary>
         public AskSpec? Ask;
         /// <summary>提示词里记忆的编号 M1、M2… → 记忆 id（forget 用）。</summary>
@@ -472,7 +489,7 @@ public sealed class AssistantService(
         var liveIdx = new Dictionary<string, int>();
         string ProgressPayload() => JsonSerializer.Serialize(new
         {
-            kind = "assistant", interrupted = true, steps = liveSteps, toolsLoaded = run.Loaded.ToArray(), artifacts = run.Artifacts,
+            kind = "assistant", interrupted = true, steps = liveSteps, toolsLoaded = run.Loaded.ToArray(), artifacts = run.CardsOut(),
             level = ThinkLevels.Code(choice.Level), agents = run.Agents, plan = run.Plan.Items.Count > 0 ? run.Plan.State() : null,
             checkpoint = new Checkpoint(messages, run.ToState())
         }, Json);
@@ -495,7 +512,7 @@ public sealed class AssistantService(
                 .Select(x => x.Question + "\n" + string.Join("\n", x.Options.Select(o => $"· {o.Label}"))));
             message.Payload = JsonSerializer.Serialize(new
             {
-                kind = "assistant", rounds, steps = stepRows, toolsLoaded = run.Loaded.ToArray(), artifacts = run.Artifacts, level = ThinkLevels.Code(choice.Level), agents = run.Agents,
+                kind = "assistant", rounds, steps = stepRows, toolsLoaded = run.Loaded.ToArray(), artifacts = run.CardsOut(), level = ThinkLevels.Code(choice.Level), agents = run.Agents,
                 plan = run.Plan.Items.Count > 0 ? run.Plan.State() : null,
                 ask = new { question = ask.Question, options = ask.Options, multiple = ask.Multiple, more = ask.More },
                 pending = new PendingState(messages, callId, run.ToState(), run.PendingBrowser)
@@ -543,7 +560,7 @@ public sealed class AssistantService(
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     var ok = false;
-                    try { var o = await ExecuteAsync(call, run, req, files, topK, enabled, emit, c); ok = true; return o; }
+                    try { var o = await ExecuteAsync(call, run, req, files, topK, enabled, run.Tagged(emit, call.StepId), c); ok = true; return o; }
                     catch (Exception ex) when (ex is not OperationCanceledException) { ToolFailed(call, ex); throw; }
                     finally
                     {
@@ -764,7 +781,7 @@ public sealed class AssistantService(
             {
                 kind = "assistant", rounds = result.Rounds, seconds = Math.Round((DateTimeOffset.UtcNow - started).TotalSeconds, 1),
                 tokens = run.Tokens > 0 ? run.Tokens : (int?)null,
-                steps = stepRows, toolsLoaded = run.Loaded.ToArray(), evidence = new { used, other }, verify, artifacts = run.Artifacts, searches = run.SearchLog,
+                steps = stepRows, toolsLoaded = run.Loaded.ToArray(), evidence = new { used, other }, verify, artifacts = run.CardsOut(), searches = run.SearchLog,
                 level = levelCode, truncated = result.Truncated, agents = run.Agents, plan = run.Plan.Items.Count > 0 ? run.Plan.State() : null,
                 unfinished = unfinished.Count > 0 ? unfinished : null, wrap
             }, Json);

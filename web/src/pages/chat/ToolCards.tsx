@@ -449,13 +449,41 @@ function PptFileCard({ a, onSend }: { a: Extract<ToolArtifact, { kind: 'file' }>
   );
 }
 
-export function ArtifactCards({ items, onSend, messageId }: { items: ToolArtifact[]; onSend?: (text: string) => void; messageId?: string }) {
+// ── 过程里查到的资料 ─────────────────────────────────
+/** 查文献、国家目录、读网页、化学品数据、看图：是做的过程中查到、读到的东西，不是交付的结果。
+ *  列了计划的回答里，这几种收在执行计划那一步下面（PlanCard），不一张张堆在回答里；文件、图、表格这些结果照常显示。 */
+export const isProcessCard = (a: ToolArtifact) => a.kind === 'lit' || a.kind === 'hazard' || a.kind === 'webpage' || a.kind === 'chem' || a.kind === 'image';
+const PROCESS_NAME: Record<string, string> = { lit: '查文献', hazard: '国家目录', webpage: '网页', chem: '化学品数据', image: '看图' };
+/** 几张过程卡片合起来的一句话：「查文献 2 · 国家目录 1 · 网页 1」。 */
+export function processSummary(cards: ToolArtifact[]) {
+  const n = new Map<string, number>();
+  for (const c of cards) n.set(c.kind, (n.get(c.kind) ?? 0) + 1);
+  return [...n].map(([k, v]) => `${PROCESS_NAME[k] ?? '资料'} ${v}`).join(' · ');
+}
+/** 单独一张过程卡片（计划卡里点开时用）。 */
+export function ProcessCard({ a }: { a: ToolArtifact }) {
+  switch (a.kind) {
+    case 'lit': return <LitCard a={a} />;
+    case 'hazard': return <HazardCard a={a} />;
+    case 'webpage': return <WebPageCard a={a} />;
+    case 'chem': return <ChemCard a={a} />;
+    case 'image': return <ImageCard a={a} />;
+    default: return null;
+  }
+}
+
+export function ArtifactCards({ items, onSend, messageId, skip }: {
+  items: ToolArtifact[]; onSend?: (text: string) => void; messageId?: string;
+  /** 不在这里显示的卡片（已经收进执行计划里的） */
+  skip?: (a: ToolArtifact) => boolean;
+}) {
   // 跑的几段代码并成一张「计算过程」，放在第一段的位置
   const calcs = items.filter((a): a is CalcRun => a.kind === 'calc');
   const firstCalc = items.findIndex((a) => a.kind === 'calc');
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '4px 0 12px' }}>
       {items.map((a, i) => {
+        if (skip?.(a)) return null;
         if ('partial' in a && a.partial) return <DraftView key={i} a={a} />;
         switch (a.kind) {
           case 'calc': return i === firstCalc ? <CalcGroup key={i} runs={calcs} /> : null;

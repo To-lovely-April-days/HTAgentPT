@@ -1,11 +1,14 @@
 // 回答里的执行计划（设计稿「执行计划卡 · 四个方案」A 安静清单）：每一步前面一个记号——做完是灰勾，正在做的是唯一的靛蓝圆，
 // 没做的灰圈、暂缓的虚线圈；进行中头部下面一条 2 px 细进度线；正在做的那一步展开它调过的工具；最下面一行说正在干什么、这一下用了多久。
 // 有没做的步骤时，底部说明为什么停、还差什么。答完收成一行（几步 · 用时 · 调用几次），点开还能看。
+// 每一步调的工具是它的子节点，默认收着：正在做的那一步只露最新的一次调用，别的点「N 次调用」才展开。
+// 过程里查到的资料（查文献、国家目录、读网页……的卡片）挂在带出它的那次调用下面，点「看结果」才打开——不一张张堆在回答里。
 // 简单问题没有计划，照旧显示「查资料」记录（StepsCard）。
-import { useEffect, useState } from 'react';
-import type { AssistantStep, PlanState } from '../../lib/types';
+import { Fragment, useEffect, useState } from 'react';
+import type { AssistantStep, PlanState, ToolArtifact } from '../../lib/types';
 import { Icon } from '../../components/Icons';
 import { Btn, Tag } from '../../components/Kit';
+import { ProcessCard, processSummary } from './ToolCards';
 
 // 列计划、思考、翻看技能不挂在步骤下面给用户看
 const QUIET = new Set(['plan', 'think', 'use_skill']);
@@ -37,9 +40,16 @@ function Mark({ s, n }: { s: Status; n: number }) {
   return <span className={'pl-mk ' + s} role="img" aria-label={label}>{n}</span>;
 }
 
-export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: PlanState; steps: AssistantStep[]; streaming: boolean; seconds?: number | null; tokens?: number | null }) {
+export function PlanCard({ plan, steps, streaming, seconds, tokens, cards = [] }: {
+  plan: PlanState; steps: AssistantStep[]; streaming: boolean; seconds?: number | null; tokens?: number | null;
+  /** 过程里查到的资料（查文献、国家目录、读网页……）：按 step 挂在那次调用下面 */
+  cards?: ToolArtifact[];
+}) {
   const [open, setOpen] = useState<boolean | null>(null);
   const [peek, setPeek] = useState<Record<number, boolean>>({});
+  // 哪几次调用的结果卡片点开了；对不上调用的那几张（老对话、计划之外查的）是不是展开了
+  const [seen, setSeen] = useState<Record<string, boolean>>({});
+  const [loose, setLoose] = useState(false);
   const live = streaming && !plan.finished;
   const now = useNow(live);
   const byId = new Map(steps.map((s) => [s.id, s]));
@@ -63,6 +73,14 @@ export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: Pl
     plan.revisions > 0 ? `计划调整 ${plan.revisions} 次` : '',
   ].filter(Boolean).join(' · ');
   const nowAt = plan.items.findIndex((i) => i.status === 'now');
+  // 卡片挂到带出它的那次调用下面；那次调用不在哪一步里的（老对话没记、列计划之前查的），归到最下面一行
+  const listed = new Set(plan.items.flatMap((i) => i.steps).filter((id) => { const s = byId.get(id); return !!s && !QUIET.has(s.tool); }));
+  const cardsOf = new Map<string, ToolArtifact[]>();
+  const rest: ToolArtifact[] = [];
+  for (const c of cards) {
+    if (c.step && listed.has(c.step)) cardsOf.set(c.step, [...(cardsOf.get(c.step) ?? []), c]);
+    else rest.push(c);
+  }
 
   if (!expanded) {
     return (
@@ -96,7 +114,9 @@ export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: Pl
       <ol className="pl-list">
         {plan.items.map((it, i) => {
           const sub = it.steps.map((id) => byId.get(id)).filter((s): s is AssistantStep => !!s && !QUIET.has(s.tool));
-          const show = peek[i] ?? it.status === 'now';
+          // 默认收着：正在做的那一步只露最新的一次调用；点「N 次调用」看全部
+          const show = peek[i] ?? false;
+          const rows = show ? sub : it.status === 'now' ? sub.slice(-1) : [];
           const secs = it.started ? since(now, it.started, it.ended) : 0;
           return (
             <li key={i} className={'pl-it ' + it.status}>
@@ -104,15 +124,24 @@ export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: Pl
               <div className="pl-body">
                 <span className="pl-t">{it.title}</span>
                 {it.note && <span className="pl-sub-note">{it.status === 'skip' ? '暂缓：' : ''}{it.note}</span>}
-                {show && sub.length > 0 && (
+                {rows.length > 0 && (
                   <div className="pl-calls">
-                    {sub.map((s) => (
-                      <div key={s.id} className={s.status === 'error' ? 'err' : undefined}>
-                        <span className="k">{s.label}</span>
-                        <span className="v">{s.detail || '—'}</span>
-                        <span className="r tn">{s.status === 'running' ? '进行中…' : s.result ?? ''}</span>
-                      </div>
-                    ))}
+                    {rows.map((s) => {
+                      const got = cardsOf.get(s.id);
+                      return (
+                        <Fragment key={s.id}>
+                          <div className={s.status === 'error' ? 'err' : undefined}>
+                            <span className="k">{s.label}</span>
+                            <span className="v">{s.detail || '—'}</span>
+                            <span className={'r tn' + (got ? ' has' : '')}>
+                              <span>{s.status === 'running' ? (live ? '进行中…' : '没做完') : s.result ?? ''}</span>
+                              {got && <Btn kind="text" className="pl-see" aria-expanded={!!seen[s.id]} iconRight={seen[s.id] ? 'chevUp' : 'down'} onClick={() => setSeen({ ...seen, [s.id]: !seen[s.id] })}>{seen[s.id] ? '收起' : '看结果'}</Btn>}
+                            </span>
+                          </div>
+                          {got && seen[s.id] && <div className="pl-card">{got.map((c, k) => <ProcessCard key={k} a={c} />)}</div>}
+                        </Fragment>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -128,6 +157,17 @@ export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: Pl
           );
         })}
       </ol>
+      {rest.length > 0 && (
+        <div className="pl-rest">
+          <div className="pl-rest-hd">
+            <Icon name="book" size={14} className="pl-ic" />
+            <span>查到的资料</span>
+            <span className="hint tn">{processSummary(rest)}</span>
+            <Btn kind="text" aria-expanded={loose} iconRight={loose ? 'chevUp' : 'down'} onClick={() => setLoose(!loose)}>{loose ? '收起' : '展开'}</Btn>
+          </div>
+          {loose && <div className="pl-card">{rest.map((c, k) => <ProcessCard key={k} a={c} />)}</div>}
+        </div>
+      )}
       {live && (
         <div className="pl-live">
           <span className="comet sm" aria-hidden="true" />
