@@ -156,6 +156,18 @@ public class LeadRulesTests
         Assert.Equal("2026-12-20", LeadRules.PageDate("", "环评受理公示\n发布时间：2026-12-20\n依据2021年1月1日起施行的名录\n公示期：2026年12月20日至2026年12月26日", Today));
         // 「发布时间」和「日期」都有，先认说得明白的那个
         Assert.Equal("2026-12-08", LeadRules.PageDate("", "日期：2026-12-30\n发布时间：2026-12-08\n开标时间：2027-01-05", Today));
+        // 论坛的帖子（eiafans.com 真是这样）：认楼主「发表于」的时间；页脚印的「现在几点」不算
+        var post = "<em id=\"authorposton4930377\">发表于 2020-9-24 17:27</em><p>公示内容</p><em id=\"authorposton4937343\">发表于 2020-10-8 17:44</em><p class=\"xs0\">GMT+8, 2026-12-30 12:22</p>";
+        Assert.Equal("2020-09-24", LeadRules.PageDate(post, "发表于 2020-9-24 17:27\n公示内容\n发表于 2020-10-8 17:44\nGMT+8, 2026-12-30 12:22", Today));
+        // 近几天的帖子，日期藏在 title 里
+        Assert.Equal("2026-12-28", LeadRules.PageDate("<em id=\"authorposton1\">发表于 <span title=\"2026-12-28 10:00:00\">前天&nbsp;10:00</span></em>", "发表于 前天 10:00\nGMT+8, 2026-12-30 12:22", Today));
+        // 网页里夹带的数据写的发布时间（剑鱼标讯真是这样），引号带不带反斜杠都认
+        Assert.Equal("2026-12-04", LeadRules.PageDate("<script>{\"projectperiod\":\"交货期：2026-12-18之前\",\"publishtime\":\"2026-12-04\"}</script>", "交货期：2026-12-18之前", Today));
+        Assert.Equal("2026-12-04", LeadRules.PageDate("<script>x=\"{\\\"publishtime\\\":\\\"2026-12-04\\\"}\"</script>", "", Today));
+        // 整篇正文包在 form 里的网站（华侨大学土木工程学院真是这样）：先去掉 form 这层壳再抽正文
+        var wrapped = "<body><form name=\"_newscontent_fromname\"><h1>污水中试系统租赁服务项目采购信息公告</h1><DIV class=\"time\">发布日期：2026-12-24点击：[3]</DIV><p>报名时间 2026.12.25-2026.12.29</p></form></body>";
+        Assert.Equal("", LeadRules.PageDate(wrapped, WebText.Extract(wrapped).Text, Today));
+        Assert.Equal("2026-12-24", LeadRules.PageDate(wrapped, WebText.Extract(LeadRules.Unwrap(wrapped)).Text, Today));
         // 什么日期都没有（要登录的页面、脚本画出来的页面）
         Assert.Equal("", LeadRules.PageDate("<html><body>请登录</body></html>", "请登录", Today));
     }

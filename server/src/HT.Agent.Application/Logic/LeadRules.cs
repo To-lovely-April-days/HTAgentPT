@@ -219,17 +219,29 @@ public static class LeadRules
         "pubdate", "publishdate", "publish_date", "publish-date", "publishtime", "publish_time", "publishedtime", "firstpublishedtime", "datepublished",
         "article:published_time", "og:published_time", "og:release_date", "weibo:article:create_at", "dc.date", "dcterms.date", "dcterms.issued",
     ];
-    // 网页里给搜索引擎看的那段说明（schema.org）写的发布时间
-    private static readonly Regex JsonDate = new(@"""(?:datePublished|dateCreated|uploadDate)""\s*:\s*""\s*(?=(?:19|20)\d{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // 网页里夹带的数据写的发布时间：给搜索引擎看的那段说明（schema.org 的 datePublished），或者网页自己带的一段数据（剑鱼标讯写的是 publishtime）。
+    // 引号前面可能带反斜杠（数据是塞在脚本里的一段字）
+    private static readonly Regex JsonDate = new(
+        @"\\?""(?:datePublished|dateCreated|uploadDate|publishtime|publish_time|publishdate|publish_date|pubdate|pubtime|releasetime|release_time)\\?""\s*:\s*\\?""\s*(?=(?:19|20)\d{2})",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // 论坛的帖子（环评爱好者网 eiafans.com 这类）：「发表于 2020-9-24 17:27」，近几天的帖子日期藏在 title 里（<span title="2026-12-28 10:00:00">前天 10:00</span>）。
+    // 一页里第一个是楼主发帖的时间
+    private static readonly Regex PostedAt = new(@"发表于\s*(?:<span\b[^>]*?\btitle\s*=\s*[""'])?\s*(?=(?:19|20)\d{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Labeled = new(
-        @"(?:发布时间|发布日期|发文日期|发稿时间|发稿日期|成文日期|公示时间|公示日期|公告时间|公告日期|信息时间|信息日期)\s*[:：]?\s*(?=(?:19|20)\d{2})",
+        @"(?:发布时间|发布日期|发文日期|发稿时间|发稿日期|成文日期|公示时间|公示日期|公告时间|公告日期|信息时间|信息日期|发表时间|发帖时间|发表于|发布于)\s*[:：]?\s*(?=(?:19|20)\d{2})",
         RegexOptions.Compiled);
     // 说得含糊的：光写「日期：」「时间：」「更新时间：」。有的网站这后面填的是打开网页的那一刻，所以排在最后认
     private static readonly Regex LabeledWeak = new(
         @"(?:更新时间|更新日期|(?<![\u4e00-\u9fff])(?:时间|日期))\s*[:：]?\s*(?=(?:19|20)\d{2})",
         RegexOptions.Compiled);
 
-    /// <summary>网页自己说的发布日期，没说返回 null。认的先后：meta 里的 PubDate 这类 → 给搜索引擎看的 datePublished →
+    private static readonly Regex FormTag = new(@"</?form\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>认日期前先把 form 这层壳去掉（里面的字留着）。不少学校、政府的网站把整篇正文包在一个 form 里，
+    /// 抽正文的时候 form 是整块丢掉的，正文连同「发布日期：」就全没了（华侨大学土木工程学院的采购公告就是这样没认出日期）。</summary>
+    public static string Unwrap(string html) => FormTag.Replace(html, "");
+
+    /// <summary>网页自己说的发布日期，没说返回 null。认的先后：meta 里的 PubDate 这类 → 网页里夹带的数据写的 datePublished、publishtime → 论坛帖子的「发表于」→
     /// 正文里「发布时间：」「发布日期：」后面的 → 正文里光写「日期：」「时间：」「更新时间：」后面的。晚于 latest 的不认。</summary>
     private static DateOnly? Claimed(string html, string body, DateOnly latest)
     {
@@ -238,8 +250,9 @@ public static class LeadRules
             if (MetaName.Match(tag.Value) is not { Success: true } n || !MetaDateNames.Contains(n.Groups[1].Value.ToLowerInvariant())) continue;
             if (MetaContent.Match(tag.Value) is { Success: true } c && DateAt(c.Groups[1].Value.TrimStart(), 0) is { } d && d <= latest) return d;
         }
-        foreach (Match m in JsonDate.Matches(html))
-            if (DateAt(html, m.Index + m.Length) is { } d && d <= latest) return d;
+        foreach (var re in new[] { JsonDate, PostedAt })
+            foreach (Match m in re.Matches(html))
+                if (DateAt(html, m.Index + m.Length) is { } d && d <= latest) return d;
         foreach (var label in new[] { Labeled, LabeledWeak })
             foreach (Match m in label.Matches(body))
                 if (DateAt(body, m.Index + m.Length) is { } d && d <= latest) return d;

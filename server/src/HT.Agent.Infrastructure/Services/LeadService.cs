@@ -37,8 +37,9 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
     }
 
     /// <summary>认日期的规则现在是第几版。改了 LeadRules.PageDate 这类规则、想让已存的线索重新核一遍，就加一。
-    /// 2：原文里「日期：」后面写的可能是打开网页的那一刻，要拿正文里别的日期对一下（2026-12-30）。</summary>
-    private const int DateRulesNow = 2;
+    /// 2：原文里「日期：」后面写的可能是打开网页的那一刻，要拿正文里别的日期对一下（2026-12-30）。
+    /// 3：认论坛帖子的「发表于」和网页里夹带的 publishtime（2026-12-30）。</summary>
+    private const int DateRulesNow = 3;
 
     private const string Key = "leads/leads.json";
     private const int Keep = 600;
@@ -122,7 +123,7 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
             var raw = await fetcher.FetchRawAsync(url, cts.Token);
             if (raw.Note is not null || raw.Html.Length == 0) return "";
             var html = raw.Html.Length > 400_000 ? raw.Html[..400_000] : raw.Html;
-            return LeadRules.PageDate(html, WebText.Extract(html).Text, today);
+            return LeadRules.PageDate(html, WebText.Extract(LeadRules.Unwrap(html)).Text, today);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
@@ -274,13 +275,20 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
                 if (!judged.Contains(i + 1)) { seen.Remove(f.Id); continue; }      // 模型漏了这一条，下一轮再判
                 var v = verdicts.First(x => x.N == i + 1);
                 if (v.Type == "none") continue;
-                // 公告日期：网址、标题、摘要里认不出来的，打开原文读（一轮最多开 MaxOpenPerRun 个；名额用完的先记成没核过，下一回再核）
+                // 公告日期：网址、标题里认不出来的，都打开原文读一下，原文读到了就用原文的，读不到才用摘要里写的。
+                // 摘要里的日期不能全信：论坛的旧帖子页脚印着「现在几点」，会被搜索引擎抄进摘要（eiafans.com 一条 2020 年的帖子就这样被记成了 2026-12-21）。
+                // 一轮最多开 MaxOpenPerRun 个；名额用完的先记成没核过，下一回再核
                 var g = LeadRules.GuessDate(f.Hit.Url, f.Hit.Title, f.Hit.Snippet, v.Date, today);
-                if (g.By.Length == 0 && opened < MaxOpenPerRun)
+                if (g.By is not ("url" or "title"))
                 {
-                    if (opened++ > 0) await Task.Delay(300, ct);
-                    var page = await PageDateAsync(f.Hit.Url, today, ct);
-                    g = page.Length > 0 ? new LeadRules.DateGuess(page, "page") : new LeadRules.DateGuess("", "none");
+                    if (opened < MaxOpenPerRun)
+                    {
+                        if (opened++ > 0) await Task.Delay(300, ct);
+                        var page = await PageDateAsync(f.Hit.Url, today, ct);
+                        if (page.Length > 0) g = new LeadRules.DateGuess(page, "page");
+                        else if (g.By.Length == 0) g = new LeadRules.DateGuess("", "none");
+                    }
+                    else g = g with { By = "" };
                 }
                 if (LeadRules.TooOld(g.Date, today)) { tooOld++; continue; }
                 added.Add(new Lead(f.Id, v.Type, LeadRules.Clip(f.Hit.Title, 160), v.Buyer, v.Item, v.Region, g.Date, v.Budget,
