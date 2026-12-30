@@ -5,10 +5,11 @@ using System.Text.Json.Nodes;
 namespace HT.Agent.Application.Logic;
 
 /// <summary>助手做事的固定流程里，系统强制做的两段（中间的执行交给回合循环）：
-/// ① 开工前判断：这一问是直接答，还是要几步的任务；要几步就列计划，用户没说清的按常见做法定下假设，
-///    只有缺了就没法开始的才开工前一次问完；
-/// ④⑤ 交付前自查 + 收尾：对照要求和计划看有没有硬缺口（有就让助手补一次），再整理出「按什么假设做的、还有什么没做」
+/// ① 开工前判断：这一问是直接答，还是要几步的任务；要几步就列计划，只有缺了就没法开始的才开工前一次问完；
+/// ④⑤ 交付前自查 + 收尾：对照要求和计划看有没有硬缺口（有就让助手补一次），再整理出「还有什么没做」
 ///    和最后问用户的一句话加两三个按钮。
+/// 2026-12-30 用户定：「开工前定的假设 不是我的要求 这可以删了吧」。原来开工前让模型替用户定几条假设（「按内部汇报 10–15 页」这类），
+/// 列在计划和交付说明里，还交给助手和检查员当要求用——那不是用户说的话。现在不定、不列、不拿它去检查；用户没说清的由助手照常做，回答里自己说明。
 /// 这里只拼给模型的话、解析模型交回的 JSON，不调模型——调用在 AssistantService 里，方便单独测。</summary>
 public static class TaskFlow
 {
@@ -16,18 +17,18 @@ public static class TaskFlow
     public sealed record Question(string Text, List<Option> Options, bool Multiple);
 
     /// <summary>判断结果。Task=要几步的任务（Steps 至少 2 步）；Blocking=开工前非问不可的问题（一般为空）。</summary>
-    public sealed record Triage(bool Task, List<string> Steps, List<string> Assumptions, List<Question> Blocking)
+    public sealed record Triage(bool Task, List<string> Steps, List<Question> Blocking)
     {
-        public static readonly Triage Direct = new(false, [], [], []);
+        public static readonly Triage Direct = new(false, [], []);
     }
 
     /// <summary>自查 + 收尾。Problems=交出去前必须补的硬缺口；其余是回答下面那张收尾卡的内容。</summary>
-    public sealed record Review(List<string> Problems, List<string> Assumptions, List<string> Left, string? Ask, List<string> Options)
+    public sealed record Review(List<string> Problems, List<string> Left, string? Ask, List<string> Options)
     {
-        public bool HasCard => Assumptions.Count > 0 || Left.Count > 0 || !string.IsNullOrEmpty(Ask);
+        public bool HasCard => Left.Count > 0 || !string.IsNullOrEmpty(Ask);
     }
 
-    public const int MaxSteps = TaskPlan.MaxItems, MaxAssumptions = 5, MaxBlocking = 4;
+    public const int MaxSteps = TaskPlan.MaxItems, MaxBlocking = 4;
 
     // ── ① 开工前判断 ─────────────────────────────────────
 
@@ -38,15 +39,13 @@ public static class TaskFlow
         - 要好几步才能做完的（先查再算、查几处资料汇总对比、做文件或 PPT、写程序或界面、调研、对照协议……）："mode":"task"，
           steps 列 2–{{MaxSteps}} 步，每步一句话、动词开头、具体到这件事（如「查我司 50L 加氢釜的设计参数」），
           不要写「理解需求」「整理回答」「确认需求」这类空步骤，最后一步是交付的东西（写回答、做出文件）。
-        - assumptions：用户没说清、但能按常见做法定下来的（规模、风格、型号、对比哪几家、用在什么设备上……），
-          每条写成「按……」的一句话，最多 {{MaxAssumptions}} 条。能假设的都假设，不要问用户。
         - blocking：只有缺了就没法开始、或者猜错要整个返工的（不知道指的是哪个项目、哪份文件、哪个客户）才放这里，
-          最多 {{MaxBlocking}} 个问题，每个 2–6 个选项（label 是选项，detail 一句区别）。绝大多数情况为空。
+          最多 {{MaxBlocking}} 个问题，每个 2–6 个选项（label 是选项，detail 一句区别）。绝大多数情况为空：用户没说清、但能按常见做法做的，不要问。
         - 用户这句是在回答上一轮的追问、或者说「接着做」：按上下文里接着要做的事来判断。
 
         助手能做的：{{capabilities}}
 
-        只输出：{"mode":"direct 或 task","steps":["…"],"assumptions":["按…"],"blocking":[{"question":"…","options":[{"label":"…","detail":"…"}],"multiple":false}]}
+        只输出：{"mode":"direct 或 task","steps":["…"],"blocking":[{"question":"…","options":[{"label":"…","detail":"…"}],"multiple":false}]}
         """;
 
     /// <summary>交给判断的内容：最近几轮对话（理解「接着做」「就按第二个」这类话）、附件名、这一问。</summary>
@@ -71,12 +70,11 @@ public static class TaskFlow
     {
         if (ObjectIn(text) is not { } o) return Triage.Direct;
         var steps = Strings(o["steps"], 60, MaxSteps);
-        var assumptions = Strings(o["assumptions"], 80, MaxAssumptions);
         var blocking = (o["blocking"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(q => new Question(Clip(q["question"]?.ToString()?.Trim() ?? "", 200), Options(q["options"]), q["multiple"] is JsonValue mv && mv.TryGetValue<bool>(out var m) && m))
             .Where(q => q.Text.Length > 0 && q.Options.Count >= 2).Take(MaxBlocking).ToList();
         var isTask = string.Equals(o["mode"]?.ToString()?.Trim(), "task", StringComparison.OrdinalIgnoreCase) && steps.Count >= 2;
-        return new Triage(isTask, isTask ? steps : [], isTask ? assumptions : [], blocking);
+        return new Triage(isTask, isTask ? steps : [], blocking);
     }
 
     /// <summary>列好计划后附在这一问后面交给助手的话。</summary>
@@ -84,26 +82,24 @@ public static class TaskFlow
     {
         var sb = new StringBuilder("\n\n（系统先看了这个问题，已经列好计划、界面上显示着：\n");
         for (var i = 0; i < plan.Items.Count; i++) sb.AppendLine($"{i + 1}. {plan.Items[i].Title}{(plan.Items[i].Status == "now" ? "（现在做这步）" : "")}");
-        if (plan.Assumptions.Count > 0) sb.AppendLine("用户没说清的地方按这些假设做：" + string.Join("；", plan.Assumptions));
         sb.Append("照计划一步步做：每开始一步用 plan 把它标 now、做完标 done（plan 每次给整张清单，标题照抄）；做着发现计划不对，用 plan 重列并写 reason。"
-            + "不要停下来问用户，假设不合适的在回答里说一句。要交付文件的（PPT、Excel、Word……），用工具把文件做出来，不要把内容写在回答里代替文件。"
+            + "用户没说清的地方按常见做法做，不要停下来问用户，回答里说一句是按什么做的。要交付文件的（PPT、Excel、Word……），用工具把文件做出来，不要把内容写在回答里代替文件。"
             + "所有步骤都做完再写最终回答：没做完就接着做，不要带着没做的步骤收尾。确实做不了的一步，用 plan 标 skip 并在 note 里写清为什么做不了。"
-            + "最终回答写交付的内容本身；按什么假设做的，系统会在回答下面列出，回答末尾不用再列。）");
+            + "最终回答写交付的内容本身。）");
         return sb.ToString();
     }
 
     // ── ④⑤ 自查 + 收尾 ──────────────────────────────────
 
     public const string ReviewPrompt = """
-        你是交付前的检查员。下面是用户的要求、助手的计划（每步的状态）、助手按的假设、写好的回答、做出的文件，以及系统查出来的问题。只输出一个 JSON 对象，不要别的话。
+        你是交付前的检查员。下面是用户的要求、助手的计划（每步的状态）、写好的回答、做出的文件，以及系统查出来的问题。只输出一个 JSON 对象，不要别的话。
 
         - problems：交出去之前必须补上的硬缺口，最多 3 条：要求里明确要的东西没做（比如要 PPT 却没有做出文件）、计划里的步骤没做却说成做了、回答前后矛盾、回答明显没写完。
           措辞、格式、可以更详细这类小事不算。没有就空数组。
-        - assumptions：这次按什么假设做的（用户没说清、助手自己定的；开工前定下的和做的过程中定的都算，按最后实际用的写），一句一条，最多 5 条；没有就空。
         - question：最后问用户的一句话，帮用户决定下一步（比如「要按客户的实际工况再调整吗？」）；没必要问就空字符串。
         - options：给这个问题的 2–3 个回答按钮，每个不超过 12 个字，是用户点了就直接发给助手的话（比如「换成深色风格」「再加一页成本对比」「可以了」）。
 
-        只输出：{"problems":[],"assumptions":[],"question":"","options":[]}
+        只输出：{"problems":[],"question":"","options":[]}
         """;
 
     public static string ReviewInput(string question, TaskPlan plan, string answer, IEnumerable<string> files, IEnumerable<string> systemFound)
@@ -117,7 +113,6 @@ public static class TaskFlow
                 sb.AppendLine($"- {it.Title}：{it.Status switch { "done" => "做完", "now" => "正在做", "skip" => "没做", _ => "没开始" }}{(string.IsNullOrEmpty(it.Note) ? "" : "（" + it.Note + "）")}");
             sb.AppendLine();
         }
-        if (plan.Assumptions.Count > 0) sb.AppendLine("开工前定下的假设：" + string.Join("；", plan.Assumptions)).AppendLine();
         var made = files.ToList();
         sb.AppendLine("做出的文件：" + (made.Count > 0 ? string.Join("、", made) : "没有")).AppendLine();
         var found = systemFound.ToList();
@@ -130,10 +125,10 @@ public static class TaskFlow
 
     public static Review ParseReview(string text)
     {
-        if (ObjectIn(text) is not { } o) return new Review([], [], [], null, []);
+        if (ObjectIn(text) is not { } o) return new Review([], [], null, []);
         var ask = Clip(o["question"]?.ToString()?.Trim() ?? "", 120);
         var options = Strings(o["options"], 16, 3);
-        return new Review(Strings(o["problems"], 160, 3), Strings(o["assumptions"], 80, MaxAssumptions), Strings(o["left"], 80, 4),
+        return new Review(Strings(o["problems"], 160, 3), Strings(o["left"], 80, 4),
             ask.Length > 0 ? ask : null, ask.Length > 0 && options.Count >= 2 ? options : []);
     }
 

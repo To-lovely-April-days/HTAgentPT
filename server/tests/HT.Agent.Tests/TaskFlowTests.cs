@@ -10,7 +10,7 @@ public class TaskFlowTests
     static readonly DateTimeOffset T0 = new(2026, 11, 24, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void 多步任务_列出步骤和假设_包在代码块里也认得()
+    public void 多步任务_列出步骤_包在代码块里也认得_模型多写的假设不收()
     {
         var t = TaskFlow.ParseTriage("""
             <think>{先想想}</think>好的：
@@ -21,7 +21,9 @@ public class TaskFlowTests
             """);
         Assert.True(t.Task);
         Assert.Equal(4, t.Steps.Count);
-        Assert.Equal(["按 250mL 规格对比", "按内部汇报风格"], t.Assumptions);
+        // 用户：「开工前定的假设 不是我的要求 这可以删了吧」——不再让模型定假设；它照老样子多写了一栏也不收
+        Assert.DoesNotContain("assumptions", TaskFlow.TriagePrompt("做文件"));
+        Assert.DoesNotContain("假设", TaskFlow.TriagePrompt("做文件"));
         Assert.Empty(t.Blocking);
     }
 
@@ -49,13 +51,13 @@ public class TaskFlowTests
     }
 
     [Fact]
-    public void 列好的计划交给助手时写明步骤和假设_不用再问()
+    public void 列好的计划交给助手时写明步骤_不用再问_不带系统替用户定的假设()
     {
         var plan = new TaskPlan();
-        plan.Seed(["查资料", "做 PPT"], ["按内部汇报风格"], T0);
+        plan.Seed(["查资料", "做 PPT"], T0);
         var note = TaskFlow.PlanNote(plan);
         Assert.Contains("1. 查资料（现在做这步）", note);
-        Assert.Contains("按内部汇报风格", note);
+        Assert.DoesNotContain("假设", note);
         Assert.Contains("不要停下来问用户", note);
         Assert.Equal("now", plan.Items[0].Status);
         Assert.Equal("todo", plan.Items[1].Status);
@@ -73,6 +75,9 @@ public class TaskFlowTests
         Assert.Equal("要换成深色风格吗？", r.Ask);
         Assert.Equal(2, r.Options.Count);
         Assert.True(r.HasCard);
+        // 检查员不再整理「按什么假设做的」，也不拿假设当要求去查
+        Assert.DoesNotContain("假设", TaskFlow.ReviewPrompt);
+        Assert.DoesNotContain("assumptions", TaskFlow.ReviewPrompt);
 
         var one = TaskFlow.ParseReview("""{"problems":[],"question":"还要别的吗？","options":["可以了"]}""");
         Assert.Empty(one.Options);
@@ -105,7 +110,7 @@ public class TaskFlowTests
     public void 交给自查的内容_有计划状态和系统查出的问题_长回答留头尾()
     {
         var plan = new TaskPlan();
-        plan.Seed(["查资料", "做 PPT"], [], T0);
+        plan.Seed(["查资料", "做 PPT"], T0);
         var answer = new string('甲', 5000) + new string('乙', 3000);
         var input = TaskFlow.ReviewInput("对比竞品做 PPT", plan, answer, [], ["计划里没做完的步骤：做 PPT"]);
         Assert.Contains("- 做 PPT：没开始", input);
@@ -113,21 +118,27 @@ public class TaskFlowTests
         Assert.Contains("系统查出来的问题：计划里没做完的步骤：做 PPT", input);
         Assert.Contains("（中间略）", input);
         Assert.EndsWith(new string('乙', 2000), input);
+        Assert.DoesNotContain("假设", input);
     }
 
     [Fact]
     public void 计划能存档恢复_停下来问完接着做()
     {
         var plan = new TaskPlan();
-        plan.Seed(["查资料", "整理", "做 PPT"], ["按内部风格"], T0);
+        plan.Seed(["查资料", "整理", "做 PPT"], T0);
         plan.OnStep("s1", "web_search");
         var json = JsonSerializer.Serialize(plan.ToSnap());
         var back = new TaskPlan();
         back.Restore(JsonSerializer.Deserialize<TaskPlan.Snap>(json));
         Assert.Equal(["查资料", "整理", "做 PPT"], back.Items.Select(i => i.Title));
         Assert.Equal(["s1"], back.Items[0].Steps);
-        Assert.Equal(["按内部风格"], back.Assumptions);
         Assert.True(back.Seeded);
+        // 早先存的现场里还带着一栏「假设」：照样读得回来，那一栏不管
+        var old = new TaskPlan();
+        old.Restore(JsonSerializer.Deserialize<TaskPlan.Snap>("""{"Items":[{"Title":"查资料","Status":"now","Note":null,"Started":null,"Ended":null,"Steps":["s1"]}],"Assumptions":["按内部风格"],"Revisions":0,"Reasons":[],"Started":null,"Seeded":true}"""));
+        Assert.Equal(["查资料"], old.Items.Select(i => i.Title));
+        Assert.True(old.Seeded);
+        Assert.DoesNotContain("assumptions", JsonSerializer.Serialize(old.State()));
         Assert.Null(new TaskPlan().ToSnap());
     }
 
@@ -153,7 +164,7 @@ public class TaskFlowTests
     {
         var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         var plan = new TaskPlan();
-        plan.Seed(["查标准", "算厚度"], ["按 Q345R"], DateTimeOffset.UtcNow);
+        plan.Seed(["查标准", "算厚度"], DateTimeOffset.UtcNow);
         var cp = new HT.Agent.Infrastructure.Services.AssistantService.Checkpoint(
             [new("system", "s"), new("user", "q"), new("assistant", "", [new ToolCall("c1", "search_documents", "{\"q\":\"GB/T 150\"}")]), new("tool", "[1] 原文", ToolCallId: "c1")],
             new([], new() { ["k"] = 1 }, new(), [3.29], ["GB/T 150"], 2, plan.ToSnap()));

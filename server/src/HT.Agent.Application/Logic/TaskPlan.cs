@@ -24,34 +24,29 @@ public sealed class TaskPlan
     public List<string> Reasons { get; } = [];
     public DateTimeOffset? Started { get; private set; }
     public bool Finished { get; private set; }
-    /// <summary>这次按什么假设做（用户没说清、按常见做法定下来的）：开工前判断时列出，界面上跟计划一起显示。</summary>
-    public List<string> Assumptions { get; } = [];
     /// <summary>计划是系统开工前判断时列的（不是模型自己列的）。</summary>
     public bool Seeded { get; private set; }
 
     /// <summary>开工前系统判断出来的计划：第一步就开始做，其余没开始。</summary>
-    public void Seed(IEnumerable<string> steps, IEnumerable<string> assumptions, DateTimeOffset now)
+    public void Seed(IEnumerable<string> steps, DateTimeOffset now)
     {
         Items = steps.Select(t => t.Trim()).Where(t => t.Length > 0).Take(MaxItems)
             .Select((t, i) => new Item { Title = t.Length > 60 ? t[..60] : t, Status = i == 0 ? "now" : "todo", Started = i == 0 ? now : null }).ToList();
-        Assumptions.Clear();
-        Assumptions.AddRange(assumptions.Select(a => a.Trim()).Where(a => a.Length > 0).Take(5));
         Started = now;
         Seeded = Items.Count > 0;
     }
 
-    /// <summary>存档（停下来等用户回话时随现场存，回来接着做）。</summary>
-    public sealed record Snap(List<SnapItem> Items, List<string> Assumptions, int Revisions, List<string> Reasons, DateTimeOffset? Started, bool Seeded);
+    /// <summary>存档（停下来等用户回话时随现场存，回来接着做）。早先存的现场里还带着一栏「假设」，读的时候不管它。</summary>
+    public sealed record Snap(List<SnapItem> Items, int Revisions, List<string> Reasons, DateTimeOffset? Started, bool Seeded);
     public sealed record SnapItem(string Title, string Status, string? Note, DateTimeOffset? Started, DateTimeOffset? Ended, List<string> Steps);
 
-    public Snap? ToSnap() => Items.Count == 0 && Assumptions.Count == 0 ? null
-        : new([.. Items.Select(i => new SnapItem(i.Title, i.Status, i.Note, i.Started, i.Ended, [.. i.Steps]))], [.. Assumptions], Revisions, [.. Reasons], Started, Seeded);
+    public Snap? ToSnap() => Items.Count == 0 ? null
+        : new([.. Items.Select(i => new SnapItem(i.Title, i.Status, i.Note, i.Started, i.Ended, [.. i.Steps]))], Revisions, [.. Reasons], Started, Seeded);
 
     public void Restore(Snap? s)
     {
         if (s is null) return;
         Items = s.Items.Select(x => { var it = new Item { Title = x.Title, Status = x.Status, Note = x.Note, Started = x.Started, Ended = x.Ended }; it.Steps.AddRange(x.Steps); return it; }).ToList();
-        Assumptions.Clear(); Assumptions.AddRange(s.Assumptions);
         Revisions = s.Revisions;
         Reasons.Clear(); Reasons.AddRange(s.Reasons);
         Started = s.Started;
@@ -144,6 +139,6 @@ public sealed class TaskPlan
     public object State() => new
     {
         items = Items.Select(i => new { title = i.Title, status = i.Status, note = i.Note, started = i.Started, ended = i.Ended, steps = i.Steps }).ToList(),
-        revisions = Revisions, reasons = Reasons, started = Started, finished = Finished, assumptions = Assumptions,
+        revisions = Revisions, reasons = Reasons, started = Started, finished = Finished,
     };
 }

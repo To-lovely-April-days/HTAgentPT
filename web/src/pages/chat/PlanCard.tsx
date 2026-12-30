@@ -1,6 +1,6 @@
 // 回答里的执行计划（设计稿「执行计划卡 · 四个方案」A 安静清单）：每一步前面一个记号——做完是灰勾，正在做的是唯一的靛蓝圆，
 // 没做的灰圈、暂缓的虚线圈；进行中头部下面一条 2 px 细进度线；正在做的那一步展开它调过的工具；最下面一行说正在干什么、这一下用了多久。
-// 前提假设收在卡片底部；有没做的步骤时，底部说明为什么停、还差什么。答完收成一行（几步 · 用时 · 调用几次），点开还能看。
+// 有没做的步骤时，底部说明为什么停、还差什么。答完收成一行（几步 · 用时 · 调用几次），点开还能看。
 // 简单问题没有计划，照旧显示「查资料」记录（StepsCard）。
 import { useEffect, useState } from 'react';
 import type { AssistantStep, PlanState } from '../../lib/types';
@@ -40,7 +40,6 @@ function Mark({ s, n }: { s: Status; n: number }) {
 export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: PlanState; steps: AssistantStep[]; streaming: boolean; seconds?: number | null; tokens?: number | null }) {
   const [open, setOpen] = useState<boolean | null>(null);
   const [peek, setPeek] = useState<Record<number, boolean>>({});
-  const [assumeOpen, setAssumeOpen] = useState(true);
   const live = streaming && !plan.finished;
   const now = useNow(live);
   const byId = new Map(steps.map((s) => [s.id, s]));
@@ -55,7 +54,6 @@ export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: Pl
   const [mark, setMark] = useState<{ id: string | null; at: number }>({ id: rid, at: now });
   if (mark.id !== rid) setMark({ id: rid, at: now });
   const lastReason = plan.reasons.length > 0 ? plan.reasons[plan.reasons.length - 1] : null;
-  const assumptions = plan.assumptions ?? [];
   const allDone = done === plan.items.length;
   // 做完以后头部那一行：几步做完 · 调了几次工具 · 计划改了几次
   const summary = [
@@ -144,15 +142,6 @@ export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: Pl
             <b>{skipped.length === plan.items.length - done ? `后面 ${skipped.length} 步没做` : `有 ${skipped.length} 步没做`}</b>
             <span>{skipped[0].note ? `原因：${skipped[0].note}` : '缺的信息补上后，说「接着做」就从这里继续。'}</span>
           </div>
-        </div>
-      )}
-      {assumptions.length > 0 && (
-        <div className="pl-assume">
-          <button type="button" aria-expanded={assumeOpen} onClick={() => setAssumeOpen(!assumeOpen)}>
-            <b>前提假设</b><span className="hint">{assumptions.length} 条 · 没说清的按常规做法定，不合适随时改</span>
-            <Icon name={assumeOpen ? 'chevUp' : 'down'} size={13} className="pl-r" />
-          </button>
-          {assumeOpen && <ol>{assumptions.map((a) => <li key={a}>{a}</li>)}</ol>}
         </div>
       )}
     </section>

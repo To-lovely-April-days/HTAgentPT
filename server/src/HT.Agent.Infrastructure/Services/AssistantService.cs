@@ -436,7 +436,7 @@ public sealed class AssistantService(
         await emit(new QaEvent("step", new { id = "t0", tool = "think", label = "思考", detail = ThinkLevels.Describe(choice, lv.Think, 0), status = "running" }));
         await emit(new QaEvent("level", new { level = ThinkLevels.Code(choice.Level), auto = choice.Auto }));
 
-        // ① 开工前判断（系统固定做，不靠模型记得）：直接答，还是分几步做；用户没说清的按什么假设；有没有非问不可的。
+        // ① 开工前判断（系统固定做，不靠模型记得）：直接答，还是分几步做；有没有非问不可的。
         // 快速档、等用户回话接着做的、没开「列计划」的不判断
         var flowOn = (await config.GetStringAsync(ConfigKeys.AssistantFlow, "on", ct)).Trim().Equals("on", StringComparison.OrdinalIgnoreCase);
         var triage = TaskFlow.Triage.Direct;
@@ -448,7 +448,7 @@ public sealed class AssistantService(
             if (triage.Task)
             {
                 // ② 列计划：界面上马上亮出来，附在这一问后面交给助手照着做
-                run.Plan.Seed(triage.Steps, triage.Assumptions, DateTimeOffset.UtcNow);
+                run.Plan.Seed(triage.Steps, DateTimeOffset.UtcNow);
                 // 计划里提到要做的事（做 PPT、流程模拟、画图……）：对应的专用工具开工就备好，免得做到那步才去找、或者干脆写成文字代替
                 var ready = LoadGroups(run, ToolCatalog.WordHits(string.Join(" ", triage.Steps), ToolCatalog.Available(run.AllTools)));
                 messages[^1] = messages[^1] with { Content = messages[^1].Content + TaskFlow.PlanNote(run.Plan) + GroupGuides(run, ready) };
@@ -661,7 +661,7 @@ public sealed class AssistantService(
                 await emit(new QaEvent("step", DrawCheck(drawCheckNote, "done")));
             }
 
-            // ④ 交付前自查（多步任务）：对照要求和计划看有没有硬缺口，有就让助手补一次；⑤ 再整理收尾卡（假设、没做的、最后问一句）
+            // ④ 交付前自查（多步任务）：对照要求和计划看有没有硬缺口，有就让助手补一次；⑤ 再整理收尾卡（没做的、最后问一句）
             TaskFlow.Review? review = null;
             string? checkNote = null;
             if (flowOn && result.PausedCallId is null && run.Plan.Items.Count >= 2)
@@ -747,14 +747,13 @@ public sealed class AssistantService(
                 await emit(new QaEvent("plan", run.Plan.State()));
             }
             if (unfinished.Count > 0) await emit(new QaEvent("unfinished", new { left = unfinished }));
-            // ⑤ 收尾卡：自查结论、按什么假设做的、还有什么没做，最后问一句加两三个按钮（点了直接发）
+            // ⑤ 收尾卡：自查结论、还有什么没做，最后问一句加两三个按钮（点了直接发）
             object? wrap = null;
             if (review is not null)
             {
-                var assumptions = review.Assumptions.Count > 0 ? review.Assumptions : [.. run.Plan.Assumptions];
-                if (checkNote is not null || assumptions.Count > 0 || review.Left.Count > 0 || review.Ask is not null)
+                if (checkNote is not null || review.Left.Count > 0 || review.Ask is not null)
                 {
-                    wrap = new { check = checkNote, assumptions, left = review.Left, ask = review.Ask, options = review.Options };
+                    wrap = new { check = checkNote, left = review.Left, ask = review.Ask, options = review.Options };
                     await emit(new QaEvent("wrap", wrap));
                 }
             }

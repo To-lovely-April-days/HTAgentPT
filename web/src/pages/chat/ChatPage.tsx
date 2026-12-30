@@ -849,12 +849,11 @@ export default function ChatPage() {
   }, []);
   const usedSources = useMemo(() => msgs.filter((m) => m.role === 'assistant' && (m.evidence?.used.length ?? 0) > 0)
     .map((m) => ({ msgId: m.id, cards: m.evidence!.used })), [msgs]);
-  // 「这次用到的」最上面的条件：你话里说的（同名的后说的为准）、计算书里的参数（同名的后算的为准）、确认卡上你定的、多步任务按常见做法定的假设
+  // 「这次用到的」最上面的条件：你话里说的（同名的后说的为准）、计算书里的参数（同名的后算的为准）、确认卡上你定的
   const usedConds = useMemo(() => {
     const said = new Map<string, UsedCond>();
     const params = new Map<string, UsedCond>();
     const answers: UsedCond[] = [];
-    const assumes = new Set<string>();
     const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
     for (const m of msgs) {
       if (m.role !== 'assistant') continue;
@@ -873,9 +872,8 @@ export default function ChatPage() {
         }
       }
       if (m.ask?.answered) answers.push({ label: m.ask.question.length > 18 ? m.ask.question.slice(0, 18) + '…' : m.ask.question, value: m.ask.answered, kind: 'answer', note: m.ask.question });
-      for (const x of [...(m.plan?.assumptions ?? []), ...(m.wrap?.assumptions ?? [])]) if (x.trim()) assumes.add(x.trim());
     }
-    return [...said.values(), ...answers, ...params.values(), ...[...assumes].map((x): UsedCond => ({ label: '假设', value: x, kind: 'assume' }))];
+    return [...said.values(), ...answers, ...params.values()];
   }, [msgs]);
   // 这条对话里写过的所有网页（每次改都是新的一版）
   const htmlVersions = useMemo(() => msgs.filter((m) => m.role === 'assistant' && !m.streaming).flatMap((m) => htmlBlocks(m.text)), [msgs]);

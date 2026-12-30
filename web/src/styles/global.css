@@ -1558,7 +1558,7 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .sim-props { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-3); }
 .sim-img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; }
 
-/* 回答里的执行计划（PlanCard）：带序号的步骤圈、分段进度、正在做的步骤展开调用、底部前提假设 */
+/* 回答里的执行计划（PlanCard）：带序号的步骤圈、分段进度、正在做的步骤展开调用 */
 .pl { border: 1px solid #e6e6e2; border-radius: 10px; background: #fff; overflow: hidden; margin-bottom: 10px; }
 .pl .tn, .pl-one .tn { font-variant-numeric: tabular-nums; }
 .pl-hd { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid #efefec; font-size: 12.5px; flex-wrap: wrap; }
@@ -1613,12 +1613,7 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
 .pl-pause > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pl-pause b { font-size: 13px; font-weight: 600; color: #3f2a00; }
 .pl-pause span { font-size: 12.5px; color: #5f5a4a; line-height: 1.55; }
-.pl-assume { border-top: 1px solid #efefec; }
-.pl-assume > button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 18px; border: 0; background: none; font: inherit; font-size: 12.5px; color: #3f3f3b; cursor: pointer; text-align: left; }
-.pl-assume > button b { font-weight: 600; }
-.pl-assume > button .hint { color: #5f5f5b; }
-.pl-assume .pl-r, .pl-one .pl-r { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
-.pl-assume ol { margin: 0; padding: 0 18px 12px 38px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.6; color: #3f3f3b; }
+.pl-one .pl-r { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .pl-one { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 10px 16px; margin-bottom: 10px; border: 1px solid #e6e6e2; border-radius: 10px;
   font: inherit; font-size: 13px; background: #fff; cursor: pointer; text-align: left; color: #141414; flex-wrap: wrap; }
 .pl-one b { font-weight: 600; }
@@ -1642,7 +1637,7 @@ i.must { background: #c8102e; } i.should { border: 1.5px solid #b08a2e; } i.know
   .pl-calls .k { display: none; }
 }
 
-/* 多步任务答完后的交付说明：自查结论、按什么假设做的、还没做的，最后问一句 + 回复按钮 */
+/* 多步任务答完后的交付说明：自查结论、还没做的，最后问一句 + 回复按钮 */
 .wrap-card { border: 1px solid #e6e6e2; border-radius: 10px; background: #fff; margin: 10px 0; overflow: hidden; font-size: 13px; }
 
 .wrap-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -2292,14 +2287,12 @@ section.st-sec { margin-bottom: 22px; }
 .fx-sk-n { font-size: 11px; color: var(--ink-4); }
 @media (max-width: 640px) { .blk-formula.sheet.has-sk { grid-template-columns: minmax(0, 1fr); } .blk-formula.sheet.has-sk .fx-main { border-right: 0; border-bottom: 1px solid var(--line-soft); } }
 
-/* 「这次用到的」里的条件：名称 …… 取值，后面一个小标签说从哪来；假设整行写 */
+/* 「这次用到的」里的条件：名称 …… 取值，后面一个小标签说从哪来 */
 .used-cond { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
 .used-cond-k { flex: 1; min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .used-cond-v { flex-shrink: 0; max-width: 55%; font-family: var(--mono); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.used-cond-a { flex: 1; min-width: 0; color: var(--ink-2); line-height: 1.55; }
 .used-cond em { flex-shrink: 0; font-style: normal; font-size: 10.5px; padding: 0 5px; border-radius: 4px; line-height: 16px; background: var(--bg-soft); color: var(--ink-3); }
 .used-cond.answer em { background: var(--accent-bg); color: var(--accent-ink); }
-.used-cond.assume em { background: var(--cls-int-bg); color: var(--cls-int); }
 .used-cond.said em { background: var(--accent); color: #fff; }
 .used-lit { display: flex; flex-direction: column; gap: 1px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
 .used-lit b { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
