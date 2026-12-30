@@ -13,11 +13,18 @@ public static class SessionBlocks
 {
     public static readonly JsonSerializerOptions Write = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>回答的 Payload 里有没有这段文字（在数据库里筛，免得把一堆大 Payload 都读回来再找）。
+    /// Payload 这一列在库里是 jsonb，不能直接拿来做文字匹配：直接写 m.Payload.Contains(x) 生成的是「jsonb LIKE …」，
+    /// PostgreSQL 没有这个运算，一执行就报 operator does not exist: jsonb ~~ jsonb（2026-12-30 线上：开着画图栏提问，每一问都断）。
+    /// 要先转成文字再比——Convert.ToString 会生成 payload::text。别的 jsonb 列要做文字匹配也照这个写。</summary>
+    public static IQueryable<QaMessage> PayloadHas(this IQueryable<QaMessage> q, string text)
+        => q.Where(m => m.Payload != null && Convert.ToString(m.Payload)!.Contains(text));
+
     /// <summary>找对话里某张卡片：返回所在的回答（跟踪中，改完 SaveChanges 就存）、整个 Payload 和卡片节点。</summary>
     public static async Task<(QaMessage Msg, JsonObject Root, JsonObject Card)?> FindAsync(AppDbContext db, Guid sessionId, string draft, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(draft) || draft.Length > 120) return null;
-        var rows = await db.QaMessages.Where(m => m.SessionId == sessionId && m.Payload != null && m.Payload.Contains(draft))
+        var rows = await db.QaMessages.Where(m => m.SessionId == sessionId).PayloadHas(draft)
             .OrderByDescending(m => m.At).Take(5).ToListAsync(ct);
         foreach (var m in rows)
         {

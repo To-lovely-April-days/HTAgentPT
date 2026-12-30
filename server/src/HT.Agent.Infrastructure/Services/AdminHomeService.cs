@@ -91,7 +91,7 @@ public class AdminHomeService(AppDbContext db, ICurrentUser me, IOrgService org)
             .Select(v => v.ItemCount).ToListAsync(ct);
         // 助手查价格：回答里的 search_prices 步骤（只读含这个词的回答，免得把整月的回答都解析一遍）
         var payloads = await db.QaMessages.AsNoTracking()
-            .Where(m => m.At >= prevStart && m.Session!.CompanyId == me.CompanyId && m.Payload != null && m.Payload.Contains("search_prices"))
+            .Where(m => m.At >= prevStart && m.Session!.CompanyId == me.CompanyId).PayloadHas("search_prices")
             .Select(m => new { m.At, m.Payload }).ToListAsync(ct);
         return new PriceResult(items.Count, items.Select(i => i.Supplier).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Count(),
             staleCount, stale,
