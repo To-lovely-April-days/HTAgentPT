@@ -148,6 +148,7 @@ public static class DependencyInjection
         services.AddSingleton<PcBridge>();
         services.AddSingleton<PcMemory>();
         services.AddScoped<PcAgentService>();
+        services.AddScoped<PcHandoff>();
         services.AddSingleton<PubChemClient>();
         services.AddSingleton<SearxClient>();
         services.AddSingleton<WebFetcher>();

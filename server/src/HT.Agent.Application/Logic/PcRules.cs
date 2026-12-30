@@ -257,6 +257,26 @@ public static class PcRules
     /// <summary>这一步的「指纹」：连着几步指纹一样，就是在原地打转。坐标差一点点算同一处。</summary>
     public static string Signature(Step s) => $"{s.Kind}|{(s.X < 0 ? -1 : s.X / 20)}|{(s.Y < 0 ? -1 : s.Y / 20)}|{s.Text}|{s.Keys}|{s.Direction}";
 
+    /// <summary>问答助手交过来的事，说给电脑助手听的那一段：要用的文件已经存在这台电脑的「下载」文件夹里。</summary>
+    public static string HandoffTask(string task, IReadOnlyList<string> files)
+        => files.Count == 0 ? task.Trim()
+            : task.Trim() + $"\n要用的文件已经存到这台电脑的「下载」文件夹里：{string.Join("、", files)}（同名的文件已经有了的话，新存的那个名字后面带 (1)、(2)，认修改时间最新的）。";
+
+    /// <summary>电脑上的那一段做完（或没做完）以后，交回问答助手的话：结果、做过的步骤（最多 30 步），没做完的要它照实说。</summary>
+    public static string HandoffOutcome(bool ok, string text, IReadOnlyList<string> steps)
+    {
+        var sb = new StringBuilder(ok ? "电脑上的操作做完了：" : "电脑上的操作没有做完：").Append(text.Trim()).Append('\n');
+        if (steps.Count > 0)
+        {
+            var from = Math.Max(0, steps.Count - 30);
+            sb.Append("做过的步骤（共 ").Append(steps.Count).Append(" 步").Append(from > 0 ? "，只列最后 30 步" : "").Append("）：").Append(string.Join("；", steps.Skip(from))).Append('\n');
+        }
+        sb.Append(ok
+            ? "在回答里告诉用户做成了什么。"
+            : "在回答里照实告诉用户做到哪了、哪一步没成、为什么，不要说成做完了。用户说继续再接着做，不要自己马上原样再试一遍。");
+        return sb.ToString();
+    }
+
     /// <summary>最后这几步是不是两个动作在来回做（A B A B……）：返回来回的这一串有几步，不是来回返回 0。
     /// 四步（来回两遍）起才算；A A 这种同一步连着做的不归这里管。</summary>
     public static int BackAndForth(IReadOnlyList<string> signatures)

@@ -64,7 +64,10 @@ public record QaRequest(Guid? SessionId, string Question, RetrievalRequest Retri
     /// <summary>用户在「＋ → 插件」里关掉的：web（联网搜索、读网页）或专用工具组代号。这一问不给助手。</summary>
     IReadOnlyList<string>? Off = null,
     /// <summary>用户在右边画图栏里开着的那张图（卡片编号）：助手改图在它的当前版本上改。</summary>
-    string? Drawing = null);
+    string? Drawing = null,
+    /// <summary>这句话是在 RTQEN 桌面端里说的，而且这台电脑能让助手操作（Windows、后台开着电脑助手）：
+    /// 助手多一个「在这台电脑上操作」的本事。浏览器里、Mac 上不带。</summary>
+    bool Pc = false);
 
 /// <summary>试技能：Code 是技能代号；On=true 只开这一个并要求先翻看，On=false 不开任何技能。</summary>
 public record SkillTest(string Code, bool On);

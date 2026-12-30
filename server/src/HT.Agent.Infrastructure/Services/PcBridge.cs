@@ -19,6 +19,31 @@ public sealed class PcBridge
     private sealed record Slot(Guid User, TaskCompletionSource<Reply> Done, TaskCompletionSource Seen);
 
     private readonly ConcurrentDictionary<string, Slot> waiting = new();
+    private readonly ConcurrentDictionary<Guid, CancellationTokenSource> running = new();
+
+    /// <summary>问答助手替用户操作电脑的那一段开始了：拿一个能单独喊停的令牌（用户在小窗口里点「停下」、按 Esc 时只停这一段，
+    /// 回答接着写完）。outer 是整条回答的令牌，它取消这个也跟着取消。用完 Dispose。</summary>
+    public CancellationTokenSource BeginRun(Guid user, CancellationToken outer)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        running[user] = cts;
+        return cts;
+    }
+
+    /// <summary>那一段结束了（做完、停了都要调）。</summary>
+    public void EndRun(Guid user, CancellationTokenSource cts)
+    {
+        running.TryRemove(new KeyValuePair<Guid, CancellationTokenSource>(user, cts));
+        cts.Dispose();
+    }
+
+    /// <summary>用户喊停电脑上的操作。这个人现在没有在操作返回 false。</summary>
+    public bool Stop(Guid user)
+    {
+        if (!running.TryGetValue(user, out var cts)) return false;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { return false; }
+        return true;
+    }
 
     /// <summary>挂号并等回话。号在这个方法返回任务之前就挂好了，所以要先调它、再把事情发出去、最后 await。
     /// seenWithin：多久之内要听到「收到了」（或者直接来了结果）；给 null 就不分两段，只等 doneWithin（页面是旧的、不会回「收到了」时用）。

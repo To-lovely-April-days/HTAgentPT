@@ -73,6 +73,10 @@ public class PcController(PcAgentService agent, PcBridge bridge, ICurrentUser me
     public IActionResult Seen([FromBody] SeenBody body)
         => Ok(new { ok = !string.IsNullOrEmpty(body.Id) && bridge.MarkSeen(me.UserId, body.Id) });
 
+    /// <summary>问答助手正在替用户操作电脑时，用户在小窗口里点了「停下」或按了 Esc：只停电脑上的这一段，回答接着写完。</summary>
+    [HttpPost("stop")]
+    public IActionResult Stop() => Ok(new { ok = bridge.Stop(me.UserId) });
+
     /// <summary>桌面端的回话。image 是截屏（JPEG 的 base64）。</summary>
     public record ReplyBody(string? Id, bool Ok, string? Error, string? Image, bool Moved, string? Text);
 

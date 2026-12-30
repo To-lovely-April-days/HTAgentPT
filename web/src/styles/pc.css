@@ -45,3 +45,14 @@
 
 /* 智能体库里没有插画、用图标的卡片（电脑助手） */
 .agl-ic.agl-ic-i { display: flex; align-items: center; justify-content: center; left: 15px; top: 37px; width: 40px; height: 40px; border-radius: 11px; background: #E9EBF2; color: #3B4252; }
+
+/* 普通对话里交给电脑助手：输入框上面的「允许吗」，和操作时盖住整个窗口的那一层 */
+.pc-allow { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 10px; padding: 13px 16px; border: 1px solid var(--cls-int-line); border-radius: 12px; background: var(--cls-int-bg); font-size: 13px; }
+.pc-allow-ic { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--panel); border: 1px solid var(--cls-int-line); color: var(--ink); }
+.pc-allow-t { flex: 1; min-width: 0; }
+.pc-allow-t b { font-size: 14px; font-weight: 600; }
+.pc-allow-t p { margin: 4px 0 0; line-height: 1.6; color: var(--ink); word-break: break-word; }
+.pc-allow-t p.pc-allow-s { font-size: 12px; color: var(--ink-3); }
+.pc-allow-b { flex: 0 0 auto; display: flex; gap: 8px; align-self: center; }
+@media (max-width: 720px) { .pc-allow { flex-wrap: wrap; } .pc-allow-b { width: 100%; justify-content: flex-end; } }
+.pc-over { position: fixed; inset: 0; z-index: 3000; background: var(--panel); }

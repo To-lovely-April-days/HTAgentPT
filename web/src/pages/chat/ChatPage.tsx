@@ -32,6 +32,7 @@ import { CompareView } from './CompareView';
 import { LitSessionCtx } from './LitCards';
 import type { UsedCond } from './UsedPanel';
 import { ArtifactCards, AskCard, isProcessCard } from './ToolCards';
+import { PcAllowBar, PcTakeover, usePcHandoff } from './PcHandoff';
 import { SideSlotCtx } from '../../Shell';
 import { TaskList } from '../../components/TaskList';
 import { Icon } from '../../components/Icons';
@@ -312,6 +313,9 @@ export default function ChatPage() {
 
   // 「停止生成」：正在答的这一轮的连接，按停止就断开（服务端收到断开会把做到哪存下来，可以「接着做」）
   const abortRef = useRef<AbortController | null>(null);
+  // 开在桌面端里时，助手能替用户操作这台电脑（发微信、开软件……）：动之前在输入框上面问一声，操作时主窗口收成小窗口
+  const pc = usePcHandoff(useCallback(() => abortRef.current?.abort(), []));
+  const { ready: pcReadyRef, handle: pcHandle, restore: pcRestore } = pc;
   const newId = () => `m${++seq.current}-${Date.now()}`;
   const push = (m: Msg) => setMsgs((x) => [...x, m]);
   const patch = (id: string, p: Partial<Msg>) =>
@@ -351,8 +355,12 @@ export default function ChatPage() {
           off: off.length > 0 ? off : null,
           // 画图栏开着：助手读这张图的当前版本（含人手动改的），改图在它上面改
           drawing: pidEditRef.current?.draft ?? null,
+          // 开在桌面端里、这台电脑能操作：助手多一个「在这台电脑上操作」的本事
+          pc: pcReadyRef.current || undefined,
         }, ac.signal)) {
           const p = ev.payload as Record<string, unknown>;
+          // 交给电脑助手的那一段（问允不允许、收小窗口、一步一步做、做完还原）
+          if (ev.kind.startsWith('pc_')) { progressed = true; await pcHandle(ev.kind, p, ac.signal); continue; }
           if (ev.kind === 'step' || ev.kind === 'delta' || ev.kind === 'artifact' || ev.kind === 'artifact_draft') progressed = true;
           switch (ev.kind) {
             case 'meta':
@@ -521,6 +529,7 @@ export default function ChatPage() {
         else { failed = 'soft'; failMsg = err instanceof ApiError ? err.message : '连接中断，本轮未完成'; }
       } finally {
         if (abortRef.current === ac) abortRef.current = null;
+        pcRestore();        // 还在操作电脑、或者「允许吗」还挂着：窗口还原、提示收掉
         // 这一段结束（答完、断了、停了）：还挂着的卡片草稿收掉，没做完的 PPT 不再显示「正在画」
         setPptLive(pptLiveStop);
         setMsgs((x) => x.map((m) => (m.id === id && m.artifacts?.some(isDraft) ? { ...m, artifacts: m.artifacts.filter((a) => !isDraft(a)) } : m)));
@@ -885,6 +894,8 @@ export default function ChatPage() {
         <PreviewCtx.Provider value={openPreview}>
         <PidEditCtx.Provider value={pidCtx}>
         <div className={'chat-shell' + (pidEdit && pidArt ? ' drawing' : '')}>
+        {pc.run && createPortal(
+          <PcTakeover run={pc.run} answer={pc.answer} setAnswer={pc.setAnswer} onReply={(ok) => void pc.reply(ok)} onStop={pc.stop} />, document.body)}
         {/* 最近的对话放进外框侧栏（导航下面），状态仍在这一页 */}
         {sideSlot && createPortal(
           <>
@@ -971,6 +982,7 @@ export default function ChatPage() {
                     ))}
                   </div>
                 )}
+                {pc.allow && <PcAllowBar allow={pc.allow} onAnswer={(ok) => void pc.answerAllow(ok)} />}
                 <Composer busy={busy} placeholder={genSessionId ? '接着说这份文档的内容，或问我别的' : '接着问，或说下一件要做的事'}
                   attach={!genSessionId ? attachProps : undefined} plus={genSessionId ? undefined : plus} chips={genSessionId ? undefined : chips}>
                   {!genSessionId && thinkPicker}

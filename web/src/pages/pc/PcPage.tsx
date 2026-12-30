@@ -6,46 +6,14 @@
 // 发送、删除、提交这类，服务器会先发来「要问用户」，在这里点了同意才做。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ApiError, get, post, sse } from '../../lib/api';
+import { ApiError, get, sse } from '../../lib/api';
+import { LOST, local, seen, sendReply, tryLocal, type LocalReply, type Prompt, type StepRow } from '../../lib/pc';
 import { Icon } from '../../components/Icons';
 import '../../styles/pc.css';
 
-type StepRow = { n: number; say: string; state: 'doing' | 'done' | 'skipped' | 'failed' };
-type Prompt = { id: string; kind: 'confirm' | 'ask'; text: string };
 /** checking 还在看 / ok 能用 / browser 不在桌面端里 / old 桌面端太旧，没有这个功能 / unsupported 这台电脑的系统还不支持 / off 服务器上没有或没开 */
 type Ready = 'checking' | 'ok' | 'browser' | 'old' | 'unsupported' | 'off';
-type LocalReply = { ok?: boolean; error?: string; image?: string; moved?: boolean; supported?: boolean };
-
 const EXAMPLES = ['打开记事本，写一行“你好”', '打开计算器，算 128 乘 36', '打开浏览器，搜索“高压反应釜”'];
-
-/** 叫桌面端做一件事。不在桌面端里、桌面端没回应都会抛错。 */
-async function local(name: string, body?: unknown): Promise<LocalReply> {
-  const r = await fetch('/__rtqen/pc/' + name, body === undefined ? { cache: 'no-store' }
-    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error('桌面端没有回应');
-  return (await r.json()) as LocalReply;
-}
-/** 同上，但出错不抛，当成「没做成」。 */
-const tryLocal = (name: string, body: unknown): Promise<LocalReply> =>
-  local(name, body).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : '桌面端没有回应' }));
-
-/** 回一声「收到了」。只是报个信，送不到也不管（服务器等不到会自己说联系不上）。 */
-const seen = (id: string) => { void post('/api/pc/seen', { id }).catch(() => {}); };
-
-/** 把一步的结果送回服务器；一次没送到隔一会儿再送，送了三次都不行返回 false（网络断了，或者登录过期了）。
- *  服务器说「这一步已经过了」（404）不算送不到：那头已经不等了，再送也没用。 */
-async function sendReply(body: Record<string, unknown>, signal?: AbortSignal): Promise<boolean> {
-  for (let i = 0; i < 3; i++) {
-    if (signal?.aborted) return true;
-    try { await post('/api/pc/reply', body); return true; }
-    catch (e) {
-      if (e instanceof ApiError && e.status === 404) return true;
-      await new Promise((r) => setTimeout(r, 600));
-    }
-  }
-  return false;
-}
-const LOST = '这一步的结果送不回公司服务器（网络断了，或者登录过期了），这件事先停下。重新打开 RTQEN 再试。';
 
 const STATE_ICON: Record<StepRow['state'], string> = { doing: 'cursor', done: 'check', skipped: 'x', failed: 'warn' };
 const STATE_NOTE: Record<StepRow['state'], string> = { doing: '', done: '', skipped: '没有做', failed: '没做成' };

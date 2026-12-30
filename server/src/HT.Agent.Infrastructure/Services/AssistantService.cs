@@ -54,6 +54,7 @@ public sealed class AssistantService(
     IEmbeddingClient embeddings,
     ModelContextProbe contextProbe,
     EvoOverlay evo,
+    PcHandoff pcHandoff,
     Microsoft.Extensions.Logging.ILogger<AssistantService> logger) : IAssistantService
 {
     /// <summary>工具出错：界面上只写「出错了」、原因交给模型，这里把完整原因记进日志，排查时能查到（docker compose logs 里搜「工具出错」）。</summary>
@@ -154,6 +155,8 @@ public sealed class AssistantService(
         }
         /// <summary>请用户确认时的问题和选项。</summary>
         public AskSpec? Ask;
+        /// <summary>这次回答里用户已经同意过操作这台电脑：后面再要操作不重复问。</summary>
+        public bool PcAllowed;
         /// <summary>提示词里记忆的编号 M1、M2… → 记忆 id（forget 用）。</summary>
         public readonly Dictionary<string, Guid> MemoryRefs = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>这次能翻看的技能（提示词里列出的那些）。</summary>
@@ -275,6 +278,9 @@ public sealed class AssistantService(
         var mems = memState?.Items ?? [];
         if (memState is not null) ((HashSet<string>)enabled).Add("remember");
         if (canDocs) ((HashSet<string>)enabled).Add("search_standards");
+        // 这句话是在桌面端里说的、这台电脑能操作、后台开着电脑助手：多一个「在这台电脑上操作」的本事。客户账号、后台试技能时不给
+        if (req.Pc && req.SkillTest is null && me.RoleCode != RoleCodes.Customer && has(PermissionKeys.QaInternal) && await pcHandoff.AvailableAsync(ct))
+            ((HashSet<string>)enabled).Add("use_computer");
         if (!prices.CanView) ((HashSet<string>)enabled).Remove("search_prices");
         if (attachmentFiles.Count == 0) { ((HashSet<string>)enabled).Remove("view_image"); ((HashSet<string>)enabled).Remove("translate_file"); }
         else if (enabled.Contains("view_image") && !await visionSwitch.EnabledAsync(ct)) ((HashSet<string>)enabled).Remove("view_image");
@@ -985,6 +991,11 @@ public sealed class AssistantService(
             sb.AppendLine("""
                 - 网上查到的内容（联网搜索、网页、公开化学品数据库）同样标编号，但要在句子里说明来自网络公开资料、需要核实，不能说成是我们公司的经验或数据。
                 """);
+        if (enabled.Contains("use_computer"))
+            sb.AppendLine("""
+                - 你现在开在用户自己电脑上的 RTQEN 桌面端里，能用 use_computer 替他操作这台电脑上的软件（微信、钉钉、邮件、浏览器、VS Code、文件夹……）。用户要的事里有要在他电脑上办的步骤（发给某个人、用某个软件打开、存到某个文件夹、在某个软件里填写），就用 use_computer 去办：不要说「没有这个工具」「平台没有通道」「需要你手动」，也不要在计划里把这种步骤标成暂缓或跳过。
+                  查资料、算数、做文件这些照旧用别的工具先做完，再用 use_computer 办电脑上的那几步，能一次办完的写在一个 task 里。要用到你做的文件就写进 files（做出来的 Excel、Word、PPT、PDF）或 save（你写的 HTML、文本、代码）。用户没允许、或者没做成的，在回答里照实说，不要说成做完了。
+                """);
         if (enabled.Contains("run_python"))
             sb.AppendLine("""
                 - 复杂计算（传热、搅拌功率、壁厚、物性、数据统计）用运行计算工具写 Python 算：用 print 输出结果，算出来的曲线用 matplotlib 画（图会自动给用户看），物性可用 CoolProp（from CoolProp.CoolProp import PropsSI）。把关键结果写进回答。
@@ -1329,6 +1340,20 @@ public sealed class AssistantService(
             }
             list.Add(new ToolSpec("run_python", desc, Obj(props, "code")));
         }
+        if (enabled.Contains("use_computer"))
+            list.Add(new ToolSpec("use_computer",
+                "在用户这台电脑上动鼠标键盘办一件事（你开在他电脑上的 RTQEN 桌面端里）：打开软件，在微信、钉钉、邮件里找人发消息发文件，在浏览器或别的软件里点和填，整理文件夹……"
+                + "做之前系统会在对话里问用户允不允许；发送、删除、提交这类，做的时候还会再问一遍。做的时候主窗口会收成小窗口，做完回来，结果交还给你。"
+                + "task 把要做的事一次说全、说具体：哪个软件、找谁、发什么话、用哪个文件；能一次办完的不要拆成几次调用。",
+                Obj(new()
+                {
+                    ["task"] = Str("要在这台电脑上做的事，一次说全"),
+                    ["files"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = new Dictionary<string, object> { ["type"] = "string" },
+                        ["description"] = "要用到的、这次回答里做出来的文件的文件名（Excel、Word、PPT、PDF 这类）。系统会先把它们存到这台电脑的「下载」文件夹" },
+                    ["save"] = new Dictionary<string, object> { ["type"] = "array",
+                        ["items"] = Obj(new() { ["name"] = Str("文件名，带扩展名，如 页面.html"), ["text"] = Str("文件的全部内容") }, "name", "text"),
+                        ["description"] = "要用到的、你自己写的文本文件（HTML、txt、md、代码）：给文件名和全部内容，系统会先存到这台电脑的「下载」文件夹" },
+                }, "task")));
         if (enabled.Contains("browser"))
         {
             list.Add(new ToolSpec("browser_open",
@@ -1517,7 +1542,7 @@ public sealed class AssistantService(
             LoadGroups(run, [callGroup.Code]);
         if (call.Name is "ask_user" or "plan" or "make_ppt" or "run_python" or "chemical_info" or "hazard_lookup" or "process_sim" or "dingtalk_org" or "erp_materials" or "web_search" or "fetch_url" or "compare_documents"
             or "search_literature" or "propose_lit_task" or "view_image" or "ocr_image" or "make_image" or "translate_file" or "inquiry_form" or "remember" or "forget"
-            or "search_prices" or "cost_estimate" or "show_table" or "show_block" or "browser_open" or "browser_read" or "browser_act" or "browser_look"
+            or "search_prices" or "cost_estimate" or "show_table" or "show_block" or "browser_open" or "browser_read" or "browser_act" or "browser_look" or "use_computer"
             && !enabled.Contains(call.Name switch { "ocr_image" => "view_image", "forget" => "remember", "cost_estimate" => "search_prices", "propose_lit_task" => "search_literature",
                 "browser_open" or "browser_read" or "browser_act" => "browser", _ => call.Name }))
             return new ToolOutcome("这个工具现在没有开启。", "未开启", AssistantLoop.ToolLabel(call.Name), "", "未开启");
@@ -2307,6 +2332,35 @@ public sealed class AssistantService(
                 return await MakeImageAsync(a, run, attachments, emit, label, ct);
             case "process_sim":
                 return await ProcessSimAsync(a, run, emit, label, ct);
+            case "use_computer":
+            {
+                var task = S("task");
+                if (task is null) return new ToolOutcome("要说清楚在这台电脑上做什么（task）。", "参数不对", label, "", "参数不对", Failed: true);
+                var local = new List<PcHandoff.LocalFile>();
+                var missing = new List<string>();
+                foreach (var name in (a["files"] as JsonArray)?.Select(x => x?.ToString()?.Trim() ?? "").Where(x => x.Length > 0).Distinct().Take(5) ?? [])
+                {
+                    if (run.FilesMade.TryGetValue(name, out var made) && JsonSerializer.SerializeToNode(made.Card, Json)?["url"]?.ToString() is { Length: > 0 } url)
+                        local.Add(new PcHandoff.LocalFile(name, url, null));
+                    else missing.Add(name);
+                }
+                if (missing.Count > 0)
+                    return new ToolOutcome($"这次回答里没有做出叫「{string.Join("」「", missing)}」的文件。files 只能写这次回答里已经做出来的文件（文件卡上的名字）；你自己写的 HTML、文本用 save 给文件名和内容。",
+                        "找不到文件", label, Clip(task, 60), "找不到文件", Failed: true);
+                var size = 0;
+                foreach (var item in (a["save"] as JsonArray)?.OfType<JsonObject>().Take(5) ?? [])
+                {
+                    var name = Path.GetFileName((item["name"]?.ToString() ?? "").Trim());
+                    var text = item["text"]?.ToString() ?? "";
+                    if (name.Length == 0 || text.Length == 0) continue;
+                    if ((size += text.Length) > 400_000)
+                        return new ToolOutcome("save 里的内容太长了（一共最多 40 万字）。", "太长", label, Clip(task, 60), "太长", Failed: true);
+                    local.Add(new PcHandoff.LocalFile(name.Length > 120 ? name[^120..] : name, null, text));
+                }
+                var done = await pcHandoff.RunAsync(task, local, run.PcAllowed, emit, ct);
+                if (done.Allowed) run.PcAllowed = true;
+                return new ToolOutcome(done.ForModel, "（在这台电脑上操作：" + Clip(done.ForModel, 300) + "）", label, Clip(task, 60), done.Short, Failed: !done.Ok);
+            }
             case "dingtalk_org":
                 return await ConnectorAsync("dingtalk", "list_positions",
                     new JsonObject { ["department"] = S("department"), ["_company"] = me.CompanyId.ToString() }, run, label, S("department") ?? "全公司的岗位", ct);
@@ -2536,6 +2590,7 @@ public sealed class AssistantService(
         if (enabled.Contains("erp_materials")) c.Add("查 ERP 物料价格（演示数据）");
         if (enabled.Contains("search_literature")) c.Add("查文献和专利（要汇总很多篇的可以开后台文献任务）");
         if (enabled.Contains("browser")) c.Add("用浏览器操作网页");
+        if (enabled.Contains("use_computer")) c.Add("在用户这台电脑上操作软件（微信、钉钉、邮件、浏览器、文件夹……替他打开、点、填、发消息发文件）");
         if (enabled.Contains("search_prices")) c.Add("查价格");
         if (enabled.Contains("delegate")) c.Add("分头查");
         return c.Count > 0 ? string.Join("、", c) : "直接回答";

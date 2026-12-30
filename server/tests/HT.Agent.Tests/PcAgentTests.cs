@@ -12,7 +12,7 @@ namespace HT.Agent.Tests;
 /// 这里的「页面」是个替身：收到 need 就照脚本回话，不动真的键鼠。</summary>
 public class PcAgentTests
 {
-    private static readonly Guid User = Guid.NewGuid();
+    internal static readonly Guid User = Guid.NewGuid();
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(150);
 
     // ---- 桥 ----
@@ -358,7 +358,7 @@ public class PcAgentTests
         }
     }
 
-    private sealed class ScriptedVision(string[] replies) : IVisionClient
+    internal sealed class ScriptedVision(string[] replies) : IVisionClient
     {
         public readonly List<string> Prompts = [];
         public Task<string> DescribeAsync(byte[] image, string contentType, string instruction, CancellationToken ct = default)
@@ -368,7 +368,7 @@ public class PcAgentTests
         }
     }
 
-    private sealed class FakeUser : ICurrentUser
+    internal sealed class FakeUser : ICurrentUser
     {
         public Guid UserId => User;
         public string Username => "测试";
@@ -383,7 +383,7 @@ public class PcAgentTests
         public bool IsAuthenticated => true;
     }
 
-    private sealed class NoConfig(int? maxSteps = null) : IRuntimeConfig
+    internal sealed class NoConfig(int? maxSteps = null) : IRuntimeConfig
     {
         public Task<string?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult<string?>(null);
         public Task<int> GetIntAsync(string key, int fallback, CancellationToken ct = default)
