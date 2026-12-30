@@ -16,6 +16,17 @@ public static class Redo
     /// <summary>只读的查询，同样的参数一次回答里最多查几次（早先的结果可能被压短了，所以留一次重查的余地）。</summary>
     public const int MaxSameCalls = 2;
 
+    /// <summary>同名的文件这次回答里又交了一版：把上一版的文件卡从回答里拿掉（回答里只留最新的一张），
+    /// 返回上一张卡的编号（界面按它把旧卡收掉；第一版时是 null）和这是第几版。调用方做好新卡以后，把（第几版、新卡编号、新卡）记回 made。
+    /// 「做 PPT」原来没走这一步：同一问里做了两遍，两份都留在回答里（2026-12-30 用户：「让做一个ppt但是它做了两遍 不同的页数的」）。</summary>
+    public static (string? Replaces, int Version) NewVersion(
+        IReadOnlyDictionary<string, (int Count, string Draft, object Card)> made, ICollection<object> artifacts, string fileName)
+    {
+        if (!made.TryGetValue(fileName, out var prior) || prior.Count <= 0) return (null, 1);
+        artifacts.Remove(prior.Card);
+        return (prior.Draft, prior.Count + 1);
+    }
+
     /// <summary>结果只跟参数有关的查询工具：参数一样，再查也是一样的结果。</summary>
     private static readonly HashSet<string> ReadOnlyTools =
     [

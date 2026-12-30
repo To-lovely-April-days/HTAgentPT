@@ -3526,12 +3526,18 @@ public sealed class AssistantService(
             ? PptDesign.Report(design.Slides, design.Fallback, design.FixedPages, palette.Name)
             : PptPages.Report(buildReport, tpl.Name, tpl.Credit is not null);
         forModel = designNote + forModel;
+        // 同一问里同名的 PPT 又做了一版（放不下拆页重做、自查后补了几页）：新的一版换掉上一版，回答里只留一张文件卡，和别的文件一样。
+        // 原来这里只管往回答里加：做了两遍就留下两份页数不一样的，用户分不清哪份算数
+        var draft = "f" + row.Id.ToString("N");
+        var (replaces, version) = Redo.NewVersion(run.FilesMade, run.Artifacts, row.FileName);
         var card = new
         {
             kind = "file", title = row.FileName, url = $"/api/chat/made-files/{row.Id}",
             detail = design is not null ? $"{slides} 页 · 逐页设计 · 配色「{palette.Name}」" : $"{slides} 页 · 模板「{tpl.Name}」", ok = true,
             pages = shots, template = new { id = tpl.Id, name = tpl.Name, license = design is not null ? null : tpl.License, source = tpl.Source }, checks,
+            draft, replaces,
         };
+        run.FilesMade[row.FileName] = (version, draft, card);
         run.Artifacts.Add(card);
         await emit(new QaEvent("artifact", card));
         await audit.WriteAsync(new AuditEntry("qa.file.made", AuditResult.Success, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
@@ -3539,6 +3545,8 @@ public sealed class AssistantService(
         var how = design is not null ? $"逐页设计，配色「{palette.Name}」" : $"模板「{tpl.Name}」";
         var text = $"《{row.FileName}》已做好并检查通过：{slides} 页，{how}，用户可以在文件卡上看每一页、下载。"
                    + "回答里一行一页说每页讲什么，说明哪些数字要员工核对；不要把整份内容再贴一遍。\n" + forModel;
+        if (replaces is not null)
+            text += $"（这是《{row.FileName}》这次回答里的第 {version} 版，已经换掉上一版：用户现在只看得到这一份，回答里按这一份的页数和内容写。）\n";
         return new ToolOutcome(text, $"（较早做的 PPT：《{row.FileName}》{slides} 页，{how}）", label,
             $"{row.FileName} · {how}", checks.Count > 1 && checks[1].Contains("放不下") ? $"{slides} 页 · {checks[1]}" : $"{slides} 页 · 检查通过");
     }

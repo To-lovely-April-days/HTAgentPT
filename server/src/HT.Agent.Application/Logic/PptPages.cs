@@ -167,7 +167,7 @@ public static class PptPages
         {
             sb.AppendLine("有放不下的地方（用户看得到）：");
             foreach (var o in overflow.Take(8)) sb.AppendLine("- " + o);
-            sb.AppendLine("把这些页拆开或删减后再调一次 make_ppt（同一个 file_name 会覆盖成新的一份）；实在放不下就在回答里说明。");
+            sb.AppendLine("把这些页拆开或删减后再调一次 make_ppt（file_name 写同一个，新的一份会换掉这一份）；实在放不下就在回答里说明。");
         }
         if (fallback.Count > 0)
         {

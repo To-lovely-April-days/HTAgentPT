@@ -57,6 +57,55 @@ public class RedoTests
         Assert.False(Redo.WritesFile("print(1 + 1)"));
     }
 
+    /// <summary>照「做 PPT」交文件卡的那几行走一遍：查同名的上一版 → 做新卡 → 记下来。</summary>
+    private static object MakeCard(Dictionary<string, (int Count, string Draft, object Card)> made, List<object> artifacts, string fileName, int slides, string draft)
+    {
+        var (replaces, version) = Redo.NewVersion(made, artifacts, fileName);
+        var card = new { kind = "file", title = fileName, detail = $"{slides} 页", draft, replaces };
+        made[fileName] = (version, draft, card);
+        artifacts.Add(card);
+        return card;
+    }
+
+    [Fact]
+    public void 同一问里同名的PPT做了两遍_回答里只留后做的那一份()
+    {
+        // 用户：「让做一个ppt但是它做了两遍 不同的页数的」——第一遍 10 页，第二遍 12 页，原来两张文件卡都留在回答里
+        var made = new Dictionary<string, (int Count, string Draft, object Card)>(StringComparer.OrdinalIgnoreCase);
+        var chart = new { kind = "chart", title = "别的卡片" };
+        var artifacts = new List<object> { chart };
+
+        dynamic first = MakeCard(made, artifacts, "加氢釜方案.pptx", 10, "f1");
+        Assert.Null(first.replaces);
+        Assert.Equal(2, artifacts.Count);
+
+        dynamic second = MakeCard(made, artifacts, "加氢釜方案.pptx", 12, "f2");
+        Assert.Equal("f1", second.replaces);                 // 界面按这个编号把第一份的卡收掉
+        Assert.Equal(2, artifacts.Count);                     // 别的卡片不动，PPT 只留一张
+        Assert.Contains(chart, artifacts);
+        Assert.DoesNotContain((object)first, artifacts);
+        Assert.Contains((object)second, artifacts);
+        Assert.Equal(2, made["加氢釜方案.pptx"].Count);
+
+        // 再改一版：换掉的是第二份，不是第一份
+        dynamic third = MakeCard(made, artifacts, "加氢釜方案.PPTX", 11, "f3");
+        Assert.Equal("f2", third.replaces);
+        Assert.Equal(2, artifacts.Count);
+        Assert.Equal(3, made["加氢釜方案.pptx"].Count);
+    }
+
+    [Fact]
+    public void 名字不一样的是两份文件_都留着()
+    {
+        // 用户要「一份给客户、一份内部汇报」：两份名字不同，谁也不换掉谁
+        var made = new Dictionary<string, (int Count, string Draft, object Card)>(StringComparer.OrdinalIgnoreCase);
+        var artifacts = new List<object>();
+        MakeCard(made, artifacts, "方案（客户版）.pptx", 10, "f1");
+        dynamic other = MakeCard(made, artifacts, "方案（内部版）.pptx", 8, "f2");
+        Assert.Null(other.replaces);
+        Assert.Equal(2, artifacts.Count);
+    }
+
     [Fact]
     public void Only_lookups_count_as_repeatable_queries()
     {
