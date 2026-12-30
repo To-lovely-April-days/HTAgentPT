@@ -146,6 +146,7 @@ public static class DependencyInjection
         services.AddScoped<PptDesignService>();
         // 电脑助手：桥要全站一份（回话的请求和等着的那个请求不是同一个）
         services.AddSingleton<PcBridge>();
+        services.AddSingleton<PcMemory>();
         services.AddScoped<PcAgentService>();
         services.AddSingleton<PubChemClient>();
         services.AddSingleton<SearxClient>();

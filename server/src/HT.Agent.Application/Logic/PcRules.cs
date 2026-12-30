@@ -15,6 +15,14 @@ public static class PcRules
     public const int DefaultMaxSteps = 200;
     /// <summary>同一步连着做几次就停（点了没反应还一直点）。</summary>
     public const int MaxSameInARow = 3;
+    /// <summary>两个动作来回做（点开、报错、关掉、再点开……）到第几遍提醒模型换办法。</summary>
+    public const int NudgeRounds = 2;
+    /// <summary>两个动作来回做几遍就停。</summary>
+    public const int MaxBackAndForth = 4;
+    /// <summary>之前做过的事最多带几件给模型。</summary>
+    public const int PastKeep = 4;
+    /// <summary>之前的每件事带最后几步（用户回答过的话另外都带上）。</summary>
+    public const int PastSteps = 8;
     /// <summary>连着几步都没做成就停（桌面端回「没成」、不该代填的、用户没同意的）。中间做成一步就重新数。</summary>
     public const int MaxFailedInARow = 5;
     /// <summary>回话连着几次读不懂就停。</summary>
@@ -65,13 +73,38 @@ public static class PcRules
         7. 同一步做了没有效果，换个办法，不要原样再做；换了还不行就用 fail 说清楚卡在哪。
         8. 用户要的事做完了就用 done，不要多做用户没要的事。
         9. 要打的字很长（一大段代码、一长篇文字）就分几步打，一步最多二十行左右，打完一段再打下一段。
+        10. 如果给了「之前做过的事」：用户现在这句话多半是接着前面说的——补一句、纠正一处，或者只说「继续」「就行」。那就把前面那件事按他说的接着做完，前面已经说清楚的不要再问；前面停在哪、为什么停，看那件事的「结果」。现在这句话明显是另一件事，就只做现在这一件。
         """;
 
-    /// <summary>这一轮交给模型的话：要做的事、做过的步骤（太多只留最近的）。</summary>
-    public static string StepPrompt(string task, IReadOnlyList<string> history, int keep = 16)
+    /// <summary>之前做过的一件事：用户当时说的话、做过的步骤（挑过的）、最后的结果。</summary>
+    public record Past(string Task, IReadOnlyList<string> Steps, string Outcome, int Total);
+
+    /// <summary>把刚做完的一件事收成「之前做过的事」：留最后几步，用户回答过的话（问用户的那几步）都留着，每步别太长。</summary>
+    public static Past Summarize(string task, IReadOnlyList<string> history, string outcome)
+    {
+        var from = Math.Max(0, history.Count - PastSteps);
+        var steps = history.Where((h, i) => i >= from || h.StartsWith("问用户：", StringComparison.Ordinal)).Select(h => Clip(h.ReplaceLineEndings(" "), 200)).ToList();
+        return new Past(Clip(task.Trim(), 500), steps, Clip(outcome.ReplaceLineEndings(" "), 300), history.Count);
+    }
+
+    /// <summary>这一轮交给模型的话：之前做过的事（有的话）、现在要做的事、这一件做过的步骤（太多只留最近的）。</summary>
+    public static string StepPrompt(string task, IReadOnlyList<string> history, int keep = 16, IReadOnlyList<Past>? past = null)
     {
         var sb = new StringBuilder();
-        sb.Append("用户要做的事：").Append(task.Trim()).Append('\n');
+        if (past is { Count: > 0 })
+        {
+            sb.Append("之前做过的事（同一个用户刚才让你做的，从早到晚）：\n");
+            for (var i = 0; i < past.Count; i++)
+            {
+                var p = past[i];
+                sb.Append('【').Append(i + 1).Append("】用户说：").Append(p.Task).Append('\n');
+                if (p.Steps.Count > 0)
+                    sb.Append("  做了 ").Append(p.Total).Append(" 步").Append(p.Total > p.Steps.Count ? "，其中：" : "：").Append(string.Join("；", p.Steps)).Append('\n');
+                sb.Append("  结果：").Append(p.Outcome).Append('\n');
+            }
+            sb.Append("用户现在说：").Append(task.Trim()).Append('\n');
+        }
+        else sb.Append("用户要做的事：").Append(task.Trim()).Append('\n');
         if (history.Count == 0) sb.Append("还没有做任何一步。\n");
         else
         {
@@ -223,6 +256,17 @@ public static class PcRules
 
     /// <summary>这一步的「指纹」：连着几步指纹一样，就是在原地打转。坐标差一点点算同一处。</summary>
     public static string Signature(Step s) => $"{s.Kind}|{(s.X < 0 ? -1 : s.X / 20)}|{(s.Y < 0 ? -1 : s.Y / 20)}|{s.Text}|{s.Keys}|{s.Direction}";
+
+    /// <summary>最后这几步是不是两个动作在来回做（A B A B……）：返回来回的这一串有几步，不是来回返回 0。
+    /// 四步（来回两遍）起才算；A A 这种同一步连着做的不归这里管。</summary>
+    public static int BackAndForth(IReadOnlyList<string> signatures)
+    {
+        var n = signatures.Count;
+        if (n < 4 || signatures[n - 1] == signatures[n - 2]) return 0;
+        var len = 2;
+        while (n - len - 1 >= 0 && signatures[n - len - 1] == signatures[n - len + 1]) len++;
+        return len >= 4 ? len : 0;
+    }
 
     public static string Clip(string s, int n) => s.Length <= n ? s : s[..n] + "…";
 }

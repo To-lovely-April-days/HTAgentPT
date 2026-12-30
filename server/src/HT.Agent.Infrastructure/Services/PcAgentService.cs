@@ -8,11 +8,12 @@ namespace HT.Agent.Infrastructure.Services;
 /// <summary>「电脑助手」：用户在桌面端的小窗口里说一件事，这里一步一步替他在那台电脑上做。
 /// 每一步：让桌面端截屏 → 模型看着截图决定下一步（PcRules）→ 桌面端照做 → 再截屏。
 /// 发送、删除、提交这类先问用户；密码不代填；用户自己动了鼠标就停。
-/// 什么时候停：事情没做完就接着做，不数步数；卡住了才停——同一步原地打转、连着几步都没做成。步数上限只是兜底（默认 200）。
+/// 什么时候停：事情没做完就接着做，不数步数；卡住了才停——同一步原地打转、两个动作来回做、连着几步都没做成。步数上限只是兜底（默认 200）。
+/// 记性：这个人前几件事说了什么、做到哪、为什么停，下一句话进来时带给模型（PcMemory），「继续」「就行」这种话才听得懂。
 /// 截屏只在这一步里用，不存。这条线和问答的助手是分开的：不查资料、不记进对话，只管操作。
 /// 等桌面端回话分两段（PcBridge）：一声「收到了」都没有是那台电脑联系不上了，收到了迟迟没结果是那一步做得慢，两种情况说两句不同的话。
 /// 一长段字切成小段交给桌面端打（PcRules.TypeChunks），不让一步拖过等的时间。</summary>
-public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurrentUser me, IAuditWriter audit, IRuntimeConfig config, ILogger<PcAgentService> logger)
+public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, PcMemory memory, ICurrentUser me, IAuditWriter audit, IRuntimeConfig config, ILogger<PcAgentService> logger)
 {
     /// <summary>等那台电脑多久（平时用 PcRules 里定的；测试里调短）。SeenWithin：多久要听到「收到了」；ShotWithin、ActWithin：收到之后截屏、动手最多等多久。</summary>
     public TimeSpan SeenWithin { get; init; } = TimeSpan.FromSeconds(PcRules.SeenSeconds);
@@ -33,6 +34,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
     {
         var maxSteps = Math.Clamp(await config.GetIntAsync(ConfigKeys.PcMaxSteps, PcRules.DefaultMaxSteps, ct), 5, 1000);
         var history = new List<string>();
+        var past = memory.Recall(me.UserId);        // 之前让它做过的事：这句话可能是接着那些说的
         var done = 0;
         var outcome = "断开了";
         var why = "cut";        // 为什么停的（记进审计，排查用）：cut 是用户停了或连接断了
@@ -62,6 +64,8 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
         try
         {
             string? lastSig = null;
+            var lastSay = "";
+            var sigs = new List<string>();
             var same = 0;
             var bad = 0;
             var failed = 0;     // 连着几步没做成
@@ -77,7 +81,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                 loops = n;
                 if (n > maxSteps)
                 {
-                    await EndAsync(false, "max_steps", $"已经连着做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就再说一遍。");
+                    await EndAsync(false, "max_steps", $"已经连着做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就说一声「继续」。");
                     return;
                 }
                 // 1. 截屏。那边回了「没截成」先再截两次，偶尔一次截不到不让整件事停
@@ -102,7 +106,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                 }
                 // 2. 模型看着截图决定下一步
                 string reply;
-                try { reply = await vision.AskAsync(shot.Image, "image/jpeg", PcRules.Rules, PcRules.StepPrompt(task, history), PcRules.ReplyTokens, ct); }
+                try { reply = await vision.AskAsync(shot.Image, "image/jpeg", PcRules.Rules, PcRules.StepPrompt(task, history, past: past), PcRules.ReplyTokens, ct); }
                 catch (VisionUnavailableException ex)
                 {
                     logger.LogWarning("电脑助手：模型看不了图：{Error}", ex.Message);
@@ -139,6 +143,19 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                     await EndAsync(false, "same_step", $"「{step.Say}」连着做了 {same} 次都没有变化，我先停下。你看一下屏幕上是什么情况。");
                     return;
                 }
+                // 两个动作来回做（点开、报错、关掉、再点开……）：来回两遍先提醒它换办法，四遍还这样就停
+                sigs.Add(sig);
+                if (step.Kind is not ("done" or "fail" or "ask") && PcRules.BackAndForth(sigs) is var run and > 0)
+                {
+                    if (run >= PcRules.MaxBackAndForth * 2)
+                    {
+                        await EndAsync(false, "back_forth", $"「{lastSay}」和「{step.Say}」来回做了 {run / 2} 遍都没有进展，我先停下。你看一下屏幕上是什么情况。");
+                        return;
+                    }
+                    if (run == PcRules.NudgeRounds * 2)
+                        history.Add($"（注意：「{lastSay}」和「{step.Say}」这两步在来回重复，结果一直一样。别再重复，换个办法；想不出别的办法就用 fail 说清楚卡在哪）");
+                }
+                lastSay = step.Say;
 
                 switch (step.Kind)
                 {
@@ -233,7 +250,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                 if (acted.Moved)
                 {
                     await StepAsync(n, step.Say, "skipped");
-                    await EndAsync(false, "user_moved", "你动了鼠标，我先停下了。要接着做就再说一遍。");
+                    await EndAsync(false, "user_moved", "你动了鼠标，我先停下了。要接着做就说一声「继续」。");
                     return;
                 }
                 if (!acted.Ok)
@@ -253,9 +270,10 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
         }
         finally
         {
+            memory.Remember(me.UserId, PcRules.Summarize(task, history, why == "cut" ? "没做完就停了（用户点了停下，或者连接断了）" : outcome));
             // 留一条记录：谁、让它做什么、做了哪几步、结果（截屏不留）
             await audit.WriteAsync(new AuditEntry("pc.run", ok ? AuditResult.Success : AuditResult.Failed, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
-                Detail: new { task = PcRules.Clip(task, 300), steps = history.TakeLast(60).ToList(), outcome = PcRules.Clip(outcome, 300), why, loops, done, seconds = (int)clock.Elapsed.TotalSeconds }, Ip: me.Ip), CancellationToken.None);
+                Detail: new { task = PcRules.Clip(task, 300), steps = history.TakeLast(60).ToList(), outcome = PcRules.Clip(outcome, 300), why, loops, done, remembered = past.Count, seconds = (int)clock.Elapsed.TotalSeconds }, Ip: me.Ip), CancellationToken.None);
         }
     }
 }

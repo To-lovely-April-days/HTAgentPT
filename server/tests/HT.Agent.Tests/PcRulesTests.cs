@@ -117,4 +117,37 @@ public class PcRulesTests
     [InlineData("我觉得应该点保存", false)]
     [InlineData("", false)]
     public void 认得出回话被截断(string reply, bool cut) => Assert.Equal(cut, PcRules.LooksCut(reply));
+
+    [Fact]
+    public void 认得出两个动作来回做()
+    {
+        Assert.Equal(0, PcRules.BackAndForth(["a", "b", "a"]));                  // 还不到两遍
+        Assert.Equal(4, PcRules.BackAndForth(["a", "b", "a", "b"]));
+        Assert.Equal(5, PcRules.BackAndForth(["x", "y", "a", "b", "a", "b", "a"]));
+        Assert.Equal(8, PcRules.BackAndForth(["a", "b", "a", "b", "a", "b", "a", "b"]));
+        Assert.Equal(0, PcRules.BackAndForth(["a", "b", "a", "c"]));             // 换了办法就不算
+        Assert.Equal(0, PcRules.BackAndForth(["a", "a", "a", "a"]));             // 同一步连着做归另一条管
+        Assert.Equal(0, PcRules.BackAndForth(["a", "b", "c", "a", "b", "c"]));   // 三步一轮的不算
+    }
+
+    [Fact]
+    public void 之前做过的事_留最后几步_用户回答过的话都留着()
+    {
+        var history = new List<string> { "问用户：存到哪？ → 用户回答：D 盘\n的 MaxChemic 文件夹" };
+        history.AddRange(Enumerable.Range(1, 20).Select(i => $"第{i}步"));
+        var past = PcRules.Summarize("  写一个 HTML  ", history, "你动了鼠标，我先停下了。");
+        Assert.Equal("写一个 HTML", past.Task);
+        Assert.Equal(21, past.Total);
+        Assert.Equal(9, past.Steps.Count);                                        // 用户回答的 1 条 + 最后 8 步
+        Assert.Equal("问用户：存到哪？ → 用户回答：D 盘 的 MaxChemic 文件夹", past.Steps[0]);
+        Assert.Equal("第13步", past.Steps[1]);
+        Assert.Equal("第20步", past.Steps[^1]);
+
+        var prompt = PcRules.StepPrompt("文件夹少了一层", [], past: [past]);
+        Assert.Contains("【1】用户说：写一个 HTML", prompt);
+        Assert.Contains("做了 21 步，其中：", prompt);
+        Assert.Contains("结果：你动了鼠标，我先停下了。", prompt);
+        Assert.Contains("用户现在说：文件夹少了一层", prompt);
+        Assert.Contains("用户要做的事：x", PcRules.StepPrompt("x", [], past: []));   // 前面没有事，说法照旧
+    }
 }

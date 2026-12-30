@@ -216,21 +216,95 @@ public class PcAgentTests
         Assert.Equal("max_steps", page.Audit!.Value.Why);
     }
 
+    [Fact]
+    public async Task 两个动作来回做_先提醒换办法_四遍还这样就停()
+    {
+        var open = JsonSerializer.Serialize(new { say = "点「确定」打开 HTML 文件", action = "click", x = 400, y = 600 });
+        var close = JsonSerializer.Serialize(new { say = "点「确定」关闭报错", action = "click", x = 520, y = 540 });
+        var page = new FakePage();
+        var vision = new ScriptedVision([.. Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? open : close)]);
+        var end = await RunAsync(page, vision);
+
+        Assert.False(end.Ok);
+        Assert.Contains("来回做了 4 遍都没有进展", end.Text);
+        Assert.Contains("点「确定」打开 HTML 文件", end.Text);
+        Assert.Equal(7, page.Acts);                                  // 第 8 步没有再做
+        Assert.Equal("back_forth", page.Audit!.Value.Why);
+        Assert.DoesNotContain("来回重复", vision.Prompts[3]);        // 来回两遍之前不提醒
+        Assert.Contains("这两步在来回重复", vision.Prompts[4]);      // 来回满两遍，下一轮交给模型的话里有提醒
+    }
+
+    // ---- 记性：前一件事说了什么、做到哪、为什么停，下一句话要带上 ----
+
+    [Fact]
+    public async Task 下一句话带着前一件事_说了什么_做了什么_结果怎样()
+    {
+        var memory = new PcMemory();
+        var first = new ScriptedVision([.. Clicks(3), "{\"action\":\"done\",\"text\":\"写好了，存在 D:\\\\MaxChemic\\\\a.html\"}"]);
+        Assert.True((await RunAsync(new FakePage(), first, memory: memory, task: "在 VS Code 里写一个 HTML")).Ok);
+        Assert.DoesNotContain("用户现在说：", first.Prompts[0]);     // 第一件事前面什么都没有（规矩里提到「之前做过的事」不算）
+        Assert.Contains("用户要做的事：在 VS Code 里写一个 HTML", first.Prompts[0]);
+
+        var second = new ScriptedVision([Done]);
+        await RunAsync(new FakePage(), second, memory: memory, task: "继续");
+        var prompt = second.Prompts[0];
+        Assert.Contains("之前做过的事（同一个用户刚才让你做的", prompt);
+        Assert.Contains("用户说：在 VS Code 里写一个 HTML", prompt);
+        Assert.Contains("点第 3 处", prompt);
+        Assert.Contains("结果：写好了，存在 D:\\MaxChemic\\a.html", prompt);
+        Assert.Contains("用户现在说：继续", prompt);
+
+        var third = new ScriptedVision([Done]);                      // 第三句话：前两件都带着，从早到晚
+        await RunAsync(new FakePage(), third, memory: memory, task: "就行");
+        Assert.True(third.Prompts[0].IndexOf("【1】用户说：在 VS Code 里写一个 HTML", StringComparison.Ordinal)
+            < third.Prompts[0].IndexOf("【2】用户说：继续", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task 被用户停下的那件事_也记着_并说明是停在哪()
+    {
+        var memory = new PcMemory();
+        await RunAsync(new FakePage { MoveAt = 3 }, new ScriptedVision([.. Clicks(10)]), memory: memory, task: "把文件发给郭鹏飞");
+        var next = new ScriptedVision([Done]);
+        await RunAsync(new FakePage(), next, memory: memory, task: "文件夹少了一层");
+        Assert.Contains("用户说：把文件发给郭鹏飞", next.Prompts[0]);
+        Assert.Contains("结果：你动了鼠标，我先停下了", next.Prompts[0]);
+        Assert.Contains("点第 2 处", next.Prompts[0]);
+    }
+
+    [Fact]
+    public void 记性_只记自己的_只留最近四件_两小时以前的不带()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var memory = new PcMemory { Now = () => now };
+        var other = Guid.NewGuid();
+        for (var i = 1; i <= 6; i++) memory.Remember(User, new PcRules.Past($"第 {i} 件", [], "做完了", 0));
+        Assert.Equal(new[] { "第 3 件", "第 4 件", "第 5 件", "第 6 件" }, memory.Recall(User).Select(p => p.Task));
+        Assert.Empty(memory.Recall(other));
+
+        now += TimeSpan.FromHours(1.5);
+        memory.Remember(User, new PcRules.Past("后来的一件", [], "做完了", 0));
+        now += TimeSpan.FromHours(1);
+        Assert.Equal(new[] { "后来的一件" }, memory.Recall(User).Select(p => p.Task));
+        now += TimeSpan.FromHours(3);
+        Assert.Empty(memory.Recall(User));
+    }
+
     private sealed record End(bool Ok, string Text, int Steps);
 
     private static Task<End> RunAsync(FakePage page, string[] replies) => RunAsync(page, new ScriptedVision(replies));
 
-    private static async Task<End> RunAsync(FakePage page, ScriptedVision vision, int? maxSteps = null)
+    private static async Task<End> RunAsync(FakePage page, ScriptedVision vision, int? maxSteps = null, PcMemory? memory = null, string task = "写一段代码")
     {
         var bridge = new PcBridge();
         page.Bridge = bridge;
-        var agent = new PcAgentService(vision, bridge, new FakeUser(), page, new NoConfig(maxSteps), NullLogger<PcAgentService>.Instance)
+        var agent = new PcAgentService(vision, bridge, memory ?? new PcMemory(), new FakeUser(), page, new NoConfig(maxSteps), NullLogger<PcAgentService>.Instance)
         {
             SeenWithin = TimeSpan.FromMilliseconds(300), ShotWithin = TimeSpan.FromMilliseconds(300), ActWithin = TimeSpan.FromMilliseconds(300),
             Pause = (_, _) => Task.CompletedTask,
         };
         End? end = null;
-        await agent.RunAsync("写一段代码", page.Acks, ev =>
+        await agent.RunAsync(task, page.Acks, ev =>
         {
             var p = JsonSerializer.SerializeToElement(ev.Payload);
             if (ev.Kind == "need") page.OnNeed(p);
@@ -251,6 +325,7 @@ public class PcAgentTests
         public int DeadFromAct;                  // 第几次动手起：连「收到了」都不回
         public int FailAct;                      // 第几次动手回「没做成」
         public Func<int, bool>? FailWhen;        // 第 n 次动手回不回「没做成」
+        public int MoveAt;                       // 第几次动手时回「用户动了鼠标」
         public int Shots, Acts;
         public readonly List<(string Text, bool Enter)> Typed = [];
         public (string Why, string Outcome)? Audit;
@@ -269,6 +344,7 @@ public class PcAgentTests
             if (DeadFromAct > 0 && n >= DeadFromAct) return;
             if (Acks) Bridge.MarkSeen(User, id);
             if (SilentFromAct > 0 && n >= SilentFromAct) return;
+            if (n == MoveAt) { Bridge.Answer(User, id, new PcBridge.Reply(false, Moved: true)); return; }
             if (n == FailAct || FailWhen?.Invoke(n) == true) { Bridge.Answer(User, id, new PcBridge.Reply(false, "窗口不让输入")); return; }
             Typed.Add((p.GetProperty("text").GetString() ?? "", p.GetProperty("enter").GetBoolean()));
             Bridge.Answer(User, id, new PcBridge.Reply(true));
