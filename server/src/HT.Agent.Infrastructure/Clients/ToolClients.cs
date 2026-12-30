@@ -249,7 +249,7 @@ public class SearxClient(IHttpClientFactory http)
 }
 
 /// <summary>打开网页：只连公网地址（连接那一刻按真实解析出的 IP 判断，换 DNS 也绕不进内网），
-/// 只认 http/https 的 80/443，最多跟 3 次跳转、读 3MB、等 15 秒。</summary>
+/// 只认 http/https 的 80/443，最多跟 3 次跳转、读 3MB；等响应头最多 15 秒，读正文最多 20 秒（PDF 45 秒）。</summary>
 public class WebFetcher(IHttpClientFactory http)
 {
     public record Page(string Url, string Title, string Text, string? Note);
@@ -319,7 +319,7 @@ public class WebFetcher(IHttpClientFactory http)
             if (looksPdf)
             {
                 const int cap = 25 * 1024 * 1024;
-                var pdf = await ReadCappedAsync(await resp.Content.ReadAsStreamAsync(ct), cap, ct);
+                var pdf = await ReadCappedAsync(await resp.Content.ReadAsStreamAsync(ct), cap, ct, seconds: 45);   // PDF 大，多等一会儿
                 if (pdf.Length >= cap) return new Raw(uri, "", "application/pdf", embeddable, "这个 PDF 超过 25MB，读不了；可以下载后作为附件上传");
                 var (text, note) = PdfText.Extract(pdf);
                 return new Raw(uri, text, "application/pdf", embeddable, note);
@@ -484,15 +484,32 @@ public class WebFetcher(IHttpClientFactory http)
         }
     }
 
-    private static async Task<byte[]> ReadCappedAsync(Stream s, int cap, CancellationToken ct)
+    /// <summary>读正文：最多 cap 字节，最多等 seconds 秒。
+    /// 客户端那个 15 秒只管到收到响应头为止；正文传到一半对方不再发数据（跨境线路上会有），不限时就一直等下去，
+    /// 整条回答卡在「打开网页」这一步出不来。等够了还没传完、或者传到一半断了，都按「打不开」处理（HttpRequestException，调用的地方本来就接着）；
+    /// 用户自己点了停下的，照常往外抛。</summary>
+    internal static async Task<byte[]> ReadCappedAsync(Stream s, int cap, CancellationToken ct, int seconds = 20)
     {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(seconds));
         using var ms = new MemoryStream();
         var buf = new byte[81920];
-        int n;
-        while ((n = await s.ReadAsync(buf, ct)) > 0)
+        try
         {
-            ms.Write(buf, 0, Math.Min(n, cap - (int)ms.Length));
-            if (ms.Length >= cap) break;
+            int n;
+            while ((n = await s.ReadAsync(buf, cts.Token)) > 0)
+            {
+                ms.Write(buf, 0, Math.Min(n, cap - (int)ms.Length));
+                if (ms.Length >= cap) break;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException($"等了 {seconds} 秒内容还没传完");
+        }
+        catch (IOException ex)
+        {
+            throw new HttpRequestException("内容传到一半连接断了", ex);
         }
         return ms.ToArray();
     }

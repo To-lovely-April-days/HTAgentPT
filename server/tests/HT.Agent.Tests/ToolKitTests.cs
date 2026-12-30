@@ -83,6 +83,52 @@ public class ToolKitTests
         var gbk = Encoding.GetEncoding("GBK").GetBytes("<meta charset=\"gbk\"><p>反应釜</p>");
         Assert.Contains("反应釜", WebFetcher.Decode(gbk, null));
     }
+
+    /// <summary>传到一半不再发数据的连接：先给一段，后面一直等（只认取消）。</summary>
+    private sealed class StallStream(byte[] first) : Stream
+    {
+        private bool _sent;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (!_sent && first.Length > 0) { _sent = true; first.CopyTo(buffer); return first.Length; }
+            await Task.Delay(Timeout.Infinite, ct);
+            return 0;
+        }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Stalled_download_gives_up_instead_of_waiting_forever()
+    {
+        // 真事：打开一份论文 PDF，连上了、正文传到一半对方不发了，回答就一直卡在「打开网页」
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => WebFetcher.ReadCappedAsync(new StallStream(new byte[100]), 1024, CancellationToken.None, seconds: 1));
+        Assert.Contains("还没传完", ex.Message);
+        Assert.InRange(sw.Elapsed.TotalSeconds, 0.5, 10);
+    }
+
+    [Fact]
+    public async Task Stalled_download_stopped_by_the_user_is_still_a_cancel()
+    {
+        using var user = new CancellationTokenSource(200);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WebFetcher.ReadCappedAsync(new StallStream([]), 1024, user.Token, seconds: 30));
+    }
+
+    [Fact]
+    public async Task Normal_download_is_read_up_to_the_cap()
+    {
+        Assert.Equal(3000, (await WebFetcher.ReadCappedAsync(new MemoryStream(new byte[5000]), 3000, CancellationToken.None)).Length);
+        Assert.Equal(500, (await WebFetcher.ReadCappedAsync(new MemoryStream(new byte[500]), 3000, CancellationToken.None)).Length);
+    }
 }
 
 public class AssistantPauseTests
