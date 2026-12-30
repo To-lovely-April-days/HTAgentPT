@@ -124,13 +124,22 @@ public class ThinkLevelTests
         Assert.True(OpenAiToolChatClient.IsQwen("qwen-local", "x"));
 
         // Muse Glimmer：思考强度写在请求里，没有「不思考」（最低 low），不带 Qwen 的那些参数
-        var g = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Effort = "xhigh" }, qwen: false, glimmer: true);
+        var g = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Effort = "xhigh", MaxTokens = 20000 }, qwen: false, glimmer: true);
         Assert.Equal("xhigh", g["reasoning_effort"]!.GetValue<string>());
         Assert.Null(g["chat_template_kwargs"]);
         Assert.Equal(64, g["top_k"]!.GetValue<int>());
         var gFast = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Think = false, PresencePenalty = 1.5 }, qwen: false, glimmer: true);
         Assert.Equal("low", gFast["reasoning_effort"]!.GetValue<string>());
         Assert.Null(gFast["presence_penalty"]);
+        // 这一轮剩下的地方不够时自动少想一档（它想的也算在回答长度里）：够 16000 才用 xhigh，够 10000 用 high，够 4000 用 medium，再少就 low
+        Assert.Equal("xhigh", OpenAiToolChatClient.GlimmerEffort("xhigh", 16000));
+        Assert.Equal("high", OpenAiToolChatClient.GlimmerEffort("xhigh", 15999));
+        Assert.Equal("medium", OpenAiToolChatClient.GlimmerEffort("xhigh", 9999));
+        Assert.Equal("low", OpenAiToolChatClient.GlimmerEffort("xhigh", 3999));
+        Assert.Equal("medium", OpenAiToolChatClient.GlimmerEffort("medium", 30000));   // 只往下降，不往上加
+        Assert.Equal("low", OpenAiToolChatClient.GlimmerEffort(null, 30000));
+        var gTight = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Effort = "xhigh", MaxTokens = 6000 }, qwen: false, glimmer: true);
+        Assert.Equal("medium", gTight["reasoning_effort"]!.GetValue<string>());
         Assert.True(OpenAiToolChatClient.IsGlimmer("glimmer-local", "x"));
         Assert.True(OpenAiToolChatClient.IsGlimmer("", "meta-models/Muse-Glimmer-1.5-30B-NVFP4"));
         Assert.False(OpenAiToolChatClient.IsGlimmer("qwen-local", "Qwen/Qwen3.8-27B"));

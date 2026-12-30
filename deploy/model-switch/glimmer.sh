@@ -6,6 +6,7 @@
 #   sudo bash deploy/model-switch/glimmer.sh start    切过去：停掉现在的模型，起新的。起不来会自己换回去
 #   sudo bash deploy/model-switch/glimmer.sh back     换回 Qwen3.8-27B
 #   sudo bash deploy/model-switch/glimmer.sh status   现在跑的是哪个
+#   sudo bash deploy/model-switch/glimmer.sh ctx 65536   把新模型的上下文改成 65536（要重启新模型，几分钟内助手用不了；起不来会改回原来的数）
 #
 # 怎么做的：现在的模型（systemd 服务 htagent-chat，vLLM 0.30）原样留着不动。新模型要新版的 vLLM，
 # 用 vLLM 官方给它出的容器镜像另起一个容器（htagent-chat-glimmer），占同一个地址 172.17.0.1:8000。
@@ -26,8 +27,12 @@ REPO=meta-models/Muse-Glimmer-1.5-30B-NVFP4
 DIR=Muse-Glimmer-1.5-30B-NVFP4
 ADDR="${ADDR:-172.17.0.1}"
 PORT=8000
+UTIL_GIVEN="${UTIL:+1}"       # 命令前面有没有写明 UTIL（ctx 用：没写明就沿用正在跑的那个数）
 UTIL="${UTIL:-0.45}"          # 给它用多少显存：0.45 × 72 GB ≈ 32 GB（权重 17 GB + 加速用的小模型 2 GB，剩下的放上下文）
-CTX="${CTX:-32768}"           # 上下文长度，和原来一样（深度档要 32K）
+# 上下文长度：start 时用的数，和原来的 Qwen 一样。2026-12-30 在服务器上量过，这个模型最高档一次能想掉六七千个 token
+# （想的也算在回答长度里），32768 下查过几轮资料就不够写了——起来以后用 ctx 改大（它自己最多支持一百万，开多大看显存放得下多少）。
+# 这里先不改：更大的数还没在服务器上起成过，start 起不来会换回 Qwen。ctx 试成了再把这里改成试成的数
+CTX="${CTX:-32768}"
 SEQS="${SEQS:-8}"             # 同时回答几个人，和原来一样
 
 say() { printf '%s\n' "$*"; }
@@ -48,9 +53,23 @@ wait_up() {   # 等模型服务起来，最多等 $1 秒；每 15 秒说一声
   return 1
 }
 
+current_arg() {   # 正在跑的新模型容器启动时某个参数的值，比如 current_arg --max-model-len
+  docker inspect -f '{{range .Args}}{{println .}}{{end}}' "$NAME" 2>/dev/null | awk -v k="$1" '$0 == k { f = 1; next } f == 1 { print; f = 2 }'
+}
+
+room() {   # 显存里一共放得下多少上下文（vLLM 启动时自己算出来打在日志里的那几行）
+  docker logs "$NAME" 2>&1 | grep -iE 'GPU KV cache size|Maximum concurrency' | tail -2 | sed 's/^/    /' || true
+}
+
+keep_up() {   # 起稳了：以后服务器重启、容器意外退出都自己起来
+  docker update --restart unless-stopped "$NAME" >/dev/null || say "  注意：没设上自动重启，服务器重启后要再跑一次 start。"
+}
+
 status() {
+  local st; st="$(docker inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null | grep . || true)"
   say "老模型的服务（$OLD）：$(systemctl is-active "$OLD" 2>/dev/null || true)"
-  say "新模型的容器（$NAME）：$(docker inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null || echo 没有)"
+  say "新模型的容器（$NAME）：${st:-没有}"
+  if [ -n "$st" ]; then say "新模型的上下文：$(current_arg --max-model-len)"; room; fi
   if healthy; then say "现在答话的模型：$(served)"; else say "现在 $ADDR:$PORT 上没有模型在答话"; fi
   nvidia-smi --query-gpu=name,driver_version,memory.used,memory.total --format=csv,noheader 2>/dev/null | sed 's/^/显卡：/' || true
 }
@@ -96,7 +115,7 @@ run_new() {   # $1：解析器的名字
     --enable-prefix-caching --enable-auto-tool-choice \
     --tool-call-parser "$1" --reasoning-parser "$1" \
     --default-chat-template-kwargs '{"reasoning_effort":"low"}' \
-    "${spec[@]}" >/dev/null
+    ${spec[@]+"${spec[@]}"} >/dev/null   # 这样写：没有小模型时 spec 是空的，老版本的 bash 直接写 "${spec[@]}" 会报错
 }
 
 back() {
@@ -130,9 +149,9 @@ start() {
     back
     exit 1
   fi
-  # 起稳了：以后服务器重启、容器意外退出都自己起来
-  docker update --restart unless-stopped "$NAME" >/dev/null || say "  注意：没设上自动重启，服务器重启后要再跑一次 start。"
-  say "起来了，现在答话的是：$(served)"
+  keep_up
+  say "起来了，现在答话的是：$(served)，上下文 $CTX"
+  room
   say "== 问它一句中文试试"
   curl -s -m 120 "http://$ADDR:$PORT/v1/chat/completions" -H 'Content-Type: application/json' \
     -d "{\"model\":\"$REPO\",\"reasoning_effort\":\"low\",\"max_tokens\":1200,\"messages\":[{\"role\":\"user\",\"content\":\"用两句话说说高压加氢反应釜选材质要注意什么。\"}]}" \
@@ -143,11 +162,38 @@ start() {
   say "不满意随时换回去：sudo bash $0 back"
 }
 
+resize() {   # 只改新模型的上下文：照原来的参数重起一遍，起不来就改回原来的数（不会换回 Qwen）
+  local new="${1:-}" old parser
+  [[ "$new" =~ ^[0-9]+$ ]] && [ "$new" -ge 8192 ] || die "要写上下文的大小，比如：sudo bash $0 ctx 65536"
+  [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ] || die "新模型没在跑。先跑：sudo bash $0 start"
+  old="$(current_arg --max-model-len || true)"; parser="$(current_arg --tool-call-parser || true)"
+  [ -n "$old" ] && [ -n "$parser" ] || die "没读出现在的启动参数，没动。"
+  [ -n "$UTIL_GIVEN" ] || UTIL="$(current_arg --gpu-memory-utilization || true)"
+  [ -n "$UTIL" ] || UTIL=0.45
+  [ "$old" != "$new" ] || [ -n "$UTIL_GIVEN" ] || { say "上下文已经是 $new 了，没动。"; room; return 0; }
+  say "== 上下文从 $old 改成 $new（显存用量 $UTIL）。新模型要重启，加载要几分钟，这期间助手用不了"
+  CTX="$new"; run_new "$parser"
+  if wait_up 720 container; then
+    keep_up
+    say "改好了，现在答话的是：$(served)，上下文 $(current_arg --max-model-len)"
+    room
+    say "后台不用改：系统会自己读到新的上下文（最多等 5 分钟）。"
+    return 0
+  fi
+  say "  没起来，最后几行日志（放不下的话里面会写显存最多放得下多少）："
+  docker logs --tail 25 "$NAME" 2>&1 | sed 's/^/    /' || true
+  say "== 改回原来的 $old"
+  CTX="$old"; run_new "$parser"
+  if wait_up 720 container; then keep_up; say "已经改回 $old，助手可以照常用。把上面的日志发回来看是什么原因。"; exit 1; fi
+  die "改回去也没起来。先换回 Qwen：sudo bash $0 back（换回后到后台选回 Qwen）"
+}
+
 case "${1:-}" in
   check) check ;;
   fetch) fetch ;;
   start) start ;;
   back) back ;;
   status) status ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  ctx) resize "${2:-}" ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

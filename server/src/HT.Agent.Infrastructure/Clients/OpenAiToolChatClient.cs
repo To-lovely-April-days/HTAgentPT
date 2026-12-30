@@ -143,8 +143,20 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
     internal static bool IsGlimmer(string provider, string model)
         => provider.Contains("glimmer", StringComparison.OrdinalIgnoreCase) || model.Contains("glimmer", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>系统里的思考强度（off / low / medium / xhigh）换成 Muse Glimmer 认的：它没有「不思考」，最低是 low。</summary>
-    internal static string GlimmerEffort(string? effort) => effort switch { "medium" => "medium", "high" => "high", "xhigh" => "xhigh", _ => "low" };
+    /// <summary>系统里的思考强度（off / low / medium / xhigh）换成 Muse Glimmer 认的：它没有「不思考」，最低是 low。
+    /// maxTokens 是这一轮最多能写多少（想的加答的）。它想的也算在里面，地方不够还按高档去想，正文就写不完
+    /// （界面上是「回答写到长度上限停了」），所以按剩下的地方封顶：够大才用高档，不够就自动少想一档。
+    /// 门槛照 2026-12-30 在服务器上量的定（一个要动脑的问题，一次想掉：low 约 460、medium 约 1100、high 约 5000、xhigh 约 6700 个 token），
+    /// 每档至少留出它自己想的两倍多。</summary>
+    internal static string GlimmerEffort(string? effort, int maxTokens = int.MaxValue)
+    {
+        var want = effort switch { "medium" => 1, "high" => 2, "xhigh" => 3, _ => 0 };
+        var room = maxTokens >= GlimmerXhighRoom ? 3 : maxTokens >= GlimmerHighRoom ? 2 : maxTokens >= GlimmerMediumRoom ? 1 : 0;
+        return GlimmerEfforts[Math.Min(want, room)];
+    }
+
+    private static readonly string[] GlimmerEfforts = ["low", "medium", "high", "xhigh"];
+    internal const int GlimmerMediumRoom = 4000, GlimmerHighRoom = 10000, GlimmerXhighRoom = 16000;
 
     internal static JsonObject BuildBody(string model, IReadOnlyList<AgentMessage> messages, IReadOnlyList<ToolSpec> tools, ToolRoundOptions o, bool qwen = false, bool glimmer = false)
     {
@@ -187,7 +199,7 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             // 采样按 Meta 模型说明里建议的（top_p 0.95、top_k 64），不用 Qwen 那一组
             body.Remove("chat_template_kwargs");
             body.Remove("presence_penalty");
-            body["reasoning_effort"] = GlimmerEffort(o.Think ? o.Effort : null);
+            body["reasoning_effort"] = GlimmerEffort(o.Think ? o.Effort : null, o.MaxTokens);
             body["top_p"] = 0.95;
             body["top_k"] = 64;
         }
