@@ -2489,8 +2489,9 @@ public sealed class AssistantService(
         if (left.Count > 0) found.Add("计划里没做完的步骤：" + string.Join("、", left));
         var report = CitationCheck.Verify(result.Answer, run.Evidence, run.Computed);
         if (report.Issues.Count > 0) found.Add($"回答里有 {report.Issues.Count} 个数字在引用的原文里对不上");
-        var failed = result.Steps.Count(x => x.Status == "error" && x.Tool is "run_python" or "make_ppt");
-        if (failed > 0) found.Add($"运行代码或做文件有 {failed} 次没成功");
+        // 只算最后还是没做成的：失败以后改好重交、已经做出来的不算，免得自查把它当缺口、让助手把做好的文件再做一遍
+        var failed = TaskFlow.StillFailed(result.Steps);
+        if (failed > 0) found.Add($"运行代码或做文件有 {failed} 次没成功，后面也没做成");
         if (result.HitRoundLimit) found.Add("能用工具的轮数用完了，最后是被迫收尾的");
         var files = run.Artifacts.Select(a => JsonSerializer.SerializeToNode(a, Json)).OfType<JsonObject>()
             .Where(o => o["kind"]?.ToString() == "file").Select(o => o["title"]?.ToString() ?? "").Where(t => t.Length > 0).ToList();

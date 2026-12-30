@@ -137,6 +137,24 @@ public static class TaskFlow
             ask.Length > 0 ? ask : null, ask.Length > 0 && options.Count >= 2 ? options : []);
     }
 
+    /// <summary>运行代码、做文件「最后还是没做成」的次数（交给检查员的「系统查出来的问题」里用）。
+    /// 失败以后同一个工具又做成了的不算：内容有问题被退回、改好重交就过了，那不是没做成。
+    /// 原来失败一次就一直算着：PPT 第一次交上来缺个标题被退回，改好重交已经做出来了，自查还是被告知「做文件有 1 次没成功」，
+    /// 于是当成缺口让助手补，助手就把同一份 PPT 原样又做了一遍（2026-12-29 服务器上「鲁西化工」那一问：17 页做了两遍）。
+    /// 「没有再运行」的那几种（代码一模一样、重跑太多次）不算做成。</summary>
+    public static int StillFailed(IReadOnlyList<StepRecord> steps)
+    {
+        var n = 0;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            if (s.Status != "error" || s.Tool is not ("run_python" or "make_ppt")) continue;
+            var madeLater = steps.Skip(i + 1).Any(x => x.Tool == s.Tool && x.Status == "done" && !(x.Result ?? "").Contains("没有再运行"));
+            if (!madeLater) n++;
+        }
+        return n;
+    }
+
     /// <summary>自查发现缺口时交给助手的话：补上，再把完整回答重写一遍。</summary>
     public static string FixNote(IEnumerable<string> problems)
         => "交付前自查发现这些问题：\n" + string.Join("\n", problems.Select((p, i) => $"{i + 1}. {p}"))

@@ -168,4 +168,33 @@ public class TaskFlowTests
         restored.Restore(back.Run.Plan);
         Assert.Equal(["查标准", "算厚度"], restored.Items.Select(i => i.Title));
     }
+
+    static StepRecord Step(string id, string tool, string status, string? result = null) => new(id, tool, tool, "", result, status, 1);
+
+    [Fact]
+    public void 做文件失败后改好重交做成了_自查时不算没做成()
+    {
+        // 服务器上「鲁西化工」那一问：第一次交 PPT 目录页缺标题被退回（s13），改好重交做出来了（s14）。
+        // 原来自查还是被告知「做文件有 1 次没成功」，当成缺口让助手补，同一份 17 页的 PPT 又做了一遍
+        Assert.Equal(0, TaskFlow.StillFailed([
+            Step("s12", "plan", "done"), Step("s13", "make_ppt", "error", "内容有问题"), Step("s14", "make_ppt", "done", "17 页 · 检查通过"), Step("s15", "plan", "done")]));
+        // 代码报错，改了重跑做成了：也不算
+        Assert.Equal(0, TaskFlow.StillFailed([Step("s1", "run_python", "error", "出错了"), Step("s2", "run_python", "done", "1 个文件")]));
+    }
+
+    [Fact]
+    public void 最后还是没做成的_照样报给自查()
+    {
+        // 失败以后再没做成：算
+        Assert.Equal(1, TaskFlow.StillFailed([Step("s1", "make_ppt", "error", "内容有问题"), Step("s2", "search_documents", "done", "找到 6 段")]));
+        // 先成了一次、后面又失败：后面那次算
+        Assert.Equal(1, TaskFlow.StillFailed([Step("s1", "make_ppt", "done", "12 页"), Step("s2", "make_ppt", "error", "检查没过")]));
+        // 代码没做成，PPT 做成了：是两件事，代码那次算
+        Assert.Equal(1, TaskFlow.StillFailed([Step("s1", "run_python", "error", "出错了"), Step("s2", "make_ppt", "done", "12 页")]));
+        // 后面那次只是「没有再运行」（代码一模一样被拦下）：不是做成了，前面的失败照样算
+        Assert.Equal(2, TaskFlow.StillFailed([
+            Step("s1", "run_python", "error", "出错了"), Step("s2", "run_python", "error", "出错了"), Step("s3", "run_python", "done", "和刚才的一样，没有再运行")]));
+        // 别的工具出错不归这里管
+        Assert.Equal(0, TaskFlow.StillFailed([Step("s1", "web_search", "error", "出错了")]));
+    }
 }
