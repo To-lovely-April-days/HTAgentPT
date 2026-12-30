@@ -34,7 +34,13 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         public RunStatus? Status { get; set; }
         /// <summary>存的这些线索是按第几版认日期的规则核的。比 DateRulesNow 小，就把靠原文、靠摘要认的和没认出来的重新核一遍。</summary>
         public int DateRules { get; set; }
+        /// <summary>存的这些线索是按第几版「给模型的说明」判的。比 JudgeRulesNow 小，就按新的说明重判一遍，不算线索的清掉。</summary>
+        public int JudgeRules { get; set; }
     }
+
+    /// <summary>给模型的说明（LeadRules.JudgeSystem）现在是第几版。改了说明、想让已存的线索重判一遍，就加一。
+    /// 2：写明这家公司做什么，给装置配的催化剂、泵、备件，检修劳务，污水、射线这类装置，医院食品加油站的环评都不算（2026-12-30，用户贴回来的清单里有二十来条这样的）。</summary>
+    private const int JudgeRulesNow = 2;
 
     /// <summary>认日期的规则现在是第几版。改了 LeadRules.PageDate 这类规则、想让已存的线索重新核一遍，就加一。
     /// 2：原文里「日期：」后面写的可能是打开网页的那一刻，要拿正文里别的日期对一下（2026-12-30）。
@@ -82,7 +88,8 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         var st = cur.Status;
         if (st?.LastTry is { } tried && DateTimeOffset.UtcNow - tried < (st.Error is null ? Every : RetryAfter))
         {
-            if (cur.DateRules < DateRulesNow || (cur.Leads ?? []).Any(l => string.IsNullOrEmpty(l.DateBy))) await RunOnceAsync(search: false, ct);
+            if (cur.DateRules < DateRulesNow || cur.JudgeRules < JudgeRulesNow || (cur.Leads ?? []).Any(l => string.IsNullOrEmpty(l.DateBy) || LeadRules.IsListing(l.Url, l.Title)))
+                await RunOnceAsync(search: false, ct);
             return false;
         }
         return await RunOnceAsync(search: true, ct);
@@ -161,7 +168,37 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         return (list, done, byUrl, byPage, unknown);
     }
 
-    /// <summary>search 为假时只核已有线索的日期、清掉太早的，不去搜也不问模型。</summary>
+    /// <summary>给模型的说明改过以后，把已有的线索按新的说明重判一遍，判成不算线索的清掉。只有标题和网站可看（摘要没存）。
+    /// 模型漏掉没判的那几条留着；哪一批模型没判出来就停下，Done 是假，下一回从头再判。Gone 是清掉的那些的标题。</summary>
+    private async Task<(List<Lead> Leads, bool Done, List<string> Gone)> RejudgeAsync(IReadOnlyList<Lead> leads, CancellationToken ct)
+    {
+        var keep = new List<Lead>(leads.Count);
+        var gone = new List<string>();
+        for (var at = 0; at < leads.Count; at += Batch)
+        {
+            var part = leads.Skip(at).Take(Batch).ToList();
+            IReadOnlyList<LeadRules.Verdict> verdicts = [];
+            try
+            {
+                var items = part.Select((l, k) => new LeadRules.Candidate(k + 1, l.Title, l.Site, "")).ToList();
+                var reply = await chat.CompleteAsync([new ChatTurn("system", LeadRules.JudgeSystem), new ChatTurn("user", LeadRules.JudgePrompt(items))], ct);
+                verdicts = LeadRules.ParseVerdicts(reply, part.Count);
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+            {
+                logger.LogWarning("商机线索：重判已有的线索，模型这一批没判成：{Why}", e.Message);
+            }
+            if (verdicts.Count == 0) { keep.AddRange(leads.Skip(at)); return (keep, false, gone); }
+            var none = verdicts.Where(v => v.Type == "none").Select(v => v.N).ToHashSet();
+            for (var i = 0; i < part.Count; i++)
+            {
+                if (none.Contains(i + 1)) gone.Add(LeadRules.Clip(part[i].Title, 30)); else keep.Add(part[i]);
+            }
+        }
+        return (keep, true, gone);
+    }
+
+    /// <summary>search 为假时只整理已有的线索（清掉栏目页、核日期、清掉太早的、说明改过就重判），不去搜。</summary>
     private async Task RunAsync(bool search, CancellationToken ct)
     {
         var cur = await LoadAsync(ct);
@@ -176,8 +213,26 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
             }).ToList();
         var seen = new HashSet<string>(cur.Seen ?? []);
         foreach (var l in stored) seen.Add(l.Id);          // 清掉的也留在「判过的」里，下次搜到不再收
+        // 栏目页、汇总页不是线索：清掉（以前模型放进来的）
+        var listing = stored.Count(l => LeadRules.IsListing(l.Url, l.Title));
+        if (listing > 0)
+        {
+            stored = stored.Where(l => !LeadRules.IsListing(l.Url, l.Title)).ToList();
+            logger.LogInformation("商机线索：清掉栏目页、汇总页 {N} 条", listing);
+        }
         var titles = stored.Select(l => LeadRules.TitleKey(l.Title)).ToHashSet();
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));     // 按北京时间算「今天」
+
+        // 给模型的说明改过：已有的按新的说明重判一遍（放在核日期前面：判掉的就不用再打开原文了）
+        var rejudged = cur.JudgeRules >= JudgeRulesNow || stored.Count == 0;
+        if (!rejudged)
+        {
+            var (kept2, done, gone) = await RejudgeAsync(stored, ct);
+            (stored, rejudged) = (kept2, done);
+            logger.LogInformation("商机线索：按新的说明重判已有的线索{State}，不算线索清掉 {N} 条：{Titles}",
+                done ? "" : "（模型中途没判出来，下一回接着判）", gone.Count, string.Join("；", gone));
+        }
+        var judgeRules = rejudged ? JudgeRulesNow : cur.JudgeRules;
 
         // 0. 已有的线索里日期还没核过的，先核一遍
         var (leads, rechecked, byUrl, byPage, unknown) = await RecheckAsync(stored, today, ct);
@@ -189,7 +244,7 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         {
             var kept = Sorted(leads, today);
             var cleared = leads.Count - kept.Count;
-            var after = new State { DateRules = DateRulesNow, Leads = kept, Seen = seen.Take(KeepSeen).ToList(), Status = (prev ?? new RunStatus(null, null, null, 0, [])) with { Dropped = cleared } };
+            var after = new State { DateRules = DateRulesNow, JudgeRules = judgeRules, Leads = kept, Seen = seen.Take(KeepSeen).ToList(), Status = (prev ?? new RunStatus(null, null, null, 0, [])) with { Dropped = cleared } };
             await SaveAsync(after, ct);
             logger.LogInformation("商机线索：这一回只核日期，清掉公告日期太早的 {Dropped} 条，现在共 {Total} 条", cleared, kept.Count);
             return;
@@ -215,7 +270,7 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
                 foreach (var hit in r.Hits)
                 {
                     var host = LeadRules.HostOf(hit.Url);
-                    if (host.Length == 0 || LeadRules.IsNoise(host)) continue;
+                    if (host.Length == 0 || LeadRules.IsNoise(host) || LeadRules.IsListing(hit.Url, hit.Title)) continue;
                     var id = LeadRules.IdOf(hit.Url);
                     if (!seen.Add(id)) continue;
                     // 同一条公告别的网站已经收过了
@@ -302,6 +357,7 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         var next = new State
         {
             DateRules = DateRulesNow,
+            JudgeRules = judgeRules,
             Leads = all,
             Seen = seen.Take(KeepSeen).ToList(),
             Status = new RunStatus(error is null ? now : prev?.LastOk, now, error, added.Count, down.OrderBy(x => x).ToList(), dropped),

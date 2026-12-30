@@ -47,6 +47,43 @@ public static class LeadRules
         "book118", "docin", "doc88", "wenku", "instrument.com.cn", "chem17", "hbzhan", "huangye88", "11467.com", "qcc.com", "tianyancha", "aiqicha",
     ];
 
+    // 转载站上按关键词、按地区、按供应商凑出来的汇总页，不是哪一条公告（都是用户 2026-12-30 贴回来的清单里真出现过的）：
+    // 千里马 /gjxx/、采招网 zbkeyw- 和 /gys/、比比招标网 /sk…
+    private static readonly (string Host, string Path)[] ListingPaths =
+    [
+        ("qianlima", "/gjxx/"), ("bidcenter", "/zbkeyw-"), ("bidcenter", "/gys/"), ("bibenet", "/sk"),
+    ];
+    private static readonly Regex IndexFile = new(@"^(?:index|default|list)\.[a-z]{2,5}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // 网站名字里的字眼（「新疆石化招标采购网-中国石化新疆公司物资采购网」）：看标题有没有公告的字眼之前先去掉
+    private static readonly Regex SiteName = new("招标采购网|招标网|采购网|交易网|交易平台|交易中心", RegexOptions.Compiled);
+    // 一条公告的标题里总会有的字眼。标题很短、又一个都没有的（「唐山市行政审批局」「盛虹石化产业集团」），只是个单位或网站的页面
+    private static readonly Regex NoticeWord = new(
+        "公告|公示|招标|采购|中标|成交|询价|询比|比价|比选|竞价|竞争性|磋商|谈判|意向|预告|计划|项目|环评|环境影响|受理|批复|选商|结果|需求|工程",
+        RegexOptions.Compiled);
+
+    /// <summary>这个网页是栏目页、汇总页、首页，不是某一条公告：网址以 / 结尾又不带文章编号的、index 这类的、转载站的汇总页，
+    /// 标题很短、只是个网站或单位名字的（去掉「招标网」这类字眼以后，一个公告的字眼都没有）。这些不交给模型判，已经存着的也清掉（模型判的时候会把它们放进来，清单里有十来条）。</summary>
+    public static bool IsListing(string? url, string? title)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var u))
+        {
+            var host = u.Host.ToLowerInvariant();
+            var path = u.AbsolutePath;
+            if (ListingPaths.Any(x => host.Contains(x.Host) && path.Contains(x.Path, StringComparison.OrdinalIgnoreCase))) return true;
+            var last = path.TrimEnd('/').Split('/').LastOrDefault() ?? "";
+            if (u.Query.Length <= 1)
+            {
+                if (last.Length == 0 || IndexFile.IsMatch(last)) return true;                                   // 首页、index.html
+                // 以 / 结尾的目录：最后一段既没有五位以上的编号、也不是一长串字符，就是栏目
+                if (path.EndsWith('/') && last.Length < 12 && !Regex.IsMatch(last, @"\d{5}")) return true;
+            }
+        }
+        var t = (title ?? "").Trim();
+        if (t.Length == 0) return false;
+        var rest = SiteName.Replace(t, "");
+        return rest.Length <= 20 && !NoticeWord.IsMatch(rest);
+    }
+
     /// <summary>这个网站算哪一类：official 官方（政府、学校、研究院所）/ aggregator 转载站 / other 别的。</summary>
     public static string SiteKind(string host)
     {
@@ -287,7 +324,7 @@ public static class LeadRules
     public record Verdict(int N, string Type, string Buyer, string Item, string Region, string Date, string Budget);
 
     public const string JudgeSystem = """
-        你在帮一家做反应釜、高压釜、聚合装置、加氢装置的设备公司，从搜索结果里挑商机。
+        你在帮一家设备公司从搜索结果里挑商机。这家公司做的是实验室和中试用的反应设备：反应釜、高压釜，还有聚合、加氢、合成、催化剂评价这几类成套的实验装置、中试装置。
         下面每一条是搜到的一个网页：编号、标题、网站、摘要。逐条判断它是哪一种，只输出一个 JSON 数组，每条一项，不要写别的字：
         [{"n":1,"type":"tender","buyer":"南京工业大学","item":"实验反应釜","region":"江苏南京","date":"2026-12-02","budget":""}]
 
@@ -295,8 +332,17 @@ public static class LeadRules
         - tender：有人正在买，还没定卖家（招标公告、采购公告、竞价公告、询价公告、比选公告）
         - plan：打算买，还没开始（采购意向、采购计划、招标预告）
         - award：已经定了卖家（中标公告、成交公告、结果公告）
-        - eia：要新建、扩建、改造生产装置的项目（环评受理公示、拟批准公示、公众参与公示），装置里用得到反应釜这类设备
-        - none：不是上面几种。卖设备的广告、招标网站的栏目页和汇总页、新闻、文章、和反应设备无关的，都是 none
+        - eia：要新建、扩建、改造生产装置的项目（环评受理公示、拟批准公示、公众参与公示）
+        - none：不算线索
+
+        下面两条有一条不满足，就是 none：
+        一、它是一条具体的公告，标题说得出是谁的什么项目、要买什么。招标网站的栏目页、按关键词或地区凑的汇总页（标题像「四川试验机招标采购-四川招标网」「新疆石化招标采购网」）、只有一个单位名字的页面、卖设备的广告、新闻、文章，都是 none。
+        二、它和这家公司的设备对得上：
+        - tender、plan、award：要买的得是反应釜、高压釜，或者聚合、加氢、合成、评价、中试这类装置本身（整套装置的采购、设计供货、工程总承包都算）。
+          只是给某套装置配的东西，是 none：催化剂、助剂、药剂、泵、阀、换热器、仪表、电气、备件、密封件。
+          只是服务，是 none：检修、维修、劳务、监理、检测、运输、电梯。
+          名字里带「装置」但不是做化学反应的，是 none：污水处理装置、废气处理装置、取样加药装置、射线装置、光伏并网装置、无功补偿装置。
+        - eia：项目得是化工、石化、医药、新材料这类用得到反应设备的生产线或中试线。医院、食品、建材、木材加工、加油站、给汽车加氢气的加氢站，是 none。
 
         buyer 写买方或建设单位的名字；item 写要买的东西或项目内容，20 个字以内；region 写省和市；date 写公告日期，格式 年-月-日；budget 写预算金额。
         这几项只照标题和摘要里写着的填，没写就留空字符串，不要猜。拿不准它是不是一条真的公告，就写 none。

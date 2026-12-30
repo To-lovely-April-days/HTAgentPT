@@ -172,6 +172,46 @@ public class LeadRulesTests
         Assert.Equal("", LeadRules.PageDate("<html><body>请登录</body></html>", "请登录", Today));
     }
 
+    // 都是用户 2026-12-30 从服务器贴回来的清单里真出现过的
+    [Theory]
+    // 栏目页、汇总页、只有单位名字的页面
+    [InlineData("https://www.yfbzb.com/zbzt/129/28/", "新疆石化招标采购网-中国石化新疆公司物资采购网", true)]
+    [InlineData("https://www.yfbzb.com/zbzt/129/2081/", "上海石化招标采购网-中国石化上海公司物资采购网", true)]
+    [InlineData("https://www.okcis.cn/syzz_pro/", "实验装置招标_实验装置招标采购公告", true)]
+    [InlineData("https://sc.bidcenter.com.cn/zhaobiao/zbkeyw-17504-0-2-0.html", "四川试验机招标采购-四川招标网", true)]
+    [InlineData("https://gz.bidcenter.com.cn/gys/detail-94961.html", "贵州开磷息烽合成氨有限责任公司-贵州招标网-招标公告", true)]
+    [InlineData("https://www.bibenet.com/sk3965x1000d140000f1", "山西省废气吸附装置招标-比比招标网", true)]
+    [InlineData("https://www.qianlima.com/gjxx/499864_24_4", "上海高压反应釜山东威海招标采购", true)]
+    [InlineData("https://www.qianlima.com/gjxx/504830_16_1", "江西实验用磁力反应釜驱动装置招标预告", true)]
+    [InlineData("https://xzspj.tangshan.gov.cn/index.php?a=show&c=index&catid=29&id=5718&m=content", "唐山市行政审批局", true)]
+    [InlineData("http://www.shenghongpec.com/gb2312/hbln/", "盛虹石化产业集团", true)]
+    [InlineData("https://www.example.gov.cn/", "某某市公共资源交易中心", true)]
+    [InlineData("https://www.example.gov.cn/zfcg/index.html", "采购公告", true)]
+    // 真的公告不能误伤
+    [InlineData("https://www.eiafans.com/tid38952794/", "云南新泽兴人造板有限公司环保刨花板生产线项目环境影响评价信息二次公示", false)]
+    [InlineData("https://www.qianlima.com/bid-652784166.html", "拟对浙江梵天煦辉能源科技有限公司年产5GWh聚合物PACK包项目作出审批意见的公示", false)]
+    [InlineData("https://hb.bidcenter.com.cn/diqucontent-460265951-1.html", "点军区中试基地建设一期污水处理装置招标公告-湖北招标网", false)]
+    [InlineData("https://www.bibenet.com/zbgg120269084.html", "...有限责任公司1500万吨/年煤炭分质清洁高效转化示范项目", false)]
+    [InlineData("https://www.okcis.cn/20261112-n2-20261112165747403617.html", "反应釜采购公告-1", false)]
+    [InlineData("https://www.okcis.cn/newxiangmu-818370.html", "年产10万吨混合苯加氢项目", false)]
+    [InlineData("http://www.eiafans.com/forum.php?mod=viewthread&tid=1397571", "系列化聚芳醚酮树脂聚合中试项目一次公示 - 公示公告 - Eiafans.com", false)]
+    [InlineData("https://civil.hqu.edu.cn/info/1621/28281.htm", "污水中试系统租赁服务项目采购信息公告-华侨大学土木工程学院", false)]
+    [InlineData("https://www.chinazbzc.com/index/index/article/id/10856415", "超高压可控聚合反应装置采购公告_采购招标综合网 官网 官方", false)]
+    [InlineData("https://www.dowater.com/zhaobiao/2026-12-17/14194488.asp", "福建福海创生产三团队沸腾床渣油加氢装置油溶性缓蚀剂采购项目采购公告", false)]
+    [InlineData("https://www.pxlihua.com/pddetailthree/news/detail-985418.html", "锦州石化280万吨/年柴油加氢装置用催化剂国际招标", false)]
+    [InlineData("https://www.jianyu360.cn/article/bdprivate/SEEMiYodGhkfiYxNCM9Iw.html", "2026年大庆石化公司维修中心D化肥部合成装置氨气压缩机105J备件5项5件 - 剑鱼标讯", false)]
+    [InlineData("https://ggzy.example.gov.cn/jyxx/20261211/abcd.html", "某某市公共资源交易中心-实验反应釜采购公告", false)]
+    [InlineData("https://www.example.com/a/1.html", "新疆石化招标采购网-中国石化新疆公司物资采购网", true)]
+    public void 栏目页和汇总页(string url, string title, bool listing) => Assert.Equal(listing, LeadRules.IsListing(url, title));
+
+    [Fact]
+    public void 给模型的说明()
+    {
+        // 说清楚公司做什么、哪几类不算，这几句是清单里那二十来条不相关的对应的
+        foreach (var must in new[] { "实验室和中试", "汇总页", "催化剂", "检修", "射线装置", "加氢站" })
+            Assert.Contains(must, LeadRules.JudgeSystem);
+    }
+
     [Fact]
     public void 模型的回话()
     {
