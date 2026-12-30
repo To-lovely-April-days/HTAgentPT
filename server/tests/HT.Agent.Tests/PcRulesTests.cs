@@ -29,6 +29,9 @@ public class PcRulesTests
         Assert.Equal(4, scroll.Amount);
         Assert.Equal(500, scroll.X);        // 没写在哪里滚，就在屏幕中间
 
+        // 要打的字原样留着：开头的缩进、结尾的换行都不能丢
+        Assert.Equal("    return 1\n", PcRules.Parse("{\"action\":\"type\",\"text\":\"    return 1\\n\"}")!.Text);
+
         Assert.Equal("done", PcRules.Parse("{\"action\":\"done\",\"text\":\"表存好了\"}")!.Kind);
         Assert.Equal("double", PcRules.Parse("{\"action\":\"double_click\",\"x\":10.4,\"y\":\"20\"}")!.Kind);
     }
@@ -84,4 +87,34 @@ public class PcRulesTests
         Assert.Contains("30. 第30步", prompt);
         Assert.Contains("还没有做任何一步", PcRules.StepPrompt("x", []));
     }
+
+    [Fact]
+    public void 长段字切成小段_连起来不变_尽量在换行后断()
+    {
+        var code = string.Join("\n", Enumerable.Range(1, 60).Select(i => $"line {i}: " + new string('x', i % 37)));
+        var parts = PcRules.TypeChunks(code, 200);
+        Assert.True(parts.Count > 5);
+        Assert.Equal(code, string.Concat(parts));
+        Assert.All(parts, p => Assert.InRange(p.Length, 1, 200));
+        Assert.All(parts.SkipLast(1), p => Assert.EndsWith("\n", p));       // 每行都不到一百个字，所以每段都断在换行后
+
+        Assert.Equal(new[] { "短的不切" }, PcRules.TypeChunks("短的不切"));
+        Assert.Empty(PcRules.TypeChunks(""));
+        Assert.Equal("a\nb", string.Concat(PcRules.TypeChunks("a\r\nb")));   // \r\n 统一成 \n
+
+        // 没有换行的一长串：按个数切；表情这类占两个位置的字不从中间切开
+        var faces = string.Concat(Enumerable.Repeat("😀", 150));
+        var cut = PcRules.TypeChunks(faces, 201);
+        Assert.Equal(faces, string.Concat(cut));
+        Assert.All(cut, p => Assert.False(char.IsHighSurrogate(p[^1])));
+    }
+
+    [Theory]
+    [InlineData("{\"say\":\"写代码\",\"action\":\"type\",\"text\":\"def main():\\n    print(", true)]
+    [InlineData("```json\n{\"say\":\"写代码\",\"action\":\"type\",\"text\":\"abc", true)]
+    [InlineData("{\"say\":\"点保存\",\"action\":\"click\",\"x\":1,\"y\":2}", false)]
+    [InlineData("```json\n{\"action\":\"wait\"}\n```", false)]
+    [InlineData("我觉得应该点保存", false)]
+    [InlineData("", false)]
+    public void 认得出回话被截断(string reply, bool cut) => Assert.Equal(cut, PcRules.LooksCut(reply));
 }

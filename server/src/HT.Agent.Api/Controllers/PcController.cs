@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace HT.Agent.Api.Controllers;
 
 /// <summary>「电脑助手」：桌面端的小窗口里说一件事，助手替用户在那台电脑上一步一步做。
-/// run 是一条流：服务器要桌面端截屏、动手、问用户时发 need 事件；网页让桌面端做完，用 reply 把结果送回来。</summary>
+/// run 是一条流：服务器要桌面端截屏、动手、问用户时发 need 事件；网页一收到先用 seen 回一声「收到了」，让桌面端做完，再用 reply 把结果送回来。</summary>
 [ApiController]
 [Route("api/pc")]
 [Authorize]
@@ -22,7 +22,8 @@ public class PcController(PcAgentService agent, PcBridge bridge, ICurrentUser me
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken ct) => Ok(new { enabled = Allowed && await agent.EnabledAsync(ct) });
 
-    public record RunBody(string? What);
+    /// <summary>Ack：页面会不会对每个 need 先回一声「收到了」（新页面带 true；没带的是服务器更新前就开着的旧页面）。</summary>
+    public record RunBody(string? What, bool Ack = false);
 
     /// <summary>做一件事（SSE）。事件：need / step / end，见 PcAgentService.RunAsync；出错是 error。</summary>
     [HttpPost("run")]
@@ -51,7 +52,7 @@ public class PcController(PcAgentService agent, PcBridge bridge, ICurrentUser me
             await Response.WriteAsync($"data: {JsonSerializer.Serialize(ev.Payload, JsonOpts)}\n\n", ct);
             await Response.Body.FlushAsync(ct);
         }
-        try { await agent.RunAsync(what, Send, ct); }
+        try { await agent.RunAsync(what, body.Ack, Send, ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // 用户按了停止、关了小窗口：安静收场
@@ -64,6 +65,13 @@ public class PcController(PcAgentService agent, PcBridge bridge, ICurrentUser me
             await Response.Body.FlushAsync(CancellationToken.None);
         }
     }
+
+    public record SeenBody(string? Id);
+
+    /// <summary>桌面端说「这件事收到了，正在做」。服务器靠它分清「那台电脑联系不上了」和「那一步做得慢」。</summary>
+    [HttpPost("seen")]
+    public IActionResult Seen([FromBody] SeenBody body)
+        => Ok(new { ok = !string.IsNullOrEmpty(body.Id) && bridge.MarkSeen(me.UserId, body.Id) });
 
     /// <summary>桌面端的回话。image 是截屏（JPEG 的 base64）。</summary>
     public record ReplyBody(string? Id, bool Ok, string? Error, string? Image, bool Moved, string? Text);

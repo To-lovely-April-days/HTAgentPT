@@ -8,36 +8,52 @@ namespace HT.Agent.Infrastructure.Services;
 /// <summary>「电脑助手」：用户在桌面端的小窗口里说一件事，这里一步一步替他在那台电脑上做。
 /// 每一步：让桌面端截屏 → 模型看着截图决定下一步（PcRules）→ 桌面端照做 → 再截屏。
 /// 发送、删除、提交这类先问用户；密码不代填；用户自己动了鼠标就停；步数有上限；同一步原地打转会停。
-/// 截屏只在这一步里用，不存。这条线和问答的助手是分开的：不查资料、不记进对话，只管操作。</summary>
+/// 截屏只在这一步里用，不存。这条线和问答的助手是分开的：不查资料、不记进对话，只管操作。
+/// 等桌面端回话分两段（PcBridge）：一声「收到了」都没有是那台电脑联系不上了，收到了迟迟没结果是那一步做得慢，两种情况说两句不同的话。
+/// 一长段字切成小段交给桌面端打（PcRules.TypeChunks），不让一步拖过等的时间。</summary>
 public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurrentUser me, IAuditWriter audit, IRuntimeConfig config, ILogger<PcAgentService> logger)
 {
+    /// <summary>等那台电脑多久（平时用 PcRules 里定的；测试里调短）。SeenWithin：多久要听到「收到了」；ShotWithin、ActWithin：收到之后截屏、动手最多等多久。</summary>
+    public TimeSpan SeenWithin { get; init; } = TimeSpan.FromSeconds(PcRules.SeenSeconds);
+    public TimeSpan ShotWithin { get; init; } = TimeSpan.FromSeconds(PcRules.ShotSeconds);
+    public TimeSpan ActWithin { get; init; } = TimeSpan.FromSeconds(PcRules.ActSeconds);
+
     /// <summary>后台有没有开（pc.enabled，默认开）。</summary>
     public async Task<bool> EnabledAsync(CancellationToken ct)
         => !(await config.GetStringAsync(ConfigKeys.PcEnabled, "on", ct)).Trim().Equals("off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>做一件事，过程随 emit 发出去：
     /// need（要桌面端做的：op = shot 截屏 / act 动手 / confirm 问同不同意 / ask 问一句话，都带 id，做完用这个 id 回话）、
-    /// step（第几步、在干什么、状态 doing / done / skipped / failed）、end（结束：ok、text 一句话、steps 做了几步）。</summary>
-    public async Task RunAsync(string task, Func<QaEvent, Task> emit, CancellationToken ct)
+    /// step（第几步、在干什么、状态 doing / done / skipped / failed）、end（结束：ok、text 一句话、steps 做了几步）。
+    /// acks：页面会不会对每个 need 先回一声「收到了」（新页面会；服务器刚更新、页面还是旧的那一会儿不会，那时分不清慢和掉线，照旧只等一段）。</summary>
+    public async Task RunAsync(string task, bool acks, Func<QaEvent, Task> emit, CancellationToken ct)
     {
         var maxSteps = Math.Clamp(await config.GetIntAsync(ConfigKeys.PcMaxSteps, PcRules.DefaultMaxSteps, ct), 5, 60);
         var history = new List<string>();
         var done = 0;
         var outcome = "断开了";
+        var why = "cut";        // 为什么停的（记进审计，排查用）：cut 是用户停了或连接断了
         var ok = false;
+        var loops = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        async Task<PcBridge.Reply?> NeedAsync(object what, string id, int seconds)
+        async Task<PcBridge.Waited> NeedAsync(object what, string id, TimeSpan within)
         {
-            var wait = bridge.ExpectAsync(me.UserId, id, TimeSpan.FromSeconds(seconds), ct);
+            var wait = bridge.ExpectAsync(me.UserId, id, acks ? SeenWithin : null, within, ct);
             await emit(new QaEvent("need", what));
             return await wait;
         }
-        async Task EndAsync(bool good, string text)
+        async Task EndAsync(bool good, string code, string text)
         {
             ok = good;
+            why = code;
             outcome = text;
             await emit(new QaEvent("end", new { ok = good, text, steps = done }));
         }
+        // 那台电脑连「收到了」都没回：联系不上了。页面是旧的（不会回「收到了」）时分不清，照原来的说法
+        Task GoneAsync() => EndAsync(false, "gone", acks
+            ? "联系不上这台电脑上的小窗口了（可能是网络断了、登录过期了，或者小窗口被关了），我先停下。重新打开 RTQEN 再试。"
+            : "桌面端没有回应，我先停下。");
         Task StepAsync(int n, string say, string state) => emit(new QaEvent("step", new { n, say, state }));
 
         try
@@ -47,32 +63,45 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
             var bad = 0;
             for (var n = 1; ; n++)
             {
+                loops = n;
                 if (n > maxSteps)
                 {
-                    await EndAsync(false, $"已经做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就再说一遍。");
+                    await EndAsync(false, "max_steps", $"已经做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就再说一遍。");
                     return;
                 }
-                // 1. 截屏
-                var shotId = Guid.NewGuid().ToString("N");
-                var shot = await NeedAsync(new { id = shotId, op = "shot" }, shotId, 30);
-                if (shot is null || !shot.Ok || shot.Image is null)
+                // 1. 截屏。那边回了「没截成」先再截两次，偶尔一次截不到不让整件事停
+                PcBridge.Reply shot;
+                for (var attempt = 1; ; attempt++)
                 {
-                    await EndAsync(false, "截不到这台电脑的屏幕" + (shot?.Error is { Length: > 0 } why ? "：" + why : "（桌面端没有回应）") + "。");
-                    return;
+                    var shotId = Guid.NewGuid().ToString("N");
+                    var got = await NeedAsync(new { id = shotId, op = "shot" }, shotId, ShotWithin);
+                    if (got.Reply is null)
+                    {
+                        if (!got.Seen) await GoneAsync();
+                        else await EndAsync(false, "shot_slow", $"这台电脑截屏等了 {(int)ShotWithin.TotalSeconds} 秒还没截出来（电脑可能卡住了），我先停下。等它缓过来再说一遍。");
+                        return;
+                    }
+                    if (got.Reply.Ok && got.Reply.Image is not null) { shot = got.Reply; break; }
+                    if (attempt >= PcRules.ShotTries)
+                    {
+                        await EndAsync(false, "shot_failed", "截不到这台电脑的屏幕" + (got.Reply.Error is { Length: > 0 } err ? "：" + PcRules.Clip(err, 100) : "") + "。");
+                        return;
+                    }
+                    await Task.Delay(1000, ct);
                 }
                 // 2. 模型看着截图决定下一步
                 string reply;
-                try { reply = await vision.AskAsync(shot.Image, "image/jpeg", PcRules.Rules, PcRules.StepPrompt(task, history), 300, ct); }
+                try { reply = await vision.AskAsync(shot.Image, "image/jpeg", PcRules.Rules, PcRules.StepPrompt(task, history), PcRules.ReplyTokens, ct); }
                 catch (VisionUnavailableException ex)
                 {
                     logger.LogWarning("电脑助手：模型看不了图：{Error}", ex.Message);
-                    await EndAsync(false, "模型现在看不了图，做不了电脑上的操作。请告诉管理员。");
+                    await EndAsync(false, "no_vision", "模型现在看不了图，做不了电脑上的操作。请告诉管理员。");
                     return;
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
                 {
                     logger.LogWarning(ex, "电脑助手：模型服务出错");
-                    await EndAsync(false, "模型服务现在连不上，先停下。过一会儿再试。");
+                    await EndAsync(false, "model_down", "模型服务现在连不上，先停下。过一会儿再试。");
                     return;
                 }
                 var step = PcRules.Parse(reply);
@@ -81,10 +110,12 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                     logger.LogWarning("电脑助手：模型的回话读不懂：{Reply}", PcRules.Clip(reply, 200));
                     if (++bad >= PcRules.MaxBadInARow)
                     {
-                        await EndAsync(false, "模型这一步的回话读不懂，我先停下。换个说法再试一次。");
+                        await EndAsync(false, "bad_reply", "模型这一步的回话读不懂，我先停下。换个说法再试一次。");
                         return;
                     }
-                    history.Add("（这一步的回话格式不对，没有执行。只输出一行 JSON）");
+                    history.Add(PcRules.LooksCut(reply)
+                        ? "（这一步的回话太长，写到一半被截断了，没有执行。要打的字多就分几步打，一步少打一点；只输出一行 JSON）"
+                        : "（这一步的回话格式不对，没有执行。只输出一行 JSON）");
                     continue;
                 }
                 bad = 0;
@@ -94,26 +125,27 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                 lastSig = sig;
                 if (same >= PcRules.MaxSameInARow && step.Kind is not ("done" or "fail" or "ask"))
                 {
-                    await EndAsync(false, $"「{step.Say}」连着做了 {same} 次都没有变化，我先停下。你看一下屏幕上是什么情况。");
+                    await EndAsync(false, "same_step", $"「{step.Say}」连着做了 {same} 次都没有变化，我先停下。你看一下屏幕上是什么情况。");
                     return;
                 }
 
                 switch (step.Kind)
                 {
                     case "done":
-                        await EndAsync(true, step.Text.Length > 0 ? step.Text : "做完了。");
+                        await EndAsync(true, "done", step.Text.Length > 0 ? step.Text : "做完了。");
                         return;
                     case "fail":
-                        await EndAsync(false, step.Text.Length > 0 ? step.Text : "这件事我做不了。");
+                        await EndAsync(false, "fail", step.Text.Length > 0 ? step.Text : "这件事我做不了。");
                         return;
                     case "ask":
                     {
                         var askId = Guid.NewGuid().ToString("N");
                         await StepAsync(n, step.Say, "doing");
-                        var answer = await NeedAsync(new { id = askId, op = "ask", text = step.Text }, askId, 300);
-                        if (answer is null)
+                        var asked = await NeedAsync(new { id = askId, op = "ask", text = step.Text }, askId, TimeSpan.FromSeconds(300));
+                        if (asked.Reply is not { } answer)
                         {
-                            await EndAsync(false, "等了 5 分钟没有回答，我先停下。");
+                            if (acks && !asked.Seen) await GoneAsync();
+                            else await EndAsync(false, "ask_timeout", "等了 5 分钟没有回答，我先停下。");
                             return;
                         }
                         history.Add($"问用户：{step.Text} → 用户回答：{PcRules.Clip((answer.Text ?? "").Trim(), 300)}");
@@ -142,10 +174,11 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                 {
                     var confirmId = Guid.NewGuid().ToString("N");
                     await StepAsync(n, step.Say, "doing");
-                    var yes = await NeedAsync(new { id = confirmId, op = "confirm", text = step.Say }, confirmId, 120);
-                    if (yes is null)
+                    var agreed = await NeedAsync(new { id = confirmId, op = "confirm", text = step.Say }, confirmId, TimeSpan.FromSeconds(120));
+                    if (agreed.Reply is not { } yes)
                     {
-                        await EndAsync(false, $"「{step.Say}」要你同意才做，等了 2 分钟没有回应，我先停下。");
+                        if (acks && !agreed.Seen) await GoneAsync();
+                        else await EndAsync(false, "confirm_timeout", $"「{step.Say}」要你同意才做，等了 2 分钟没有回应，我先停下。");
                         return;
                     }
                     if (!yes.Ok)
@@ -157,27 +190,41 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                     confirmed = true;
                 }
                 await StepAsync(n, step.Say, "doing");
-                var actId = Guid.NewGuid().ToString("N");
-                var acted = await NeedAsync(new
+                // 打字切成小段，一段一段交过去：桌面端是一个字一个字打的，一长段一次交过去要打半分钟，等不到回话；
+                // 分开以后每段两三秒回一次话，用户动鼠标、按 Esc 也能在段和段之间停下
+                var parts = step.Kind == "type" ? PcRules.TypeChunks(step.Text) : [step.Text];
+                var keys = step.Kind == "key" && PcRules.NormalizeKeys(step.Keys) is { } ks ? string.Join("+", ks) : "";
+                PcBridge.Reply? acted = null;
+                var typed = 0;
+                for (var i = 0; i < parts.Count; i++)
                 {
-                    id = actId, op = "act", kind = step.Kind, x = step.X, y = step.Y, text = step.Text,
-                    keys = step.Kind == "key" && PcRules.NormalizeKeys(step.Keys) is { } ks ? string.Join("+", ks) : "",
-                    direction = step.Direction, amount = step.Amount, enter = step.Enter,
-                }, actId, 30);
-                if (acted is null)
-                {
-                    await EndAsync(false, "桌面端没有回应，我先停下。");
-                    return;
+                    var actId = Guid.NewGuid().ToString("N");
+                    var got = await NeedAsync(new
+                    {
+                        id = actId, op = "act", kind = step.Kind, x = step.X, y = step.Y, text = parts[i], keys,
+                        direction = step.Direction, amount = step.Amount, enter = step.Enter && i == parts.Count - 1,
+                    }, actId, ActWithin);
+                    if (got.Reply is null)
+                    {
+                        await StepAsync(n, step.Say, "failed");
+                        if (!got.Seen) await GoneAsync();
+                        else await EndAsync(false, "act_slow", $"「{step.Say}」这一步等了 {(int)ActWithin.TotalSeconds} 秒，这台电脑还没做完，我先停下。屏幕上可能还在动，等它停了你看一下做到哪了。");
+                        return;
+                    }
+                    acted = got.Reply;
+                    if (acted.Moved || !acted.Ok) break;
+                    typed += parts[i].Length;
                 }
+                if (acted is null) continue;        // 不会到这里：至少有一段
                 if (acted.Moved)
                 {
                     await StepAsync(n, step.Say, "skipped");
-                    await EndAsync(false, "你动了鼠标，我先停下了。要接着做就再说一遍。");
+                    await EndAsync(false, "user_moved", "你动了鼠标，我先停下了。要接着做就再说一遍。");
                     return;
                 }
                 if (!acted.Ok)
                 {
-                    history.Add($"{step.Say} → 没做成：{PcRules.Clip(acted.Error ?? "桌面端没做成", 100)}");
+                    history.Add($"{step.Say} → {(typed > 0 ? $"只打出了前 {typed} 个字，后面的" : "")}没做成：{PcRules.Clip(acted.Error ?? "桌面端没做成", 100)}");
                     await StepAsync(n, step.Say, "failed");
                     continue;
                 }
@@ -192,7 +239,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
         {
             // 留一条记录：谁、让它做什么、做了哪几步、结果（截屏不留）
             await audit.WriteAsync(new AuditEntry("pc.run", ok ? AuditResult.Success : AuditResult.Failed, UserId: me.UserId, Username: me.Username, CompanyId: me.CompanyId,
-                Detail: new { task = PcRules.Clip(task, 300), steps = history.Take(60).ToList(), outcome = PcRules.Clip(outcome, 300) }, Ip: me.Ip), CancellationToken.None);
+                Detail: new { task = PcRules.Clip(task, 300), steps = history.TakeLast(60).ToList(), outcome = PcRules.Clip(outcome, 300), why, loops, done, seconds = (int)clock.Elapsed.TotalSeconds }, Ip: me.Ip), CancellationToken.None);
         }
     }
 }

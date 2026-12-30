@@ -16,6 +16,19 @@ public static class PcRules
     public const int MaxSameInARow = 3;
     /// <summary>回话连着几次读不懂就停。</summary>
     public const int MaxBadInARow = 2;
+    /// <summary>模型一步的回话最长多少（够写二十来行字；再长的让它分几步打）。</summary>
+    public const int ReplyTokens = 800;
+    /// <summary>打字一次交给桌面端多少个字。桌面端是一个字一个字打的，一长段一次交过去要打半分钟，
+    /// 这半分钟里服务器听不到回话、用户也停不下来；分成小段，每段两三秒就回一次话。</summary>
+    public const int TypeChunk = 200;
+    /// <summary>一件事发给那台电脑后，多少秒之内要听到「收到了」；听不到就是联系不上了。</summary>
+    public const int SeenSeconds = 20;
+    /// <summary>那边收到之后，截屏最多等多少秒。</summary>
+    public const int ShotSeconds = 40;
+    /// <summary>那边收到之后，点一下、打一段字、按键最多等多少秒。</summary>
+    public const int ActSeconds = 60;
+    /// <summary>截屏没截成（那边回了「没成」）最多截几次。</summary>
+    public const int ShotTries = 3;
 
     /// <summary>一步动作。Kind：click 点 / double 双击 / right 右键 / type 打字 / key 按键 / scroll 滚动 / wait 等一下 / ask 问用户 / done 做完了 / fail 做不了。
     /// X、Y 是 0–1000 的比例（没有就是 -1）。Say 是给用户看的一句话。</summary>
@@ -48,6 +61,7 @@ public static class PcRules
         6. 发送、删除、提交、付款、卸载这类动作照常输出，系统会先问用户同不同意。
         7. 同一步做了没有效果，换个办法，不要原样再做；换了还不行就用 fail 说清楚卡在哪。
         8. 用户要的事做完了就用 done，不要多做用户没要的事。
+        9. 要打的字很长（一大段代码、一长篇文字）就分几步打，一步最多二十行左右，打完一段再打下一段。
         """;
 
     /// <summary>这一轮交给模型的话：要做的事、做过的步骤（太多只留最近的）。</summary>
@@ -89,7 +103,8 @@ public static class PcRules
             if (kind is "finish" or "finished") kind = "done";
             if (!Kinds.Contains(kind)) return null;
             int x = Num(root, "x"), y = Num(root, "y");
-            var text = Str(root, "text");
+            // 要打的字原样留着：开头的空格是代码的缩进，结尾的换行是要按的回车，去掉了打出来就不对
+            var text = kind == "type" && root.TryGetProperty("text", out var raw) && raw.ValueKind == JsonValueKind.String ? raw.GetString() ?? "" : Str(root, "text");
             var keys = Str(root, "keys");
             var say = Str(root, "say");
             if (kind is "click" or "double" or "right" && (x < 0 || y < 0 || x > 1000 || y > 1000)) return null;
@@ -105,6 +120,35 @@ public static class PcRules
             return new Step(kind, Clip(say, 80), x, y, text, keys, dir, amount, enter);
         }
         catch (JsonException) { return null; }
+    }
+
+    /// <summary>回话是不是写到一半被截断了（有开头的花括号，结尾却不是花括号）：多半是一步里要打的字太长。</summary>
+    public static bool LooksCut(string? reply)
+    {
+        if (string.IsNullOrWhiteSpace(reply)) return false;
+        var s = Regex.Replace(reply, @"<think>.*?</think>", "", RegexOptions.Singleline).TrimEnd().TrimEnd('`').TrimEnd();
+        return s.Contains('{') && !s.EndsWith('}');
+    }
+
+    /// <summary>把要打的一长段字切成小段（每段最多 max 个字），一段一段交给桌面端打。
+    /// 尽量在换行后面断开；不把一个字（表情这类占两个位置的）从中间切开。连起来和原文一样（只是 \r\n 统一成 \n）。</summary>
+    public static IReadOnlyList<string> TypeChunks(string text, int max = TypeChunk)
+    {
+        var s = text.Replace("\r\n", "\n");
+        max = Math.Max(2, max);
+        var parts = new List<string>();
+        var at = 0;
+        while (s.Length - at > max)
+        {
+            var end = at + max;
+            var nl = s.LastIndexOf('\n', end - 1, max / 2);
+            if (nl >= at) end = nl + 1;
+            else if (char.IsHighSurrogate(s[end - 1])) end--;
+            parts.Add(s[at..end]);
+            at = end;
+        }
+        if (at < s.Length) parts.Add(s[at..]);
+        return parts;
     }
 
     private static string Default(string kind, string text, string keys) => kind switch

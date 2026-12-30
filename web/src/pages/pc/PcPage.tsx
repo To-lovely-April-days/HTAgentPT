@@ -2,6 +2,7 @@
 // 在这里说一件事，助手就在这台电脑上一步一步做。
 // 谁干什么：公司服务器上的助手看着截屏决定每一步（/api/pc/run 这条流）；这一页把每一步交给桌面端去做
 // （/__rtqen/pc/… 是桌面端本机才有的地址），做完把结果送回去（/api/pc/reply）。
+// 每收到一件要做的事，先回一声「收到了」（/api/pc/seen）：服务器靠它分清「这台电脑联系不上了」和「这一步做得慢」。
 // 发送、删除、提交这类，服务器会先发来「要问用户」，在这里点了同意才做。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -28,6 +29,24 @@ async function local(name: string, body?: unknown): Promise<LocalReply> {
 const tryLocal = (name: string, body: unknown): Promise<LocalReply> =>
   local(name, body).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : '桌面端没有回应' }));
 
+/** 回一声「收到了」。只是报个信，送不到也不管（服务器等不到会自己说联系不上）。 */
+const seen = (id: string) => { void post('/api/pc/seen', { id }).catch(() => {}); };
+
+/** 把一步的结果送回服务器；一次没送到隔一会儿再送，送了三次都不行返回 false（网络断了，或者登录过期了）。
+ *  服务器说「这一步已经过了」（404）不算送不到：那头已经不等了，再送也没用。 */
+async function sendReply(body: Record<string, unknown>, signal?: AbortSignal): Promise<boolean> {
+  for (let i = 0; i < 3; i++) {
+    if (signal?.aborted) return true;
+    try { await post('/api/pc/reply', body); return true; }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 404) return true;
+      await new Promise((r) => setTimeout(r, 600));
+    }
+  }
+  return false;
+}
+const LOST = '这一步的结果送不回公司服务器（网络断了，或者登录过期了），这件事先停下。重新打开 RTQEN 再试。';
+
 const STATE_ICON: Record<StepRow['state'], string> = { doing: 'cursor', done: 'check', skipped: 'x', failed: 'warn' };
 const STATE_NOTE: Record<StepRow['state'], string> = { doing: '', done: '', skipped: '没有做', failed: '没做成' };
 
@@ -42,6 +61,7 @@ export default function PcPage() {
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [answer, setAnswer] = useState('');
   const abort = useRef<AbortController | null>(null);
+  const lost = useRef(false);   // 结果送不回服务器了：停下来时说这个，不说「已经停下了」
   const logEnd = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -90,19 +110,27 @@ export default function PcPage() {
     setRunning(true); setSteps([]); setResult(null); setPrompt(null); setAsked(what); setTask('');
     input.current?.blur();
     let ended = false;
+    lost.current = false;
+    // 结果送不回去：记一笔再停，收尾时照实说
+    const back = async (body: Record<string, unknown>) => {
+      if (await sendReply(body, ac.signal)) return;
+      lost.current = true;
+      ac.abort();
+    };
     try {
       await tryLocal('working', { on: true });
-      for await (const ev of sse('/api/pc/run', { what }, ac.signal)) {
+      for await (const ev of sse('/api/pc/run', { what, ack: true }, ac.signal)) {
         const p = (ev.payload ?? {}) as Record<string, unknown>;
         if (ev.kind === 'need') {
           const id = String(p.id ?? '');
           const op = String(p.op ?? '');
+          seen(id);
           if (op === 'shot') {
             const r = await tryLocal('shot', {});
-            await post('/api/pc/reply', { id, ok: !!r.ok, error: r.error ?? null, image: r.image ?? null }).catch(() => {});
+            await back({ id, ok: !!r.ok, error: r.error ?? null, image: r.image ?? null });
           } else if (op === 'act') {
             const r = await tryLocal('act', { kind: p.kind, x: p.x, y: p.y, text: p.text, enter: p.enter, keys: p.keys, direction: p.direction, amount: p.amount });
-            await post('/api/pc/reply', { id, ok: !!r.ok, error: r.error ?? null, moved: !!r.moved }).catch(() => {});
+            await back({ id, ok: !!r.ok, error: r.error ?? null, moved: !!r.moved });
           } else if (op === 'confirm' || op === 'ask') {
             // 要用户点同意、或回答一句话：显示出来等他，流先不往下走（服务器在等这个编号的回话）
             setAnswer('');
@@ -119,9 +147,10 @@ export default function PcPage() {
           setResult({ ok: false, text: String(p.message ?? '出错了，这件事中断了。') });
         }
       }
-      if (!ended) setResult({ ok: false, text: '连接断了，这件事没做完。' });
+      if (!ended) setResult({ ok: false, text: lost.current ? LOST : '连接断了，这件事没做完。' });
     } catch (e) {
-      if (ac.signal.aborted) setResult({ ok: false, text: '已经停下了。' });
+      if (lost.current) setResult({ ok: false, text: LOST });
+      else if (ac.signal.aborted) setResult({ ok: false, text: '已经停下了。' });
       else setResult({ ok: false, text: e instanceof ApiError ? e.message : '连接断了，这件事没做完。' });
     } finally {
       setRunning(false);
@@ -143,7 +172,9 @@ export default function PcPage() {
     if (!pr) return;
     setPrompt(null);
     await tryLocal('resync', {});
-    await post('/api/pc/reply', pr.kind === 'confirm' ? { id: pr.id, ok } : { id: pr.id, ok: true, text: answer.trim() }).catch(() => {});
+    if (await sendReply(pr.kind === 'confirm' ? { id: pr.id, ok } : { id: pr.id, ok: true, text: answer.trim() }, abort.current?.signal)) return;
+    lost.current = true;
+    abort.current?.abort();
   };
 
   if (ready !== 'ok') {
