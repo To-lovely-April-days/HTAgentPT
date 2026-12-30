@@ -9,17 +9,22 @@ namespace HT.Agent.Infrastructure.Services;
 
 /// <summary>「商机线索」：每天用系统自己的联网搜索，按关键词搜最近一个月的招标、采购、采购意向、环评公告，
 /// 把搜到的标题和摘要交给模型判断是不是真线索、抽出谁要买、买什么、在哪、哪天发的，存成一张单子给销售看。
-/// 不直接去招标网站取（它们不收程序的访问，见 LeadRules）；也不打开搜到的网页，只用搜索引擎给的标题和摘要，点开看原文是人去点。
+/// 不直接去招标网站取（它们不收程序的访问，见 LeadRules）。判是不是线索只用搜索引擎给的标题和摘要；
+/// 公告日期先从网址、标题、摘要里认，认不出来才打开那一个网页读它的发布日期（只为认日期，一轮最多开 60 个，不读正文给模型）。
+/// 为什么要这么认真认日期：搜索引擎的「最近一个月」是按它自己记的网页时间筛的，十年前的旧公告照样混进来（用户 2026-12-30 发来的截图里就有一条）。
+/// 公告日期超过 60 天的不收；都试过了还认不出日期的照样收，但标明没认出日期、排在最后，不当成新的。
 /// 每天一轮（LeadWorker 到点来叫）：搜一次隔 5 秒，一轮最多判 150 条。存成一个文件（leads/leads.json），重启不用重搜。
 /// 搜索引擎没回应、模型没判出来都记下原因，页面上照实说，已经找到的照旧显示。</summary>
-public sealed class LeadService(SearxClient searx, IChatModelClient chat, IRuntimeConfig config, IFileStorage storage, ILogger<LeadService> logger)
+public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatModelClient chat, IRuntimeConfig config, IFileStorage storage, ILogger<LeadService> logger)
 {
-    /// <summary>一条线索。Type 见 LeadRules.Types；Date 是公告日期（2026-12-03，没认出来是空）；SiteKind 是 official / aggregator / other。</summary>
+    /// <summary>一条线索。Type 见 LeadRules.Types；Date 是公告日期（2026-12-03，没认出来是空）；SiteKind 是 official / aggregator / other。
+    /// DateBy 是日期从哪认的：url 网址 / text 标题和摘要 / page 原文 / none 都试过了没认出来；空的是还没核过（改这条规则之前存的，或者这一轮开网页的名额用完了），下一轮会核。</summary>
     public sealed record Lead(string Id, string Type, string Title, string Buyer, string Item, string Region, string Date, string Budget,
-        string Url, string Site, string SiteKind, string Keyword, DateTimeOffset FoundAt);
+        string Url, string Site, string SiteKind, string Keyword, DateTimeOffset FoundAt, string? DateBy = null);
 
-    /// <summary>上一轮的情况：LastOk 上次找成的时间，LastTry 上次去找的时间，Error 没找成的原因，Added 上一轮新找到几条，EnginesDown 没回应的搜索引擎。</summary>
-    public sealed record RunStatus(DateTimeOffset? LastOk, DateTimeOffset? LastTry, string? Error, int Added, List<string> EnginesDown);
+    /// <summary>上一轮的情况：LastOk 上次找成的时间，LastTry 上次去找的时间，Error 没找成的原因，Added 上一轮新找到几条，EnginesDown 没回应的搜索引擎，
+    /// Dropped 上一轮因为公告日期太早没收、或者从已有的里清掉的条数。</summary>
+    public sealed record RunStatus(DateTimeOffset? LastOk, DateTimeOffset? LastTry, string? Error, int Added, List<string> EnginesDown, int Dropped = 0);
 
     private sealed class State
     {
@@ -35,6 +40,9 @@ public sealed class LeadService(SearxClient searx, IChatModelClient chat, IRunti
     /// <summary>一轮最多交给模型判这么多条；一次判这么多条。</summary>
     private const int MaxJudgePerRun = 150;
     private const int Batch = 12;
+    /// <summary>一轮里为了认日期最多打开这么多个新搜到的网页；复查已有的线索最多花这么久（没核完的下一回接着核）。</summary>
+    private const int MaxOpenPerRun = 60;
+    private static readonly TimeSpan RecheckBudget = TimeSpan.FromMinutes(8);
     private static readonly TimeSpan Every = TimeSpan.FromHours(20);
     private static readonly TimeSpan RetryAfter = TimeSpan.FromHours(2);
     /// <summary>手动点「现在找一次」，离上一次不到这么久就不找。</summary>
@@ -58,13 +66,19 @@ public sealed class LeadService(SearxClient searx, IChatModelClient chat, IRunti
 
     public async Task<RunStatus> StatusAsync(CancellationToken ct) => (await LoadAsync(ct)).Status ?? new RunStatus(null, null, null, 0, []);
 
-    /// <summary>到点了就找一轮：上次找成不到 20 小时的不找；上次没找成的，过 2 小时再试。返回这次有没有去找。</summary>
+    /// <summary>到点了就找一轮：上次找成不到 20 小时的不找；上次没找成的，过 2 小时再试。返回这次有没有去找。
+    /// 没到点、但已有的线索里有日期还没核过的，就只核日期、清掉太早的，不去搜。</summary>
     public async Task<bool> RefreshIfDueAsync(CancellationToken ct)
     {
         if (!await EnabledAsync(ct)) return false;
-        var st = (await LoadAsync(ct)).Status;
-        if (st?.LastTry is { } tried && DateTimeOffset.UtcNow - tried < (st.Error is null ? Every : RetryAfter)) return false;
-        return await RunOnceAsync(ct);
+        var cur = await LoadAsync(ct);
+        var st = cur.Status;
+        if (st?.LastTry is { } tried && DateTimeOffset.UtcNow - tried < (st.Error is null ? Every : RetryAfter))
+        {
+            if ((cur.Leads ?? []).Any(l => string.IsNullOrEmpty(l.DateBy))) await RunOnceAsync(search: false, ct);
+            return false;
+        }
+        return await RunOnceAsync(search: true, ct);
     }
 
     /// <summary>现在能不能手动找一轮：能就返回 null；正在找、或者离上一次不到半小时，返回原因。</summary>
@@ -78,30 +92,94 @@ public sealed class LeadService(SearxClient searx, IChatModelClient chat, IRunti
         return null;
     }
 
-    /// <summary>手动找一轮（要一两分钟）。先用 WhyNotNowAsync 看能不能找。</summary>
+    /// <summary>手动找一轮（要几分钟）。先用 WhyNotNowAsync 看能不能找。</summary>
     public async Task RefreshNowAsync(CancellationToken ct)
     {
-        if (await WhyNotNowAsync(ct) is null) await RunOnceAsync(ct);
+        if (await WhyNotNowAsync(ct) is null) await RunOnceAsync(search: true, ct);
     }
 
-    private async Task<bool> RunOnceAsync(CancellationToken ct)
+    private async Task<bool> RunOnceAsync(bool search, CancellationToken ct)
     {
         if (!await runGate.WaitAsync(0, ct)) return false;
-        try { await RunAsync(ct); return true; }
+        try { await RunAsync(search, ct); return true; }
         finally { runGate.Release(); }
     }
 
-    private async Task RunAsync(CancellationToken ct)
+    /// <summary>打开原文读公告日期。打不开（要登录、被拦、超时、是 PDF、地址不对）、读不出来都返回空：这一步是顺带的，哪一个网页出什么岔子都不能让这一轮停下。
+    /// 一个网页最多等 12 秒，只读前 40 万个字（发布时间都写在前面；整页几兆的拿去抽正文太慢）。</summary>
+    private async Task<string> PageDateAsync(string url, DateOnly today, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            var raw = await fetcher.FetchRawAsync(url, cts.Token);
+            if (raw.Note is not null || raw.Html.Length == 0) return "";
+            var html = raw.Html.Length > 400_000 ? raw.Html[..400_000] : raw.Html;
+            return LeadRules.PageDate(html, WebText.Extract(html).Text, today);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            logger.LogDebug("商机线索：打开 {Url} 读日期没成：{Why}", url, e.Message);
+            return "";
+        }
+    }
+
+    /// <summary>已有的线索里日期还没核过的（改规则之前存的，或者上一轮开网页的名额用完了的），核一遍：
+    /// 网址里有日期就用网址的；标题写着前年或更早的年份就按那年算；不然打开原文读，读到了用原文的；都没有就保留原来的日期，原来也没有的记成「没认出来」。
+    /// 最多花 RecheckBudget 这么久，没核完的原样留着下一回再核。返回核过的单子和核了几条。</summary>
+    private async Task<(List<Lead> Leads, int Checked, int ByUrl, int ByPage, int Unknown)> RecheckAsync(IReadOnlyList<Lead> leads, DateOnly today, CancellationToken ct)
+    {
+        var started = DateTimeOffset.UtcNow;
+        var list = new List<Lead>(leads.Count);
+        int done = 0, byUrl = 0, byPage = 0, unknown = 0;
+        foreach (var l in leads)
+        {
+            if (!string.IsNullOrEmpty(l.DateBy) || DateTimeOffset.UtcNow - started > RecheckBudget) { list.Add(l); continue; }
+            done++;
+            var g = LeadRules.GuessDate(l.Url, l.Title, null, null, today);
+            if (g.By is "url" or "title") { byUrl++; list.Add(l with { Date = g.Date, DateBy = g.By }); continue; }
+            if (done > 1) await Task.Delay(300, ct);
+            var page = await PageDateAsync(l.Url, today, ct);
+            if (page.Length > 0) { byPage++; list.Add(l with { Date = page, DateBy = "page" }); continue; }
+            // 原来记的日期在今天以后（多半是把截止日期当成了公告日期）：不算数
+            var had = DateOnly.TryParseExact(l.Date, "yyyy-MM-dd", out var old) && old <= today.AddDays(1) ? l.Date : "";
+            var keep = had.Length > 0 ? had : g.Date;
+            if (keep.Length == 0) unknown++;
+            list.Add(l with { Date = keep, DateBy = keep.Length > 0 ? "text" : "none" });
+        }
+        return (list, done, byUrl, byPage, unknown);
+    }
+
+    /// <summary>search 为假时只核已有线索的日期、清掉太早的，不去搜也不问模型。</summary>
+    private async Task RunAsync(bool search, CancellationToken ct)
     {
         var cur = await LoadAsync(ct);
-        var leads = cur.Leads ?? [];
+        var stored = cur.Leads ?? [];
         var seen = new HashSet<string>(cur.Seen ?? []);
-        foreach (var l in leads) seen.Add(l.Id);
-        var titles = leads.Select(l => LeadRules.TitleKey(l.Title)).ToHashSet();
+        foreach (var l in stored) seen.Add(l.Id);          // 清掉的也留在「判过的」里，下次搜到不再收
+        var titles = stored.Select(l => LeadRules.TitleKey(l.Title)).ToHashSet();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));     // 按北京时间算「今天」
+
+        // 0. 已有的线索里日期还没核过的，先核一遍
+        var (leads, rechecked, byUrl, byPage, unknown) = await RecheckAsync(stored, today, ct);
+        if (rechecked > 0)
+            logger.LogInformation("商机线索：复查了已有的 {N} 条的公告日期：按网址或标题认出 {Url} 条，打开原文认出 {Page} 条，还是没认出 {Unknown} 条",
+                rechecked, byUrl, byPage, unknown);
+        var prev = cur.Status;
+        if (!search)
+        {
+            var kept = Sorted(leads, today);
+            var cleared = leads.Count - kept.Count;
+            var after = new State { Leads = kept, Seen = seen.Take(KeepSeen).ToList(), Status = (prev ?? new RunStatus(null, null, null, 0, [])) with { Dropped = cleared } };
+            await SaveAsync(after, ct);
+            logger.LogInformation("商机线索：这一回只核日期，清掉公告日期太早的 {Dropped} 条，现在共 {Total} 条", cleared, kept.Count);
+            return;
+        }
+
         var url = await config.GetStringAsync(ConfigKeys.SearxUrl, "http://searxng:8080", ct);
         var engines = await config.GetStringAsync(ConfigKeys.SearxEngines, AssistantService.DefaultSearxEngines, ct);
         var keywords = await KeywordsAsync(ct);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));     // 按北京时间算「今天」
 
         // 1. 搜：每个关键词 × 每种说法，只要最近一个月的
         var found = new List<(string Id, string Keyword, SearxClient.Hit Hit, string Host)>();
@@ -143,6 +221,8 @@ public sealed class LeadService(SearxClient searx, IChatModelClient chat, IRunti
         foreach (var left in found.Where(x => !picked.Contains(x.Id))) seen.Remove(left.Id);      // 这一轮没排上的，下一轮再判
         var added = new List<Lead>();
         var judgeFailed = 0;
+        var opened = 0;
+        var tooOld = 0;
         var now = DateTimeOffset.UtcNow;
         for (var at = 0; at < todo.Count; at += Batch)
         {
@@ -177,29 +257,48 @@ public sealed class LeadService(SearxClient searx, IChatModelClient chat, IRunti
                 if (!judged.Contains(i + 1)) { seen.Remove(f.Id); continue; }      // 模型漏了这一条，下一轮再判
                 var v = verdicts.First(x => x.N == i + 1);
                 if (v.Type == "none") continue;
-                var date = v.Date.Length > 0 ? v.Date : LeadRules.FindDate(f.Hit.Snippet);
-                if (LeadRules.TooOld(date, today)) continue;
-                added.Add(new Lead(f.Id, v.Type, LeadRules.Clip(f.Hit.Title, 160), v.Buyer, v.Item, v.Region, date, v.Budget,
-                    f.Hit.Url, f.Host, LeadRules.SiteKind(f.Host), f.Keyword, now));
+                // 公告日期：网址、标题、摘要里认不出来的，打开原文读（一轮最多开 MaxOpenPerRun 个；名额用完的先记成没核过，下一回再核）
+                var g = LeadRules.GuessDate(f.Hit.Url, f.Hit.Title, f.Hit.Snippet, v.Date, today);
+                if (g.By.Length == 0 && opened < MaxOpenPerRun)
+                {
+                    if (opened++ > 0) await Task.Delay(300, ct);
+                    var page = await PageDateAsync(f.Hit.Url, today, ct);
+                    g = page.Length > 0 ? new LeadRules.DateGuess(page, "page") : new LeadRules.DateGuess("", "none");
+                }
+                if (LeadRules.TooOld(g.Date, today)) { tooOld++; continue; }
+                added.Add(new Lead(f.Id, v.Type, LeadRules.Clip(f.Hit.Title, 160), v.Buyer, v.Item, v.Region, g.Date, v.Budget,
+                    f.Hit.Url, f.Host, LeadRules.SiteKind(f.Host), f.Keyword, now, g.By));
             }
         }
 
-        // 3. 存：公告日期新的在前，没日期的按找到的时间排在它那天；太早的清掉
-        var all = leads.Concat(added).Where(l => !LeadRules.TooOld(l.Date, today.AddDays(-30)))
-            .OrderByDescending(l => l.Date.Length > 0 ? l.Date : l.FoundAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd"), StringComparer.Ordinal)
-            .ThenByDescending(l => l.FoundAt).Take(Keep).ToList();
-        var prev = cur.Status;
+        // 3. 存：公告日期新的在前，没认出日期的排在最后；太早的清掉
+        var all = Sorted(leads.Concat(added), today);
+        var dropped = tooOld + (leads.Count + added.Count - all.Count);
         var next = new State
         {
             Leads = all,
             Seen = seen.Take(KeepSeen).ToList(),
-            Status = new RunStatus(error is null ? now : prev?.LastOk, now, error, added.Count, down.OrderBy(x => x).ToList()),
+            Status = new RunStatus(error is null ? now : prev?.LastOk, now, error, added.Count, down.OrderBy(x => x).ToList(), dropped),
         };
+        await SaveAsync(next, ct);
+        if (error is null)
+            logger.LogInformation("商机线索：搜了 {Searched} 次，新网页 {Found} 个，判出线索 {Added} 条（其中没认出日期 {NoDate} 条，为认日期打开原文 {Opened} 个），公告日期太早没收或清掉 {Dropped} 条，现在共 {Total} 条",
+                searched, found.Count, added.Count, added.Count(l => l.Date.Length == 0), opened, dropped, all.Count);
+        else logger.LogWarning("商机线索：这一轮没找成（{Why}），新判出 {Added} 条", error, added.Count);
+    }
+
+    /// <summary>要留下的线索，排好：公告日期新的在前，没认出日期的排在最后（按找到的时间）；已有的里公告日期太早的清掉，最多留 Keep 条。</summary>
+    private static List<Lead> Sorted(IEnumerable<Lead> leads, DateOnly today)
+        => leads.Where(l => !LeadRules.TooOld(l.Date, today.AddDays(-30)))
+            .OrderByDescending(l => l.Date.Length > 0)
+            .ThenByDescending(l => l.Date, StringComparer.Ordinal)
+            .ThenByDescending(l => l.FoundAt).Take(Keep).ToList();
+
+    private async Task SaveAsync(State next, CancellationToken ct)
+    {
         using (var ms = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(next, Json)))
             await storage.SaveAtAsync(Key, ms, ct);
         state = next;
-        if (error is null) logger.LogInformation("商机线索：搜了 {Searched} 次，新网页 {Found} 个，判出线索 {Added} 条，现在共 {Total} 条", searched, found.Count, added.Count, all.Count);
-        else logger.LogWarning("商机线索：这一轮没找成（{Why}），新判出 {Added} 条", error, added.Count);
     }
 
     private async Task<State> LoadAsync(CancellationToken ct)

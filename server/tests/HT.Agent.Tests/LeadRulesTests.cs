@@ -56,6 +56,96 @@ public class LeadRulesTests
         Assert.False(LeadRules.TooOld("", today));
     }
 
+    private static readonly DateOnly Today = new(2026, 12, 30);
+
+    [Theory]
+    // 政府网站常见的几种地址
+    [InlineData("http://www.zhangzhou.gov.cn/cms/html/zzsrmzf/2016-03-21/1234567.html", "2016-03-21")]
+    [InlineData("https://sthjj.dongying.gov.cn/art/2026/12/3/art_1234_567890.html", "2026-12-03")]
+    [InlineData("https://www.mee.gov.cn/xxgk/gs/201603/t20160321_333333.html", "2016-03-21")]
+    [InlineData("https://www.njtech.edu.cn/2026/1205/c1234a56789/page.htm", "2026-12-05")]
+    [InlineData("http://www.xinhuanet.com/2019-07/08/c_1124722933.htm", "2019-07-08")]
+    [InlineData("https://ggzy.example.gov.cn/jyxx/20261211/abcd.html", "2026-12-11")]
+    // 没有日期的、不像日期的、问号后面的、还没到的日子，都不认
+    [InlineData("https://www.okcis.cn/a/1.html", "")]
+    [InlineData("https://www.gd.gov.cn/content/post_4123456.html", "")]
+    [InlineData("https://gs.bidcenter.com.cn/news-312345678-1.html", "")]
+    [InlineData("https://x.gov.cn/info/1042/20261340.htm", "")]
+    [InlineData("https://x.gov.cn/view.html?v=20160321", "")]
+    [InlineData("https://x.gov.cn/2027/0301/a.html", "")]
+    [InlineData("不是网址", "")]
+    public void 网址里的日期(string url, string date) => Assert.Equal(date, LeadRules.UrlDate(url, Today));
+
+    [Fact]
+    public void 标题和摘要里的日期()
+    {
+        // 摘要开头是搜索引擎标的网页时间
+        Assert.Equal("2026-12-03", LeadRules.TextDate("反应釜采购公告", "2026年12月3日 - 开标时间2026年12月25日", "", Today));
+        Assert.Equal("2026-12-23", LeadRules.TextDate("反应釜采购公告", "7天前 - 为保证此次审查工作的严肃性", "", Today));
+        Assert.Equal("2026-12-29", LeadRules.TextDate("反应釜采购公告", "昨天 - 现对项目进行公示", "", Today));
+        Assert.Equal("2026-12-30", LeadRules.TextDate("反应釜采购公告", "3小时前 - 现对项目进行公示", "", Today));
+        Assert.Equal("2016-12-30", LeadRules.TextDate("反应釜采购公告", "10年前 - 现对项目进行公示", "", Today));
+        // 正文里的「三天前」不是网页的时间
+        Assert.Equal("", LeadRules.TextDate("反应釜采购公告", "该公司 3天前 发布了公告", "", Today));
+        // 模型给的日期：摘要里真有才认；它自己编的不认
+        Assert.Equal("2026-12-09", LeadRules.TextDate("环评公示", "公示期为 2026-12-09 至 2026-12-22", "2026-12-09", Today));
+        Assert.Equal("", LeadRules.TextDate("环评公示", "现对项目环境影响评价信息进行二次公示", "2026-12-29", Today));
+        Assert.Equal("2016-03-21", LeadRules.TextDate("环评公示", "漳州市环保局 2016年3月21日", "2026-12-29", Today));
+        // 只有以后的日期（截止日期）不算公告日期；有几个就取不晚于今天的最新一个
+        Assert.Equal("", LeadRules.TextDate("招标公告", "投标截止时间为2027年1月15日", "", Today));
+        Assert.Equal("2026-12-10", LeadRules.TextDate("招标公告", "根据2019年1月1日施行的办法，现于2026年12月10日公告，截止2027年1月15日", "", Today));
+    }
+
+    [Fact]
+    public void 标题里的年份()
+    {
+        Assert.Equal(2019, LeadRules.TitleYear("某某大学2019年度实验设备采购项目招标公告"));
+        Assert.Equal(2024, LeadRules.TitleYear("2023-2024年反应釜框架协议采购"));
+        Assert.Equal(0, LeadRules.TitleYear("漳州常山美德化工有限公司年产高碘酸钠20吨、感光胶100吨、光敏剂2吨项目环境影响评价信息二次公示"));
+        Assert.Equal(0, LeadRules.TitleYear("2000年产量的统计"));       // 「2000年产…」不当年份
+        Assert.Equal(0, LeadRules.TitleYear("年产2000吨聚合装置环评公示"));
+    }
+
+    [Fact]
+    public void 不打开原文先认一遍()
+    {
+        // 用户发来的那一条：网址里没日期、摘要里没日期、模型也没给 → 没认出来（By 是空的，交给 LeadService 去打开原文）
+        var g = LeadRules.GuessDate("https://www.zhangzhou.gov.cn/cms/siteresource/article.shtml?id=60461", "漳州常山美德化工有限公司年产高碘酸钠20吨、感光胶100吨、光敏剂2吨项目环境影响评价信息二次公示 - 公众参与信息公示",
+            "现将项目环境影响评价的有关信息予以公示", "", Today);
+        Assert.Equal(("", ""), (g.Date, g.By));
+        // 网址里有日期的，以网址为准：摘要开头标着「7天前」也不信
+        g = LeadRules.GuessDate("http://www.zhangzhou.gov.cn/cms/html/zzsrmzf/2016-03-21/1234567.html", "环评二次公示", "7天前 - 现予以公示", "2026-12-23", Today);
+        Assert.Equal(("2016-03-21", "url"), (g.Date, g.By));
+        Assert.True(LeadRules.TooOld(g.Date, Today));
+        // 标题写着前年或更早的年份：按那一年算，太早
+        g = LeadRules.GuessDate("https://www.okcis.cn/a/1.html", "某某公司2023年度反应釜采购中标公告", "5天前 - 中标人", "", Today);
+        Assert.Equal("title", g.By);
+        Assert.True(LeadRules.TooOld(g.Date, Today));
+        // 去年、今年的年份不靠标题判，看摘要
+        g = LeadRules.GuessDate("https://www.okcis.cn/a/1.html", "某某大学2025年设备更新项目采购公告", "2026年12月20日 - 采购反应釜", "", Today);
+        Assert.Equal(("2026-12-20", "text"), (g.Date, g.By));
+        Assert.False(LeadRules.TooOld(g.Date, Today));
+    }
+
+    [Fact]
+    public void 原文里的日期()
+    {
+        // 政府网站统一写的发布时间
+        Assert.Equal("2016-03-21", LeadRules.PageDate("<html><head><meta name=\"PubDate\" content=\"2016-03-21 10:22\"><meta name=\"keywords\" content=\"2026-12-01\"></head></html>", "最新公告 2026-12-28", Today));
+        Assert.Equal("2026-12-08", LeadRules.PageDate("<meta content='2026-12-08T09:00:00+08:00' property='article:published_time'/>", "", Today));
+        // 漳州市政府网站真是这么写的：大写的 META、content 在前、日期用长横线隔开
+        Assert.Equal("2026-12-21", LeadRules.PageDate("<META content=\"2026—12—21 10:08\" name=\"PubDate\">", "", Today));
+        // 正文里「发布时间：」后面的
+        Assert.Equal("2016-03-21", LeadRules.PageDate("", "漳州常山美德化工项目二次公示\n发布时间：2016-03-21 来源：市环保局\n最新公告 2026-12-28", Today));
+        Assert.Equal("2026-12-11", LeadRules.PageDate("", "反应釜采购公告\n日期：2026年12月11日 | 浏览次数：35\n开标时间：2027-01-05", Today));
+        // 「开标时间」「截止日期」不是发布日期；有近的日期又说不清哪个是，就不猜
+        Assert.Equal("", LeadRules.PageDate("", "反应釜采购公告\n开标时间：2026-12-25\n截止日期：2026-12-20", Today));
+        // 正文里的日期全都太早：就是旧网页，取最新的那个
+        Assert.Equal("2016-04-01", LeadRules.PageDate("", "公示期为2016年3月21日至2016年4月1日。联系人：林工", Today));
+        // 什么日期都没有（要登录的页面、脚本画出来的页面）
+        Assert.Equal("", LeadRules.PageDate("<html><body>请登录</body></html>", "请登录", Today));
+    }
+
     [Fact]
     public void 模型的回话()
     {

@@ -8,6 +8,9 @@
   --sh: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
   flex: 1; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; padding: 22px 28px 28px; display: flex; flex-direction: column; gap: 16px;
   background: var(--bg); color: var(--ink); font-size: 14px; }
+/* 这一页是整页往下滚的：每一块都按自己内容的高度来，不许被压扁。
+   不写这两条的话，线索一多（一百多条），表格卡会被压到只剩一屏高，里面的页签那一行被挤成几像素、表格下半截被裁掉滚不出来。 */
+.ldp > *, .ldp-board > * { flex: none; }
 
 /* 标题、搜索 */
 .ldp-head { display: flex; align-items: flex-start; gap: 16px; }

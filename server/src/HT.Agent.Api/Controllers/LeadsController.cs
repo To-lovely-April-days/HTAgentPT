@@ -31,7 +31,7 @@ public class LeadsController(LeadService leads, ICurrentUser me, IRuntimeConfig 
         // 页面顶上那句说明：什么时候找的、有没有没找成、哪些搜索引擎没回应
         var notes = new List<string>();
         if (!enabled) notes.Add("商机线索在后台关着，不会自动去找。");
-        else if (st.LastTry is null) notes.Add("还没有找过。服务启动几分钟后会自动找第一轮，要一两分钟。");
+        else if (st.LastTry is null) notes.Add("还没有找过。服务启动几分钟后会自动找第一轮，要几分钟。");
         else if (st.Error is not null)
             notes.Add($"上一次（{When(st.LastTry.Value)}）没找成：{st.Error}。" + (rows.Count > 0 ? "下面是之前找到的。" : ""));
         else notes.Add($"上次找是 {When(st.LastTry.Value)}，新找到 {st.Added} 条。每天自动找一轮。");
@@ -49,13 +49,17 @@ public class LeadsController(LeadService leads, ICurrentUser me, IRuntimeConfig 
             lastOk = st.LastOk,
             error = st.Error,
             added = st.Added,
+            // 上一轮因为公告日期太早没收、或者从已有的里清掉的条数
+            dropped = st.Dropped,
+            // 公告日期超过这么多天的不收（页面上照这个数说）
+            maxAgeDays = LeadRules.MaxAgeDays,
             enginesDown = st.EnginesDown.Select(e => EngineNames.GetValueOrDefault(e, e)).ToList(),
             counts = LeadRules.Types.ToDictionary(t => t, t => rows.Count(r => r.Type == t)),
             leads = rows,
         });
     }
 
-    /// <summary>现在找一轮（要一两分钟，在后台跑，页面过一会儿再取）。正在找、或者半小时内找过，就不找并说明原因。</summary>
+    /// <summary>现在找一轮（要几分钟，在后台跑，页面过一会儿再取）。正在找、或者半小时内找过，就不找并说明原因。</summary>
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(CancellationToken ct)
     {
@@ -67,7 +71,7 @@ public class LeadsController(LeadService leads, ICurrentUser me, IRuntimeConfig 
             try { await leads.RefreshNowAsync(CancellationToken.None); }
             catch (Exception ex) { logger.LogError(ex, "商机线索：手动找一轮出错"); }
         }, CancellationToken.None);
-        return Ok(new { started = true, message = "开始找了，要一两分钟，过一会儿这一页会自己更新。" });
+        return Ok(new { started = true, message = "开始找了，要几分钟，过一会儿这一页会自己更新。" });
     }
 
     public record KeywordsBody(string? Keywords);
