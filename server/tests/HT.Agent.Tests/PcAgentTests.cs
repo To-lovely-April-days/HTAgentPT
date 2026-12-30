@@ -234,6 +234,77 @@ public class PcAgentTests
         Assert.Contains("这两步在来回重复", vision.Prompts[4]);      // 来回满两遍，下一轮交给模型的话里有提醒
     }
 
+    // ---- 同意以后：重新看一眼屏幕再做，不再问第二遍 ----
+
+    private static string Step(string say, string action, object? extra = null)
+    {
+        var o = JsonSerializer.SerializeToNode(extra ?? new { })!.AsObject();
+        o["say"] = say; o["action"] = action;
+        return o.ToJsonString();
+    }
+
+    [Fact]
+    public async Task 同意以后_先重新看屏幕_再出这一步时直接做_不问第二遍()
+    {
+        var send = Step("点「发送」按钮", "click", new { x = 800, y = 900 });
+        var page = new FakePage();
+        var vision = new ScriptedVision([send, send, Done]);
+        var end = await RunAsync(page, vision);
+
+        Assert.True(end.Ok);
+        Assert.Equal(new[] { "点「发送」按钮" }, page.Confirms);     // 只问了一遍
+        Assert.Equal(1, page.Acts);                                 // 只点了一次：同意那一下没有照旧图去点
+        Assert.Equal(3, page.Shots);                                // 同意以后又截了一张才做
+        Assert.Contains("用户同意了，但还没有做", vision.Prompts[1]);
+        Assert.Contains("先点一下要操作的地方", vision.Prompts[1]);
+    }
+
+    [Fact]
+    public async Task 同意以后换个说法的同一件事_也不再问_中间可以先点一下()
+    {
+        var page = new FakePage();
+        var end = await RunAsync(page, [
+            Step("按回车发送消息", "key", new { keys = "enter" }),             // 问 → 同意 → 不做，重新看屏幕
+            Step("点一下聊天输入框", "click", new { x = 500, y = 800 }),       // 先把焦点点回去
+            Step("点「发送」按钮", "click", new { x = 900, y = 850 }),         // 还是发送：不再问
+            Done]);
+        Assert.True(end.Ok);
+        Assert.Single(page.Confirms);
+        Assert.Equal(2, page.Acts);
+    }
+
+    [Fact]
+    public async Task 同意的是发送_接下来要删除_重新问()
+    {
+        var page = new FakePage();
+        var end = await RunAsync(page, [
+            Step("点「发送」按钮", "click", new { x = 800, y = 900 }),
+            Step("点「删除」", "click", new { x = 300, y = 300 }),
+            Step("点「删除」", "click", new { x = 300, y = 300 }),
+            Done]);
+        Assert.True(end.Ok);
+        Assert.Equal(new[] { "点「发送」按钮", "点「删除」" }, page.Confirms);
+    }
+
+    [Fact]
+    public async Task 同意只管接下来几步_隔久了要重新问()
+    {
+        var send = Step("点「发送」按钮", "click", new { x = 800, y = 900 });
+        var page = new FakePage();
+        var end = await RunAsync(page, [send, .. Clicks(PcRules.ApprovalSteps), send, send, Done]);
+        Assert.True(end.Ok);
+        Assert.Equal(2, page.Confirms.Count);
+    }
+
+    [Fact]
+    public async Task 不同意_照旧不做()
+    {
+        var page = new FakePage { Agree = false };
+        var end = await RunAsync(page, [Step("点「发送」按钮", "click", new { x = 800, y = 900 }), Done]);
+        Assert.True(end.Ok);
+        Assert.Equal(0, page.Acts);
+    }
+
     // ---- 记性：前一件事说了什么、做到哪、为什么停，下一句话要带上 ----
 
     [Fact]
@@ -326,6 +397,8 @@ public class PcAgentTests
         public int FailAct;                      // 第几次动手回「没做成」
         public Func<int, bool>? FailWhen;        // 第 n 次动手回不回「没做成」
         public int MoveAt;                       // 第几次动手时回「用户动了鼠标」
+        public bool Agree = true;                // 问同不同意时点的是同意
+        public readonly List<string> Confirms = [];   // 问过用户同不同意的那几步
         public int Shots, Acts;
         public readonly List<(string Text, bool Enter)> Typed = [];
         public (string Why, string Outcome)? Audit;
@@ -338,6 +411,13 @@ public class PcAgentTests
             {
                 if (Acks) Bridge.MarkSeen(User, id);
                 Bridge.Answer(User, id, ++Shots <= ShotFailures ? new PcBridge.Reply(false, "系统不让截") : new PcBridge.Reply(true, Image: [1, 2, 3]));
+                return;
+            }
+            if (op == "confirm")
+            {
+                Confirms.Add(p.GetProperty("text").GetString() ?? "");
+                if (Acks) Bridge.MarkSeen(User, id);
+                Bridge.Answer(User, id, new PcBridge.Reply(Agree));
                 return;
             }
             var n = ++Acts;

@@ -69,6 +69,11 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, PcMemo
             var same = 0;
             var bad = 0;
             var failed = 0;     // 连着几步没做成
+            // 用户刚同意过的那一类动作（发送 / 删除……）和这个同意还管几步。同意以后不马上照旧图去做：用户点小窗口的时候，
+            // 键盘焦点到了小窗口上、目标软件里弹出来的菜单也可能收回去了，照旧图做会按空、点空（2026-12-30 用户反映「点了同意，操作就做不成」）。
+            // 所以同意后先重新看一眼屏幕，模型再出这一步时直接做、不再问第二遍
+            string? okRisk = null;
+            var okLeft = 0;
             // 这一步没做成：记一笔；连着太多步都这样就是卡住了，停下（返回 true）
             async Task<bool> StuckAsync()
             {
@@ -79,6 +84,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, PcMemo
             for (var n = 1; ; n++)
             {
                 loops = n;
+                if (okLeft > 0 && --okLeft == 0) okRisk = null;
                 if (n > maxSteps)
                 {
                     await EndAsync(false, "max_steps", $"已经连着做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就说一声「继续」。");
@@ -176,7 +182,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, PcMemo
                             else await EndAsync(false, "ask_timeout", "等了 5 分钟没有回答，我先停下。");
                             return;
                         }
-                        history.Add($"问用户：{step.Text} → 用户回答：{PcRules.Clip((answer.Text ?? "").Trim(), 300)}");
+                        history.Add($"问用户：{step.Text} → 用户回答：{PcRules.Clip((answer.Text ?? "").Trim(), 300)}（用户刚在小窗口里打过字，键盘焦点可能不在原来的软件上：接下来要按键、打字的话，先点一下要操作的地方）");
                         await StepAsync(n, step.Say, "done");
                         done++;
                         failed = 0;
@@ -200,7 +206,14 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, PcMemo
                     continue;
                 }
                 var confirmed = false;
-                if (PcRules.NeedsConfirm(step))
+                if (PcRules.RiskOf(step) is { } risk && risk == okRisk)
+                {
+                    // 这一类动作用户刚同意过、屏幕也重新看过了：直接做，同意用掉
+                    confirmed = true;
+                    okRisk = null;
+                    okLeft = 0;
+                }
+                else if (PcRules.RiskOf(step) is { } ask)
                 {
                     var confirmId = Guid.NewGuid().ToString("N");
                     await StepAsync(n, step.Say, "doing");
@@ -218,7 +231,12 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, PcMemo
                         if (await StuckAsync()) return;
                         continue;
                     }
-                    confirmed = true;
+                    okRisk = ask;
+                    okLeft = PcRules.ApprovalSteps;
+                    history.Add($"{step.Say} → 用户同意了，但还没有做。用户刚点过小窗口，键盘焦点可能不在原来的软件上，弹出来的菜单、对话框也可能收回去了："
+                        + "看现在的屏幕，把这一步再出一遍（不会再问用户）；要按键、打字的，先点一下要操作的地方；东西不见了就先把它重新弄出来。");
+                    await StepAsync(n, step.Say + "（你同意了，我重新看一眼屏幕再做）", "done");
+                    continue;
                 }
                 await StepAsync(n, step.Say, "doing");
                 // 打字切成小段，一段一段交过去：桌面端是一个字一个字打的，一长段一次交过去要打半分钟，等不到回话；

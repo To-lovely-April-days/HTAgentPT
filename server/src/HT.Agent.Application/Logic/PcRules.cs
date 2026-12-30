@@ -241,14 +241,35 @@ public static class PcRules
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>这一步是不是要先问用户：说法里带发送、删除、提交、付款这类字；或者按的是删除键、Alt+F4。</summary>
-    public static bool NeedsConfirm(Step s)
+    public static bool NeedsConfirm(Step s) => RiskOf(s) is not null;
+
+    /// <summary>用户同意一件事以后，这个同意管接下来几步（同意完要重新看屏幕再做，中间可能先点一下输入框、重新打开一个菜单）。</summary>
+    public const int ApprovalSteps = 4;
+
+    // 要先问的动作分成几类：用户同意了「发送」，接下来换个说法的发送（点「发送」按钮 / 按回车发出）不再问；换成删除、付款就要重新问
+    private static readonly (string Kind, Regex Words)[] RiskKinds =
+    [
+        ("发送", new(@"发送|群发|发出|发布|send", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("删除", new(@"删除|删掉|移除|清空|delete|remove|erase", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("提交", new(@"提交|submit", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("付款", new(@"支付|付款|转账|购买|下单|pay|purchase|checkout", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("签署", new(@"签署|签约", RegexOptions.Compiled)),
+        ("卸载", new(@"卸载|格式化|uninstall|format", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+        ("关闭", new(@"关机|重启|注销|退出登录|shut ?down|restart|sign ?out|log ?out", RegexOptions.IgnoreCase | RegexOptions.Compiled)),
+    ];
+
+    /// <summary>这一步属于哪一类要先问的动作（发送 / 删除 / 提交 / 付款 / 签署 / 卸载 / 关闭）；不用问的返回 null。</summary>
+    public static string? RiskOf(Step s)
     {
-        if (s.Kind is not ("click" or "double" or "right" or "key" or "type")) return false;
-        if (s.Kind == "type" && !s.Enter) return false;       // 只是打字不算，打完回车才可能发出去
-        if (Risky.IsMatch(s.Say)) return true;
-        if (s.Kind != "key") return false;
+        if (s.Kind is not ("click" or "double" or "right" or "key" or "type")) return null;
+        if (s.Kind == "type" && !s.Enter) return null;       // 只是打字不算，打完回车才可能发出去
+        foreach (var (kind, words) in RiskKinds)
+            if (words.IsMatch(s.Say)) return kind;
+        if (Risky.IsMatch(s.Say)) return "要紧的事";
+        if (s.Kind != "key") return null;
         var k = NormalizeKeys(s.Keys);
-        return k is not null && (k[k.Count - 1] == "delete" || (k.Count == 2 && k[0] == "alt" && k[1] == "f4"));
+        if (k is null) return null;
+        return k[k.Count - 1] == "delete" ? "删除" : k.Count == 2 && k[0] == "alt" && k[1] == "f4" ? "关闭" : null;
     }
 
     /// <summary>这一步是不是在替用户填密码、验证码这类：不做，让模型请用户自己填。</summary>
