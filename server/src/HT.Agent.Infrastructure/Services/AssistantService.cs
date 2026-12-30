@@ -162,6 +162,8 @@ public sealed class AssistantService(
         public readonly Dictionary<string, int> SameCalls = new();
         /// <summary>回答卡片（show_block）画了几次：按类型、按「类型|标题」各记一个数。管道仪表图、工艺流程图一画就是一整张，同一张最多画两次（画一次、改一次）。</summary>
         public readonly Dictionary<string, int> BlockDraws = new();
+        /// <summary>每种卡片上一版核对出几处问题：这一版没比它少，就不再叫模型重画。</summary>
+        public readonly Dictionary<string, int> BlockIssues = new();
         /// <summary>每种卡片因为系统核对有问题而重画过几次：用完了就不再叫模型重画。</summary>
         public readonly Dictionary<string, int> BlockFixes = new();
         /// <summary>每种卡片最近显示的那张：改过重画时换掉它，不在回答里留两张。Flagged：系统核对有问题、等着改。</summary>
@@ -668,11 +670,16 @@ public sealed class AssistantService(
                 await emit(new QaEvent("step", Check(null, "running")));
                 review = await ReviewAsync(req.Question, run, result, ct);
                 var firstFound = 0;
-                // 有缺口就自己补，不留给用户去点「接着做」：最多补 MaxFixPasses 遍，每遍都有自己的轮数（第一遍轮数用完了也照样补）
+                var passes = 0;
+                var lastGaps = int.MaxValue;
+                // 有缺口就自己接着做，不带着没做的交出去、也不留给用户去点「接着做」：每遍都有自己的轮数（第一遍轮数用完了也照样补）。
+                // 补完再查，缺口比上一遍少了就再补；补了一遍一处都没少，再补也是原地转，才停（MaxFixPasses 是兜底）
                 for (var pass = 1; pass <= MaxFixPasses && fixLeft > 0 && result.PausedCallId is null; pass++)
                 {
                     var gaps = Gaps(review, run, result);
-                    if (gaps.Count == 0) break;
+                    if (gaps.Count == 0 || gaps.Count >= lastGaps) break;
+                    lastGaps = gaps.Count;
+                    passes = pass;
                     if (pass == 1) firstFound = gaps.Count;
                     await emit(new QaEvent("step", Check(pass == 1 ? $"发现 {gaps.Count} 处，接着补" : $"还有 {gaps.Count} 处，再补一遍", "running")));
                     result = await FixPassAsync(result, TaskFlow.FixNote(gaps), pass == 1 ? "f" : "g");
@@ -685,10 +692,11 @@ public sealed class AssistantService(
                     if (result.Truncated) still.Add("回答写到一半停了，没写完");
                     checkNote = firstFound == 0 && still.Count == 0 ? "没发现问题"
                         : still.Count == 0 ? $"发现 {firstFound} 处，已自己补上"
-                        : firstFound == 0 ? $"还有 {still.Count} 处没做完，写在回答后面"
-                        : $"发现 {firstFound} 处，补过一遍还有 {still.Count} 处，写在回答后面";
-                    // 补不上的也写进「还没做」
-                    if (still.Count > 0) review = review with { Left = TaskFlow.MergeLeft(review.Left, still) };
+                        : firstFound == 0 ? $"还有 {still.Count} 处没做完"
+                        : $"发现 {firstFound} 处，接着补了 {passes} 遍，还有 {still.Count} 处没做成";
+                    // 「还没做完」里只放确实没做成的（补过还在的硬缺口、计划里没做的步骤、回答没写完），同一件事只留一条。
+                    // 检查员另外觉得「可以再核实」的那些不往里放：那不是没做完，放进去等于每次交付都带一串「还没做」
+                    review = review with { Left = TaskFlow.MergeLeft(still, []) };
                 }
                 await emit(new QaEvent("step", Check(checkNote ?? "自查时停下来问你了", "done")));
             }
@@ -1815,7 +1823,8 @@ public sealed class AssistantService(
                 var hasPrev = run.BlockLast.TryGetValue(kind, out var prevBlock);
                 var sameAsPrev = hasPrev && SameBlock(prevBlock.TitleKey, titleKey) && SameContent(run.BlockSigs.GetValueOrDefault(kind), blockSig);
                 var chainKey = kind + "#again";
-                if (bigDrawing && (run.BlockDraws.GetValueOrDefault(kind) >= 4 || sameAsPrev && run.BlockDraws.GetValueOrDefault(chainKey) >= 2))
+                // 兜底：同一张图连着画到第 6 次、一次回答里大图画到第 9 张才拦（原来是第 3 次、第 5 张，正常改图也会被拦住）
+                if (bigDrawing && (run.BlockDraws.GetValueOrDefault(kind) >= 8 || sameAsPrev && run.BlockDraws.GetValueOrDefault(chainKey) >= 5))
                     return new ToolOutcome("这张图这次已经画过、也改过了，不再重画（用户看到的是最后显示的那张）。还想调整的地方写进回答里，请用户在图上直接改，或者下一句再提。现在直接写回答。",
                         "（已经画过，没有再重画）", label, blockDetail, "已经画过，不再重画", Empty: true);
                 var checks = new List<string>();
@@ -1867,13 +1876,17 @@ public sealed class AssistantService(
                 var card = new { kind = "block", block = kind, title = Clip(S("title") ?? "", 60), note = Clip(S("note") ?? "", 160), data = JsonNode.Parse(data.ToJsonString()), draft = call.Id, replaces };
                 run.Artifacts.Add(card);
                 await emit(new QaEvent("artifact", card));
-                // 核对有问题：只叫模型改一次（小组件两次）；改过还有问题就写进回答，不再重画
-                var canFix = checks.Count > 0 && run.BlockFixes.GetValueOrDefault(kind) < (bigDrawing ? 1 : 2);
+                // 核对有问题：让模型接着改，改到核对没问题为止。不按固定次数停：这一版比上一版问题少了，就还让它改；
+                // 改了一版问题一处没少（再画也是一样的），才不再重画、写进回答。MaxBlockFixes 是兜底
+                var fixesSoFar = run.BlockFixes.GetValueOrDefault(kind);
+                var canFix = checks.Count > 0 && fixesSoFar < MaxBlockFixes
+                    && (fixesSoFar == 0 || !run.BlockIssues.TryGetValue(kind, out var lastIssues) || checks.Count < lastIssues);
+                run.BlockIssues[kind] = checks.Count;
                 run.BlockLast[kind] = (call.Id, card, canFix, titleKey);
                 var found = string.Join("；", checks);
                 var msg = "组件已显示给用户。" + (checks.Count == 0 ? "回答里不用再把这部分内容写一遍。"
                     : canFix ? $"系统核对发现：{found}。只改这几处、其余内容原样带上，重新显示一次（新的会换掉这一张）；改不了的不要再画，在回答里说明。"
-                    : $"系统核对还有：{found}。不要再重画了：把这几点在回答里列出来，告诉用户这些还要确认。");
+                    : $"系统核对还有：{found}。改过了这几点还在，再重画也是一样，不要再重画了：把这几点在回答里如实写出来。");
                 return new ToolOutcome(msg, $"（已显示组件：{kind} {S("title")}）", label, blockDetail,
                     checks.Count > 0 ? "核对有问题" : replaces is not null ? "已改好，换掉上一张" : "已显示");
             }
@@ -2427,17 +2440,21 @@ public sealed class AssistantService(
     /// <summary>联网搜索默认用的引擎（后台「工具 → 联网搜索」可以改）。</summary>
     public const string DefaultSearxEngines = "bing,360search,baidu,sogou";
 
-    /// <summary>列了计划的，每一步多给几轮；总轮数封顶。</summary>
-    private const int PlanStepRounds = 3, MaxPlanRounds = 30;
+    /// <summary>列了计划的，每一步多给几轮；总轮数封顶（兜底用，正常的活儿到不了）。
+    /// 2026-12-30 用户定：计划是模型自己的，做完才交付，不要拿次数卡它。原来是每步 3 轮、封顶 30。</summary>
+    private const int PlanStepRounds = 4, MaxPlanRounds = 60;
     /// <summary>计划里的一步调了这么多次工具还没往下走，提醒一次。</summary>
     private const int StepCallsWarn = 8;
 
-    /// <summary>交付前自查最多自己补几遍。</summary>
-    private const int MaxFixPasses = 1;
-    /// <summary>补的那一遍最多用几轮工具。</summary>
-    private const int FixPassRounds = 4;
+    /// <summary>交付前自查发现没做完的，最多接着补几遍（兜底）。平时不靠它停：补了一遍缺口没少，才不再补。
+    /// 2026-12-30 用户定「做完再交付」之前是 1 遍。</summary>
+    private const int MaxFixPasses = 3;
+    /// <summary>补的每一遍最多用几轮工具。原来是 4：一张图重画一次再核对就用完了。</summary>
+    private const int FixPassRounds = 8;
     /// <summary>一次回答里，回答写完之后系统叫它「再补一遍」最多几次（核对文件、核对图、交付前自查合起来算）。</summary>
-    private const int MaxFixPassesPerAnswer = 2;
+    private const int MaxFixPassesPerAnswer = 4;
+    /// <summary>一张卡片（图、表）系统核对有问题，最多叫它改几次（兜底）。平时不靠它停：改了一次问题没少，才不再改。原来大图 1 次、小组件 2 次。</summary>
+    private const int MaxBlockFixes = 4;
 
     /// <summary>要补的缺口：检查员指出的，加上系统能确定的（计划里没做完的步骤、回答写到一半停了）——检查员漏看了也照样补。</summary>
     private static List<string> Gaps(TaskFlow.Review review, Run run, LoopResult result)

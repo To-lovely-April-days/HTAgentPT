@@ -697,15 +697,36 @@ public class AssistantLoopTests
         => Assert.Equal(type, HT.Agent.Infrastructure.Clients.WebFetcher.SniffImage(bytes));
 
     [Fact]
-    public async Task Nudges_are_capped()
+    public async Task 提醒了接着做却原地不动_不再提醒()
     {
+        // 计划没做完就想收尾：提醒一次。它没去做（没调工具）又来收尾：再提醒也没用，照它写的交
         var model = new ScriptedModel(
             new ToolRoundResult("a", [], "stop"), new ToolRoundResult("b", [], "stop"), new ToolRoundResult("c", [], "stop"));
         var r = await new AssistantLoop(model, new AssistantLoopOptions()).RunAsync([new("user", "q")], Tools,
             (_, _) => Task.FromResult(new ToolOutcome("x", "x", "", "", null)), _ => Task.CompletedTask, CancellationToken.None,
             continueHint: () => "还有");
-        Assert.Equal("c", r.Answer);
-        Assert.Equal(AssistantLoop.MaxNudges + 1, r.Rounds);
+        Assert.Equal("b", r.Answer);
+        Assert.Equal(2, r.Rounds);
+    }
+
+    [Fact]
+    public async Task 提醒了真去做了_下次没做完再停还会提醒()
+    {
+        // 做不做完由计划定，不按固定次数掐：每次提醒后它都真去做了（调了工具），再停就再提醒；直到提醒了它不动为止
+        ToolRoundResult Call(string id) => new("", [new ToolCall(id, "search_documents", "{}")], "tool_calls");
+        var model = new ScriptedModel(
+            new ToolRoundResult("a", [], "stop"), Call("c1"),
+            new ToolRoundResult("b", [], "stop"), Call("c2"),
+            new ToolRoundResult("c", [], "stop"), Call("c3"),
+            new ToolRoundResult("d", [], "stop"), new ToolRoundResult("e", [], "stop"));
+        var left = true;
+        var r = await new AssistantLoop(model, new AssistantLoopOptions(MaxRounds: 12)).RunAsync([new("user", "q")], Tools,
+            (_, _) => Task.FromResult(new ToolOutcome("x", "x", "", "", null)), _ => Task.CompletedTask, CancellationToken.None,
+            continueHint: () => left ? "还有" : null);
+        // 提醒了 4 次（原来最多 2 次）；第 4 次提醒后它没动，照它写的交
+        Assert.Equal("e", r.Answer);
+        Assert.Equal(8, r.Rounds);
+        Assert.True(AssistantLoop.MaxNudges >= 4);
     }
 
     [Fact]

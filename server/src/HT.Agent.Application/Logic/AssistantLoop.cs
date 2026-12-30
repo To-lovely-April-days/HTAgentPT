@@ -55,6 +55,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
         // bonusRounds：额外放宽的回合数（列了 N 步计划的，多给 N 回合，免得计划做到一半回合数先用完）。
         var steps = new List<StepRecord>();
         var nudges = 0;
+        var movedSinceNudge = false;   // 上次提醒「接着做」之后，有没有真去做（调过工具）
         var compacts = new Dictionary<int, string>(); // messages 下标 → 短版
         var stepNo = 0;
         var reasoning = new System.Text.StringBuilder();
@@ -256,8 +257,11 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                 continue;
             }
 
-            if (calls.Count == 0 && allowTools && nudges < MaxNudges && continueHint?.Invoke() is { Length: > 0 } hint)
+            // 计划没做完就想收尾：提醒它接着做。做不做完由它的计划定，不按固定次数掐：
+            // 提醒了、它也真去做了（调过工具），下次再停还可以再提醒；提醒了却原地不动的，再提醒也没用，就不提了。MaxNudges 只是兜底
+            if (calls.Count == 0 && allowTools && nudges < MaxNudges && (nudges == 0 || movedSinceNudge) && continueHint?.Invoke() is { Length: > 0 } hint)
             {
+                movedSinceNudge = false;
                 // 本地模型常见：说一句「接下来我将……」就停了，计划后面几步没做。把它说的留在上下文里，提醒它接着做
                 nudges++;
                 if (streamed) await emit(new QaEvent("replace", new { text = "" }));
@@ -369,6 +373,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             if (pausedOn is null && progressHint?.Invoke(calls) is { Length: > 0 } ph && messages[^1].Role == "tool")
                 messages[^1] = messages[^1] with { Content = messages[^1].Content + "\n（" + ph + "）" };
             Shrink(messages, compacts, options.ContextChars);
+            movedSinceNudge = true;
             if (pausedOn is null && afterTools is not null) await afterTools();
             if (pausedOn is not null)
                 return new LoopResult("", round, steps, false, pausedOn, Reasoning: Clip(reasoning.ToString(), MaxReasoning), ThinkSeconds: thinkSeconds);
@@ -376,7 +381,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
     }
 
     /// <summary>模型想收尾、但还有没做完的事时，最多提醒几次。</summary>
-    public const int MaxNudges = 2;
+    public const int MaxNudges = 8;
 
     /// <summary>模型服务临时出错时每次重试前等几秒：越等越久，加起来三分多钟，够模型服务重启一次。测试里改短。</summary>
     public static int[] RetryDelays = [5, 15, 30, 60, 90];
