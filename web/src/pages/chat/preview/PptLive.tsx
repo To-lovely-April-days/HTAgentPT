@@ -107,7 +107,7 @@ export function PptLivePanel({ live, onClose }: { live: PptLive; onClose: () => 
         <span className="pl-st" role="status">{statusText(live)}</span>
         <button type="button" className="refs-x" aria-label="关闭 PPT 预览" onClick={onClose}><Icon name="x" size={14} style={{ display: 'block' }} /></button>
       </div>
-      <div className="pl-body sc">
+      <div className="pl-scroll sc">
         {page && (
           <div className="pl-big">
             <Slide page={page} shot={live.shots[cur]} n={cur + 1} running={running} />

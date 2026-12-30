@@ -142,6 +142,42 @@ public class TaskFlowTests
         Assert.Null(new TaskPlan().ToSnap());
     }
 
+    [Fact]
+    public void 接着做时_中间断着的那段不算进用时()
+    {
+        // 真事：第 2 步做到一半卡住，一百多分钟后「接着做」，这一步显示用了 100:56，比整条回答的用时 03:55 还长
+        var plan = new TaskPlan();
+        plan.Seed(["查路线", "查条件", "汇总"], T0);
+        plan.Update(System.Text.Json.Nodes.JsonNode.Parse("""[{"title":"查路线","status":"done"},{"title":"查条件","status":"now"},{"title":"汇总","status":"todo"}]""")!.AsArray(), null, T0.AddSeconds(22));
+        // 第 2 步做了 60 秒时存的档；之后断了 100 分钟才接上
+        var json = JsonSerializer.Serialize(plan.ToSnap(T0.AddSeconds(82)));
+        var resumedAt = T0.AddSeconds(82).AddMinutes(100);
+        var back = new TaskPlan();
+        back.Restore(JsonSerializer.Deserialize<TaskPlan.Snap>(json), resumedAt);
+        Assert.Equal(resumedAt.AddSeconds(-60), back.Items[1].Started);      // 正在做的那一步：只算做过的 60 秒
+        Assert.Equal(resumedAt.AddSeconds(-82), back.Started);               // 整张计划：只算做过的 82 秒
+        Assert.Equal(T0, back.Items[0].Started);                             // 做完的步骤不动
+        Assert.Equal(T0.AddSeconds(22), back.Items[0].Ended);
+        Assert.Null(back.Items[2].Started);                                  // 没开始的还是没开始
+        // 早先存的现场没记做了多久：正在做的那一步从接上的那一刻算起，整张计划的开始时间不动
+        var old = new TaskPlan();
+        old.Restore(JsonSerializer.Deserialize<TaskPlan.Snap>("""{"Items":[{"Title":"查条件","Status":"now","Note":null,"Started":"2026-12-30T05:16:47+00:00","Ended":null,"Steps":["s9"]}],"Revisions":0,"Reasons":[],"Started":"2026-12-30T05:16:29+00:00","Seeded":true}"""), resumedAt);
+        Assert.Equal(resumedAt, old.Items[0].Started);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-30T05:16:29+00:00"), old.Started);
+    }
+
+    [Fact]
+    public void 接着做的那几段_步骤编号加上第几段_不和前一段撞号()
+    {
+        Assert.Equal("s", HT.Agent.Infrastructure.Services.AssistantService.StepPrefix(0, "s"));     // 头一段照旧
+        Assert.Equal("r1s", HT.Agent.Infrastructure.Services.AssistantService.StepPrefix(1, "s"));   // 接着做的那一段
+        Assert.Equal("r2f", HT.Agent.Infrastructure.Services.AssistantService.StepPrefix(2, "f"));   // 再接一次、自查后补的那一遍
+        // 现场里记着这是第几段；早先存的现场没有这一项，当头一段
+        var st = new HT.Agent.Infrastructure.Services.AssistantService.RunState([], new(), new(), [], [], 1, null, 2);
+        Assert.Equal(2, JsonSerializer.Deserialize<HT.Agent.Infrastructure.Services.AssistantService.RunState>(JsonSerializer.Serialize(st))!.Segment);
+        Assert.Equal(0, JsonSerializer.Deserialize<HT.Agent.Infrastructure.Services.AssistantService.RunState>("""{"Evidence":[],"Keys":{},"DocRefs":{},"Computed":[],"Searches":[],"NextN":1}""")!.Segment);
+    }
+
     [Theory]
     [InlineData("接着做：从中断的地方继续", true)]
     [InlineData("继续", true)]

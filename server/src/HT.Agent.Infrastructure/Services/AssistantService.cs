@@ -80,7 +80,11 @@ public sealed class AssistantService(
 
     /// <summary>Plan：停下来问用户时的计划（回来接着做，计划和进度不丢）。</summary>
     public record RunState(List<EvidenceItem> Evidence, Dictionary<string, int> Keys, Dictionary<string, string> DocRefs,
-        List<double> Computed, List<string> Searches, int NextN, TaskPlan.Snap? Plan = null);
+        List<double> Computed, List<string> Searches, int NextN, TaskPlan.Snap? Plan = null, int Segment = 0);
+
+    /// <summary>步骤编号的前缀。接着做、用户回话后接着跑的那几段，编号前面加上「第几段」（r1s1、r2s1……）：
+    /// 每一段的步骤都是从 1 排的，不加就和前一段撞号——计划里前面步骤记着的旧编号，会指到后一段的调用上（点开第 1 步看到的是第 2 步查的东西，次数也对不上）。</summary>
+    internal static string StepPrefix(int segment, string prefix) => segment <= 0 ? prefix : $"r{segment}{prefix}";
     public record AskOption(string Label, string? Detail);
     public record SkillRef(Guid Id, string Code, string Name, string Description, int Version);
     /// <summary>More：同一张卡上一起问的其余问题（要问的几件事一次问完，最多 4 个）。</summary>
@@ -217,12 +221,15 @@ public sealed class AssistantService(
         /// <summary>系统先挑时各组和问题的相似度（留痕，后台调门槛用）。</summary>
         public Dictionary<string, double>? Similarity;
 
+        /// <summary>这是同一件事的第几段（0 = 头一段；接着做、用户回话后接着跑，每续一次加 1）。步骤编号按它加前缀，免得撞号。</summary>
+        public int Segment;
+
         public RunState ToState() => new(Evidence.Values.OrderBy(e => e.N).ToList(), new(Keys),
-            DocRefs.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value), [.. Computed], [.. Searches], NextN, Plan.ToSnap());
+            DocRefs.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value), [.. Computed], [.. Searches], NextN, Plan.ToSnap(), Segment);
 
         public static Run From(RunState st)
         {
-            var r = new Run { NextN = st.NextN };
+            var r = new Run { NextN = st.NextN, Segment = st.Segment + 1 };
             foreach (var e in st.Evidence) r.Evidence[e.N] = e;
             foreach (var kv in st.Keys) r.Keys[kv.Key] = kv.Value;
             foreach (var kv in st.DocRefs) { var g = Guid.Parse(kv.Key); r.DocRefs[g] = kv.Value; r.RefDocs[kv.Value] = g; }
@@ -613,7 +620,7 @@ public sealed class AssistantService(
                 limitHint: () => run.Plan.Left(true) is { Count: > 0 } left
                     ? $"能用工具的轮数用完了，这一轮一个工具都不能再用：不能再查，也不能再画图、出表格、做文件。计划里还没做的：{string.Join("、", left)}。用已经查到的写回答；没做的几步在回答末尾列出来，告诉用户点「接着做」可以继续。"
                     : "能用工具的轮数用完了，这一轮一个工具都不能再用：不能再查，也不能再画图、出表格、做文件。用已经查到的写回答，没查到的写明；不要写「下面出一张图」这类这一轮做不到的话；还要图或表，就告诉用户再说一声「把图画出来」。",
-                stepPrefix: prefix,
+                stepPrefix: StepPrefix(run.Segment, prefix),
                 afterTools: () => SaveProgressAsync(ct));
             try
             {

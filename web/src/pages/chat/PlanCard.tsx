@@ -24,10 +24,11 @@ function useNow(on: boolean) {
   return now;
 }
 
-/** 时长：00:37、03:41。 */
+/** 时长：00:37、03:41；满一小时写 1:40:56。 */
 const clock = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const mmss = `${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${mmss}` : mmss;
 };
 const since = (now: number, iso: string | null | undefined, end?: string | null) => (iso ? ((end ? Date.parse(end) : now) - Date.parse(iso)) / 1000 : 0);
 
@@ -151,7 +152,7 @@ export function PlanCard({ plan, steps, streaming, seconds, tokens, cards = [] }
                     {sub.length} 次调用<Icon name={show ? 'chevUp' : 'down'} size={12} />
                   </button>
                 )}
-                <span className="tn">{(it.status === 'done' || it.status === 'now') && secs > 0 ? clock(secs) : ''}</span>
+                <span className="tn">{(it.status === 'done' || it.status === 'now') && secs >= 0.5 ? clock(secs) : ''}</span>
               </div>
             </li>
           );

@@ -36,20 +36,36 @@ public sealed class TaskPlan
         Seeded = Items.Count > 0;
     }
 
-    /// <summary>存档（停下来等用户回话时随现场存，回来接着做）。早先存的现场里还带着一栏「假设」，读的时候不管它。</summary>
-    public sealed record Snap(List<SnapItem> Items, int Revisions, List<string> Reasons, DateTimeOffset? Started, bool Seeded);
-    public sealed record SnapItem(string Title, string Status, string? Note, DateTimeOffset? Started, DateTimeOffset? Ended, List<string> Steps);
+    /// <summary>存档（停下来等用户回话时随现场存，回来接着做）。早先存的现场里还带着一栏「假设」，读的时候不管它。
+    /// Worked：存档那一刻已经做了多少秒（整张计划的，和正在做的那一步的）。接着做时按它把开始时间往后挪，
+    /// 中间断着、等着的那段不算进用时——不然一步卡了一百分钟再接上，这一步就显示用了一百分钟，比整条回答的用时还长。</summary>
+    public sealed record Snap(List<SnapItem> Items, int Revisions, List<string> Reasons, DateTimeOffset? Started, bool Seeded, double? Worked = null);
+    public sealed record SnapItem(string Title, string Status, string? Note, DateTimeOffset? Started, DateTimeOffset? Ended, List<string> Steps, double? Worked = null);
 
-    public Snap? ToSnap() => Items.Count == 0 ? null
-        : new([.. Items.Select(i => new SnapItem(i.Title, i.Status, i.Note, i.Started, i.Ended, [.. i.Steps]))], Revisions, [.. Reasons], Started, Seeded);
+    public Snap? ToSnap(DateTimeOffset? at = null)
+    {
+        if (Items.Count == 0) return null;
+        var now = at ?? DateTimeOffset.UtcNow;
+        double? Since(DateTimeOffset? t) => t is null ? null : Math.Max(0, (now - t.Value).TotalSeconds);
+        return new([.. Items.Select(i => new SnapItem(i.Title, i.Status, i.Note, i.Started, i.Ended, [.. i.Steps], i.Status == "now" ? Since(i.Started) : null))],
+            Revisions, [.. Reasons], Started, Seeded, Since(Started));
+    }
 
-    public void Restore(Snap? s)
+    public void Restore(Snap? s, DateTimeOffset? at = null)
     {
         if (s is null) return;
-        Items = s.Items.Select(x => { var it = new Item { Title = x.Title, Status = x.Status, Note = x.Note, Started = x.Started, Ended = x.Ended }; it.Steps.AddRange(x.Steps); return it; }).ToList();
+        var now = at ?? DateTimeOffset.UtcNow;
+        Items = s.Items.Select(x =>
+        {
+            // 正在做的那一步：开始时间挪到「现在往前数已经做过的秒数」，断着的那段不算。早先存的现场没记做了多久，就从现在算起
+            var started = x.Status == "now" && x.Started is not null ? now - TimeSpan.FromSeconds(x.Worked ?? 0) : x.Started;
+            var it = new Item { Title = x.Title, Status = x.Status, Note = x.Note, Started = started, Ended = x.Ended };
+            it.Steps.AddRange(x.Steps);
+            return it;
+        }).ToList();
         Revisions = s.Revisions;
         Reasons.Clear(); Reasons.AddRange(s.Reasons);
-        Started = s.Started;
+        Started = s.Started is not null && s.Worked is not null ? now - TimeSpan.FromSeconds(s.Worked.Value) : s.Started;
         Seeded = s.Seeded;
     }
 

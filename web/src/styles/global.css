@@ -103,7 +103,9 @@ select.inp { padding: 0 6px; }
 .plist li::marker { color: var(--ink-3); }
 .prose hr { border: none; border-top: 1px solid var(--line); margin: 13px 0; }
 .pquote { margin: 0 0 9px; padding: 2px 0 2px 11px; border-left: 2px solid var(--accent-line);
-  color: var(--ink-2); white-space: pre-wrap; }
+  color: var(--ink-2); }
+/* 引用块自己不保留换行：块里一段一段之间的换行符会被排成空行，框的上下各多一行白。段落里的换行由 .prose p 管 */
+.pquote > :last-child { margin-bottom: 0; }
 .pcode { font-family: var(--mono); font-size: .92em; background: var(--line-soft);
   padding: 1px 5px; border-radius: 3px; }
 .ptable { border-collapse: collapse; margin: 2px 0 10px; font-size: 12.5px; line-height: 1.6; }
