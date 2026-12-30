@@ -266,6 +266,9 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                 if (result.FinishReason == "length" && continues < MaxContinues && part.Trim().Length > 0)
                 {
                     continues++;
+                    // 接着写的这一轮不再从头想一遍：该怎么答上一轮已经想过了，这一轮的额度全给正文。
+                    // 不这样的话每接一次都先想掉一大截（思考也算在回答长度里），深度档尤其明显，接了两次还是写不完
+                    noThink = true;
                     if (part != content) await emit(new QaEvent("replace", new { text = written + part }));
                     written.Append(part);
                     messages.Add(new AgentMessage("assistant", part));

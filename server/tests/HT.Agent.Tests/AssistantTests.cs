@@ -157,6 +157,9 @@ public class AssistantLoopTests
         Assert.Equal("第一段，第二段。", r.Answer);
         Assert.False(r.Truncated);
         Assert.Contains(msgs, m => m.Role == "user" && m.Content is { } c && c.Contains("接着上面没写完"));
+        // 第一轮照常想；接着写的那一轮不再想一遍，额度全给正文
+        Assert.True(model.Seen[0].Think);
+        Assert.False(model.Seen[1].Think);
     }
 
     [Fact]
