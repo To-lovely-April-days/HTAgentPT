@@ -28,8 +28,8 @@ public static class MadeFiles
 
     private static readonly Regex DiagramWords = new(@"P&ID|\bPID\b|\bPFD\b|管道仪表|工艺流程|流程图|仪表图", RegexOptions.IgnoreCase);
 
-    /// <summary>重做最多两次：一个回答里同一种文件最多做 3 遍。</summary>
-    public const int MaxAttempts = 3;
+    /// <summary>文件检查没过，一个回答里同一种文件最多做几遍（兜底，原来是 3）。</summary>
+    public const int MaxAttempts = 5;
 
     public static string Label(string kind) => kind switch
     {
@@ -129,7 +129,7 @@ public static class MadeFiles
     {
         var what = $"《{fileName}》检查没过，没有交给用户：\n- " + string.Join("\n- ", problems);
         return attempts < MaxAttempts
-            ? what + $"\n改正后重新运行代码生成（还能再试 {MaxAttempts - attempts} 次）。"
-            : what + "\n已经试了 3 次都没过，不要再做这个文件了：在回答里用表格或文字给出内容，并告诉用户文件没做成、原因是什么。";
+            ? what + "\n照上面说的改正后重新运行代码生成，改到检查通过为止。"
+            : what + $"\n已经试了 {MaxAttempts} 次都没过，不要再做这个文件了：在回答里用表格或文字给出内容，并告诉用户文件没做成、原因是什么。";
     }
 }

@@ -2157,7 +2157,8 @@ public sealed class AssistantService(
                 if (MadeFiles.HandDrawnDiagram(code) is { } back) return new ToolOutcome(back, "改用图卡片", label, "", "改用管道仪表图卡片出图");
                 // 不让同一段代码跑了又跑（模型对结果总不满意，改一点重跑一遍，直到轮数用完）：
                 // 一模一样的不再运行；同一段（六成以上的行对得上）改着重跑还是没做成的，最多 Redo.MaxRuns 次；
-                // 它做的文件已经交过两版（做一次、改一次）的，不再运行。换着参数算几个工况这种每次都有新结果的，不算重跑
+                // 它做的文件已经交过 Redo.MaxVersions 版的，不再运行。换着参数算几个工况这种每次都有新结果的，不算重跑。
+                // 两个次数都是兜底（2026-12-30 放宽）：正常改东西碰不到，碰到了说明是在原地打转
                 var codeKey = Redo.Squash(code);
                 if (run.PySeen.Contains(codeKey))
                     return new ToolOutcome("这段代码和这次回答里已经运行过的一模一样，结果不会变，没有再运行。用上一次的结果直接写回答。",
@@ -2170,8 +2171,8 @@ public sealed class AssistantService(
                 var doneFile = run.PyDone.Where(x => Redo.SameJob(x.Lines, codeLines)).SelectMany(x => x.Files)
                     .FirstOrDefault(f => run.FilesMade.GetValueOrDefault(f).Count >= Redo.MaxVersions);
                 if (doneFile is not null)
-                    return new ToolOutcome($"这段代码做的《{doneFile}》这次回答里已经做过、也改过一次了，没有再运行（用户看到的是最后那一版）。不要再重做：还想调整的地方写进回答里，请用户下一句再提。现在直接写回答。",
-                        "（文件已经做过、改过，没有再运行）", label, "", "已经改过一版，没有再运行", Empty: true);
+                    return new ToolOutcome($"这段代码做的《{doneFile}》这次回答里已经做了 {Redo.MaxVersions} 版，没有再运行（用户看到的是最后那一版）。改了这么多版还不对，再重做也一样：还没解决的在回答里如实写出来。现在直接写回答。",
+                        "（文件已经做过、改过好几版，没有再运行）", label, "", "已经改过好几版，没有再运行", Empty: true);
                 var url = await config.GetStringAsync(ConfigKeys.SandboxUrl, "http://sandbox:8000", ct);
                 var timeout = Math.Clamp(await config.GetIntAsync(ConfigKeys.SandboxTimeout, 30, ct), 5, 120);
                 // 要用的附件：只读副本放进 in/（做文件、改客户文件时用）
@@ -2977,12 +2978,12 @@ public sealed class AssistantService(
                 failed.Add(f.Name);
                 continue;
             }
-            // 不让同一个文件做了又做：同名的一次回答里最多交两版（做一次、改一次），第二版换掉第一版，回答里只留一张文件卡；第三版起不收
+            // 同名的文件：新的一版换掉上一版，回答里只留一张文件卡。一次回答里最多收 Redo.MaxVersions 版（兜底，原来是 2 版）
             var prior = run.FilesMade.GetValueOrDefault(row.FileName);
             if (prior.Count >= Redo.MaxVersions)
             {
-                text.AppendLine($"《{row.FileName}》这次回答里已经做过、也改过一次了，这一版没有收下（用户看到的是上一版）。不要再重做这个文件："
-                    + "还想调整的地方写进回答里，请用户下一句再提。现在直接写回答。");
+                text.AppendLine($"《{row.FileName}》这次回答里已经做了 {Redo.MaxVersions} 版，这一版没有收下（用户看到的是上一版）。改了这么多版还不对，再重做也一样："
+                    + "还没解决的在回答里如实写出来。现在直接写回答。");
                 continue;
             }
             row.FileKey = await storage.SaveAsync(new MemoryStream(data), $"made/{row.Id:N}{Path.GetExtension(f.Name)}", ct);

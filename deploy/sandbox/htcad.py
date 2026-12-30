@@ -973,7 +973,7 @@ def build(name, parts, out='out', force=False, colors=None, info=None, fit=True)
     """检查并导出一个三维模型。parts：{零件名: 零件}（零件是 cadquery 的 Workplane / Shape / Assembly），按装好的位置放好。
     返回一段文字：总尺寸和重量、每个零件的尺寸（最薄处、孔、重量）、自动配好的地方、要核对的地方、发现的问题。
     检查通过才导出 out/名称三维模型.step（零件名带在文件里）；有问题不导出，改好再运行。
-    改了两次还有、又确认不影响的，加 force=True 照样导出，并在回答里告诉用户还有哪些问题。
+    改了几次同一个问题还在、又确认不影响的，加 force=True 照样导出，并在回答里告诉用户还有哪些问题。
     配合（fit=True）：实物里两个零件不能占同一块地方。零件穿透了另一个零件的壁（接管穿过盖子、轴穿过平盖、螺栓穿过板），
     就在被穿透的那个上开孔；只是插进去没穿透（支腿顶进封头的壁里），就把插进去的一段切齐；外购件不动，别的零件给它让位。
     所以要穿过去的零件就画成真的穿过去，焊在表面的贴着表面放（插进去不超过壁厚）。做了什么会列出来；不要自动配就 fit=False。
@@ -1161,14 +1161,14 @@ def build(name, parts, out='out', force=False, colors=None, info=None, fit=True)
             near = '、'.join(items[k][0] for k in sorted(link[i])[:10]) + ('……' if len(link[i]) > 10 else '')
             lines.append(f'  {items[i][0]} — {near or "（没有）"}')
     if checks:
-        lines.append(f'要核对的 {len(checks)} 处（不影响导出。写进回答里告诉用户；明显是尺寸、位置写错了的才改，最多改一次）：')
+        lines.append(f'要核对的 {len(checks)} 处（不影响导出。明显是尺寸、位置写错了的改掉重新运行；本来就该这样的不用改，在回答里告诉用户）：')
         lines += [f'  {i + 1}. {p}' for i, p in enumerate(checks[:20])]
     if problems:
         lines.append(f'发现 {len(problems)} 个问题：')
         lines += [f'  {i + 1}. {p}' for i, p in enumerate(problems)]
         lines.append('文件已按 force=True 导出，回答里要告诉用户上面这些问题。' if exported
-                     else '把整段代码改好重新运行。改了两次还有、又确认不影响的，build(…, force=True) 照样导出，并在回答里告诉用户还有哪些问题。')
+                     else '把整段代码改好重新运行，改到检查通过为止。改了几次同一个问题还在、又确认不影响的，build(…, force=True) 照样导出，并在回答里告诉用户还有哪些问题。')
     else:
         lines.append('检查通过，文件已经导出：零件都是完好的实体，都连在一起，没有埋在别的零件里的。对照上面的尺寸、孔径、谁挨着谁看一眼（比例合不合理，该穿过去的有没有孔，该连着的有没有连上）：'
-                     '有明显不对的，改了重新运行一次；没有明显不对的、或者已经改过一次的，直接写回答，剩下的小问题在回答里告诉用户，不要再重跑。')
+                     '有明显不对的就改了重新运行，改到对为止；没有明显不对的直接写回答。')
     return '\n'.join(lines)

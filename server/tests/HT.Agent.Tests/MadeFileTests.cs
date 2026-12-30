@@ -57,10 +57,14 @@ public class MadeFileTests
     }
 
     [Fact]
-    public void Gives_up_after_three_tries()
+    public void 文件检查没过_改到通过为止_到兜底的次数才放弃()
     {
-        Assert.Contains("还能再试 2 次", MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], 1));
-        var last = MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], 3);
+        // 检查没过：让它改到通过为止，不倒数还剩几次；到了兜底的次数才不让再做
+        Assert.Contains("改到检查通过为止", MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], 1));
+        Assert.DoesNotContain("还能再试", MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], 1));
+        Assert.Contains("不要再做这个文件了", MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], MadeFiles.MaxAttempts));
+        Assert.DoesNotContain("不要再做这个文件", MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], 3));   // 原来试到第 3 次就放弃
+        var last = MadeFiles.ForModelAfterFail("a.xlsx", ["D9 #REF!"], MadeFiles.MaxAttempts);
         Assert.Contains("不要再做这个文件", last);
         Assert.Contains("D9 #REF!", last);
     }
