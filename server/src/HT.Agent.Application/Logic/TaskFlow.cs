@@ -142,7 +142,43 @@ public static class TaskFlow
         => "交付前自查发现这些问题：\n" + string.Join("\n", problems.Select((p, i) => $"{i + 1}. {p}"))
            + "\n现在就补，不要问用户：能补的用工具补上（要交付文件的就用工具把文件做出来，不要把内容写在回答里代替；计划里对应的步骤用 plan 标 now、做完标 done），"
            + "已经显示给用户的图、表格卡片和做好的文件都还在，用户看得到：没问题的不要重画、不要重出、不要重做，只补缺的那部分。"
-           + "然后把完整的最终回答（文字部分）重新写一遍（不要只写补了什么）；实在补不了的在回答里如实写明。";
+           + "然后把完整的最终回答（文字部分）重新写一遍（不要只写补了什么）。"
+           + "实在补不了的：回答里不要说成做了；也不用在回答里另起一节罗列「未完成项」——系统会在回答下面的「还没做」里统一列出，回答里再列一遍就重复了。";
+
+    /// <summary>把系统确定的缺口并进检查员列的「还没做」里，同一件事只留一条。
+    /// 检查员补过一遍之后再看，「必须补的问题」和「还没做的」说的常常是同一件事，系统查出来的「计划里这步没做」也是它，
+    /// 原来只按一字不差去重，结果同一件事在卡片里列两三遍，看着像一大堆没做（2026-12-30 用户截图：两件事列成了四条）。
+    /// 判断是不是同一件事：两句话里连着的两个字有一半以上对得上（按短的那句算）。先到的留下，最多 max 条。</summary>
+    public static List<string> MergeLeft(IEnumerable<string> left, IEnumerable<string> more, int max = 5)
+    {
+        var kept = new List<string>();
+        foreach (var s in left.Concat(more))
+        {
+            var t = (s ?? "").Trim();
+            if (t.Length == 0 || kept.Any(k => SameThing(k, t))) continue;
+            kept.Add(t);
+            if (kept.Count >= max) break;
+        }
+        return kept;
+    }
+
+    private static bool SameThing(string a, string b)
+    {
+        var x = Pairs(a);
+        var y = Pairs(b);
+        if (x.Count == 0 || y.Count == 0) return a == b;
+        var shared = x.Count(y.Contains);
+        return shared >= Math.Min(x.Count, y.Count) * 0.5;
+    }
+
+    /// <summary>一句话里连着的两个字（去掉空白和标点，不分大小写）。</summary>
+    private static HashSet<string> Pairs(string s)
+    {
+        var t = new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        var set = new HashSet<string>();
+        for (var i = 0; i + 1 < t.Length; i++) set.Add(t.Substring(i, 2));
+        return set;
+    }
 
     // ── 核对文件：说做好了，是不是真的做出来了 ─────────────
 

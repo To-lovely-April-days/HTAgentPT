@@ -205,6 +205,11 @@ public class ThinkLevelTests
         Assert.Equal("low", OpenAiToolChatClient.GlimmerEffort(null, 30000));
         var gTight = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Effort = "xhigh", MaxTokens = 6000 }, qwen: false, glimmer: true);
         Assert.Equal("medium", gTight["reasoning_effort"]!.GetValue<string>());
+        // 「不思考、短回答」的快速调用（自查、开工前判断）：它最低档也要想，回答上限小的多留 1500；上限大的不动
+        var gQuick = OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o with { Think = false, MaxTokens = 700 }, qwen: false, glimmer: true);
+        Assert.Equal(2200, gQuick["max_tokens"]!.GetValue<int>());
+        Assert.Equal("low", gQuick["reasoning_effort"]!.GetValue<string>());
+        Assert.Equal(6000, gFast["max_tokens"]!.GetValue<int>());
         Assert.True(OpenAiToolChatClient.IsGlimmer("glimmer-local", "x"));
         Assert.True(OpenAiToolChatClient.IsGlimmer("", "meta-models/Muse-Glimmer-1.5-30B-NVFP4"));
         Assert.False(OpenAiToolChatClient.IsGlimmer("qwen-local", "Qwen/Qwen3.8-27B"));

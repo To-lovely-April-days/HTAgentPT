@@ -80,6 +80,28 @@ public class TaskFlowTests
     }
 
     [Fact]
+    public void 还没做的清单_同一件事只留一条()
+    {
+        // 用户截图里的四条：检查员列的两条，加上系统补进来的两条，说的是同两件事
+        var left = new[]
+        {
+            "未完成 FIC-101 / FFIC-102 与 XV-101～XV-104 在最终图中的视觉完整性核对",
+            "未交付 DXF 或 draw.io 版本文件",
+        };
+        var still = new[]
+        {
+            "计划中的核对步骤未完成：FIC-101 / FFIC-102 与 XV-101～XV-104 是否在最终图中完整标出仍未独立核对，不能确认已补齐重叠问题",
+            "计划中的“交付文件并重写完整最终回答”未完成，本轮仅生成了 PDF，未重新交付 DXF 或 draw.io 文件",
+        };
+        Assert.Equal(left, TaskFlow.MergeLeft(left, still));
+
+        // 不是一回事的照样并进来；一字不差的、空的不要；最多 5 条
+        var merged = TaskFlow.MergeLeft(["没查到 2024 版标准的原文"], ["回答写到一半停了，没写完", "没查到 2024 版标准的原文", " "]);
+        Assert.Equal(["没查到 2024 版标准的原文", "回答写到一半停了，没写完"], merged);
+        Assert.Equal(5, TaskFlow.MergeLeft(["甲方的工况没给", "乙烯的物性没查到", "管口方位没定", "保温厚度是估的", "报价按去年的", "交期没问"], []).Count);
+    }
+
+    [Fact]
     public void 交给自查的内容_有计划状态和系统查出的问题_长回答留头尾()
     {
         var plan = new TaskPlan();

@@ -688,7 +688,7 @@ public sealed class AssistantService(
                         : firstFound == 0 ? $"还有 {still.Count} 处没做完，写在回答后面"
                         : $"发现 {firstFound} 处，补过一遍还有 {still.Count} 处，写在回答后面";
                     // 补不上的也写进「还没做」
-                    if (still.Count > 0) review = review with { Left = [.. review.Left.Concat(still).Distinct().Take(5)] };
+                    if (still.Count > 0) review = review with { Left = TaskFlow.MergeLeft(review.Left, still) };
                 }
                 await emit(new QaEvent("step", Check(checkNote ?? "自查时停下来问你了", "done")));
             }

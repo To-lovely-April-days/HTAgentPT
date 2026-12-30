@@ -212,6 +212,10 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             body.Remove("chat_template_kwargs");
             body.Remove("presence_penalty");
             body["reasoning_effort"] = GlimmerEffort(o.Think ? o.Effort : null, o.MaxTokens);
+            // 调用方要的是「不思考、短回答」（交付前自查、开工前判断、整理资料这类只给几百个 token 的快速调用）：
+            // 它没有「不思考」，最低档也要想掉几百个（量过：86 到 457），想的又算在回答长度里，不多留的话答案（常常是一段 JSON）会被挤掉半截。
+            // 所以回答上限小的多留 1500；上限本来就大的（正式回答那几轮）不动，免得超出上下文
+            if (!o.Think && o.MaxTokens < 4000) body["max_tokens"] = o.MaxTokens + 1500;
             body["top_p"] = 0.95;
             body["top_k"] = 64;
         }
