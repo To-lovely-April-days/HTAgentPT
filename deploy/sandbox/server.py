@@ -74,6 +74,11 @@ MAX_FILE = 20 * 1024 * 1024
 MAX_FILES = 3
 MAX_BODY = 90 * 1024 * 1024          # 带 3 个 20MB 附件（base64）也放得下
 FILE_EXT = (".xlsx", ".docx", ".pptx", ".pdf", ".csv", ".dxf", ".step", ".stp")
+# 文本类的文件也交回去（网页、文字、代码）：不做成文件卡，但助手替用户操作电脑时要用（比如把写好的 HTML 通过微信发给别人）。
+# 交不交给用户、怎么交由服务器定；这里只管带回去，单个最多 2MB、一次最多 5 个，不占上面 3 个文件的名额
+TEXT_EXT = (".html", ".htm", ".txt", ".md", ".json", ".svg", ".xml", ".py", ".js", ".css")
+MAX_TEXT = 2 * 1024 * 1024
+MAX_TEXTS = 5
 
 
 def safe_name(name):
@@ -123,18 +128,27 @@ def run(code, timeout, inputs=()):
                 data = open(os.path.join(work, name), "rb").read()
                 if len(data) <= MAX_IMG:
                     images.append("data:image/png;base64," + base64.b64encode(data).decode())
-        files, skipped = [], []
+        files, skipped, texts = [], [], 0
         outdir = os.path.join(work, "out")
         for name in sorted(os.listdir(outdir)):
             path = os.path.join(outdir, name)
             if not os.path.isfile(path):
                 continue
             size = os.path.getsize(path)
-            if not name.lower().endswith(FILE_EXT):
+            if name.lower().endswith(TEXT_EXT):
+                if size > MAX_TEXT:
+                    skipped.append(f"{name}（超过 2MB）")
+                elif texts >= MAX_TEXTS:
+                    skipped.append(f"{name}（文本类的一次最多 {MAX_TEXTS} 个）")
+                else:
+                    texts += 1
+                    with open(path, "rb") as f:
+                        files.append({"name": name, "size": size, "data": base64.b64encode(f.read()).decode()})
+            elif not name.lower().endswith(FILE_EXT):
                 skipped.append(f"{name}（只收 xlsx、docx、pptx、pdf、csv）")
             elif size > MAX_FILE:
                 skipped.append(f"{name}（超过 20MB）")
-            elif len(files) >= MAX_FILES:
+            elif len(files) - texts >= MAX_FILES:
                 skipped.append(f"{name}（一次最多 {MAX_FILES} 个）")
             else:
                 with open(path, "rb") as f:

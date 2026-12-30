@@ -257,10 +257,26 @@ public static class PcRules
     /// <summary>这一步的「指纹」：连着几步指纹一样，就是在原地打转。坐标差一点点算同一处。</summary>
     public static string Signature(Step s) => $"{s.Kind}|{(s.X < 0 ? -1 : s.X / 20)}|{(s.Y < 0 ? -1 : s.Y / 20)}|{s.Text}|{s.Keys}|{s.Direction}";
 
+    private static readonly Regex WorkspaceFile = new(
+        @"(?<![A-Za-z0-9_])out[/\\](?<name>[^\s/\\:*?""<>|，。；、：「」《》（）()]+\.[A-Za-z0-9]{1,5})(?![A-Za-z0-9.])",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>一句话里写成 out/xxx 的文件名：那是助手在服务器上的工作区，用户的电脑上没有这个文件夹。</summary>
+    public static IReadOnlyList<string> WorkspaceFilesIn(string? text)
+        => WorkspaceFile.Matches(text ?? "").Select(m => m.Groups["name"].Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>助手写的文件名整理一下：去掉 out/ 这种前缀和两头的引号、书名号，只留文件名本身。</summary>
+    public static string BareFileName(string? name)
+    {
+        var n = (name ?? "").Trim().Trim('「', '」', '《', '》', '"', '\'', '“', '”').Replace('\\', '/');
+        return n[(n.LastIndexOf('/') + 1)..].Trim();
+    }
+
     /// <summary>问答助手交过来的事，说给电脑助手听的那一段：要用的文件已经存在这台电脑的「下载」文件夹里。</summary>
     public static string HandoffTask(string task, IReadOnlyList<string> files)
         => files.Count == 0 ? task.Trim()
-            : task.Trim() + $"\n要用的文件已经存到这台电脑的「下载」文件夹里：{string.Join("、", files)}（同名的文件已经有了的话，新存的那个名字后面带 (1)、(2)，认修改时间最新的）。";
+            : task.Trim() + $"\n要用的文件已经存到这台电脑的「下载」文件夹里：{string.Join("、", files)}（同名的文件已经有了的话，新存的那个名字后面带 (1)、(2)，认修改时间最新的）。"
+              + "上面说的「工作区」「输出目录」「out/」里的文件，指的就是「下载」文件夹里的这几个；这台电脑上没有 out 这个文件夹，不要去找它。";
 
     /// <summary>电脑上的那一段做完（或没做完）以后，交回问答助手的话：结果、做过的步骤（最多 30 步），没做完的要它照实说。</summary>
     public static string HandoffOutcome(bool ok, string text, IReadOnlyList<string> steps)

@@ -108,6 +108,25 @@ public class PcHandoffTests
         Assert.Equal("打开记事本", PcRules.HandoffTask(" 打开记事本 ", []));
     }
 
+    [Fact]
+    public void 认得出把服务器上的工作区当成了这台电脑()
+    {
+        // 用户贴的那一次：文件只写在服务器的 out/ 里，就让电脑助手去这台电脑上找
+        Assert.Equal(new[] { "醍醐在洱海旁边开跑车.html" },
+            PcRules.WorkspaceFilesIn("请把工作区输出目录里刚生成的文件 out/醍醐在洱海旁边开跑车.html 复制到桌面，再用浏览器打开"));
+        Assert.Equal(new[] { "a.html", "报价单.xlsx" }, PcRules.WorkspaceFilesIn("把out/a.html和 out\\报价单.xlsx 发给他，out/a.html 再打开看一眼"));
+        Assert.Empty(PcRules.WorkspaceFilesIn("把桌面上的 报价单.xlsx 通过微信发给郭鹏飞"));       // 用户自己电脑上的文件不算
+        Assert.Empty(PcRules.WorkspaceFilesIn("打开 layout/index.html"));                          // 别的文件夹名字里带 out 不算
+
+        Assert.Equal("醍醐.html", PcRules.BareFileName(" out/醍醐.html "));
+        Assert.Equal("报价单.xlsx", PcRules.BareFileName("《报价单.xlsx》"));
+        Assert.Equal("a.html", PcRules.BareFileName("out\\a.html"));
+
+        var task = PcRules.HandoffTask("把 out/醍醐.html 用浏览器打开", ["醍醐.html"]);
+        Assert.Contains("「下载」文件夹里：醍醐.html", task);
+        Assert.Contains("这台电脑上没有 out 这个文件夹", task);
+    }
+
     private static async Task<PcHandoff.Result> RunAsync(Page page, PcAgentTests.ScriptedVision vision,
         IReadOnlyList<PcHandoff.LocalFile>? files = null, bool alreadyAllowed = false)
     {

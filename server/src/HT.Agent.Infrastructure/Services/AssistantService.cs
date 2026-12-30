@@ -157,6 +157,10 @@ public sealed class AssistantService(
         public AskSpec? Ask;
         /// <summary>这次回答里用户已经同意过操作这台电脑：后面再要操作不重复问。</summary>
         public bool PcAllowed;
+        /// <summary>这次能不能替用户操作这台电脑（请求带了 pc、后台开着）。</summary>
+        public bool CanPc;
+        /// <summary>这次回答里代码写出来的文本类文件（网页、文字、代码）：不做成文件卡，替用户操作电脑时按文件名取用，先存到那台电脑上。</summary>
+        public readonly Dictionary<string, string> TextFiles = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>提示词里记忆的编号 M1、M2… → 记忆 id（forget 用）。</summary>
         public readonly Dictionary<string, Guid> MemoryRefs = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>这次能翻看的技能（提示词里列出的那些）。</summary>
@@ -398,6 +402,7 @@ public sealed class AssistantService(
         run.Skills.AddRange(skills);
         run.SessionId = session.Id;
         run.FileKinds = fileKinds;
+        run.CanPc = enabled.Contains("use_computer");
         run.PptTemplates = pptList;
         run.PptChosen = req.PptTemplate;
         run.AllTools = allTools;
@@ -1349,15 +1354,16 @@ public sealed class AssistantService(
             list.Add(new ToolSpec("use_computer",
                 "在用户这台电脑上动鼠标键盘办一件事（你开在他电脑上的 RTQEN 桌面端里）：打开软件，在微信、钉钉、邮件里找人发消息发文件，在浏览器或别的软件里点和填，整理文件夹……"
                 + "做之前系统会在对话里问用户允不允许；发送、删除、提交这类，做的时候还会再问一遍。做的时候主窗口会收成小窗口，做完回来，结果交还给你。"
-                + "task 把要做的事一次说全、说具体：哪个软件、找谁、发什么话、用哪个文件；能一次办完的不要拆成几次调用。",
+                + "task 把要做的事一次说全、说具体：哪个软件、找谁、发什么话、用哪个文件；能一次办完的不要拆成几次调用。"
+                + "注意：你运行代码的工作区（out/ 目录）在服务器上，用户的电脑上看不到。要用到你做的文件，把文件名写进 files，系统会先存到那台电脑的「下载」文件夹；task 里不要写 out/ 这种路径，直接写文件名。",
                 Obj(new()
                 {
                     ["task"] = Str("要在这台电脑上做的事，一次说全"),
                     ["files"] = new Dictionary<string, object> { ["type"] = "array", ["items"] = new Dictionary<string, object> { ["type"] = "string" },
-                        ["description"] = "要用到的、这次回答里做出来的文件的文件名（Excel、Word、PPT、PDF 这类）。系统会先把它们存到这台电脑的「下载」文件夹" },
+                        ["description"] = "要用到的、这次回答里做出来的文件的文件名（用 run_python 做的 Excel、Word、PPT、PDF，或者写到 out/ 里的 HTML、文本、代码）。系统会先把它们存到这台电脑的「下载」文件夹" },
                     ["save"] = new Dictionary<string, object> { ["type"] = "array",
                         ["items"] = Obj(new() { ["name"] = Str("文件名，带扩展名，如 页面.html"), ["text"] = Str("文件的全部内容") }, "name", "text"),
-                        ["description"] = "要用到的、你自己写的文本文件（HTML、txt、md、代码）：给文件名和全部内容，系统会先存到这台电脑的「下载」文件夹" },
+                        ["description"] = "没有用代码写成文件、只是你想直接给的一小段文本（一段话、一个小网页）：给文件名和全部内容，系统会先存到这台电脑的「下载」文件夹。已经用 run_python 写成文件的不要放这里，写进 files" },
                 }, "task")));
         if (enabled.Contains("browser"))
         {
@@ -2343,14 +2349,28 @@ public sealed class AssistantService(
                 if (task is null) return new ToolOutcome("要说清楚在这台电脑上做什么（task）。", "参数不对", label, "", "参数不对", Failed: true);
                 var local = new List<PcHandoff.LocalFile>();
                 var missing = new List<string>();
-                foreach (var name in (a["files"] as JsonArray)?.Select(x => x?.ToString()?.Trim() ?? "").Where(x => x.Length > 0).Distinct().Take(5) ?? [])
+                // 这次回答里做出来的文件按名字找：文件卡上的（Excel、Word……）给下载地址，代码写出来的文本类文件（HTML……）给内容
+                bool Take(string raw)
                 {
+                    var name = PcRules.BareFileName(raw);
+                    if (name.Length == 0 || local.Any(l => l.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return true;
                     if (run.FilesMade.TryGetValue(name, out var made) && JsonSerializer.SerializeToNode(made.Card, Json)?["url"]?.ToString() is { Length: > 0 } url)
                         local.Add(new PcHandoff.LocalFile(name, url, null));
-                    else missing.Add(name);
+                    else if (run.TextFiles.TryGetValue(name, out var body))
+                        local.Add(new PcHandoff.LocalFile(name, null, body));
+                    else return false;
+                    return true;
                 }
+                foreach (var name in (a["files"] as JsonArray)?.Select(x => x?.ToString()?.Trim() ?? "").Where(x => x.Length > 0).Distinct().Take(5) ?? [])
+                    if (!Take(name)) missing.Add(PcRules.BareFileName(name));
+                // task 里提到了这次做出来的文件、却没写进 files：自动带上。写成 out/xxx 又找不到的，是把服务器上的工作区当成了用户的电脑
+                foreach (var name in run.FilesMade.Keys.Concat(run.TextFiles.Keys).Where(n => task.Contains(n, StringComparison.OrdinalIgnoreCase)).ToList())
+                    Take(name);
+                foreach (var name in PcRules.WorkspaceFilesIn(task))
+                    if (!Take(name) && !missing.Contains(name, StringComparer.OrdinalIgnoreCase)) missing.Add(name);
                 if (missing.Count > 0)
-                    return new ToolOutcome($"这次回答里没有做出叫「{string.Join("」「", missing)}」的文件。files 只能写这次回答里已经做出来的文件（文件卡上的名字）；你自己写的 HTML、文本用 save 给文件名和内容。",
+                    return new ToolOutcome($"用户的电脑上没有「{string.Join("」「", missing)}」：你的工作区（out/ 目录）在服务器上，那台电脑看不到，这次回答里也没有做出这个名字的文件。"
+                        + "先用 run_python 把文件写到 out/ 里（文件名照这个写），再调用 use_computer 并把文件名写进 files；只是一小段文本的，用 save 给文件名和内容。",
                         "找不到文件", label, Clip(task, 60), "找不到文件", Failed: true);
                 var size = 0;
                 foreach (var item in (a["save"] as JsonArray)?.OfType<JsonObject>().Take(5) ?? [])
@@ -3015,7 +3035,17 @@ public sealed class AssistantService(
         foreach (var f in outs)
         {
             var kind = MadeFiles.KindOf(f.Name);
-            if (kind is null) continue;
+            if (kind is null)
+            {
+                // 文本类的文件（网页、文字、代码）：不做成文件卡。能替用户操作电脑时留着，等 use_computer 按文件名取用；不能时照旧说没收下
+                if (run.CanPc && f.Data.Length <= 2 * 1024 * 1024)
+                {
+                    run.TextFiles[f.Name] = Encoding.UTF8.GetString(f.Data).TrimStart('\uFEFF');
+                    text.AppendLine($"《{f.Name}》留着了（在服务器上，用户的电脑上还没有）。要在用户的电脑上用它（发给别人、用浏览器或别的软件打开），调用 use_computer 时把文件名写进 files，系统会先把它存到那台电脑的「下载」文件夹。");
+                }
+                else text.AppendLine($"没收下的文件：{f.Name}（只收 xlsx、docx、pptx、pdf、csv）");
+                continue;
+            }
             if (!MadeFiles.IsCad(kind) && !run.FileKinds.Contains(MadeFiles.SwitchOf(kind)))
             {
                 text.AppendLine($"《{f.Name}》没有交给用户：{MadeFiles.Label(kind)} 文件现在不能做（后台没开，或这个人的角色不能用）。请在回答里直接给内容。");
