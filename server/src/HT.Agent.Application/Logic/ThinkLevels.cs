@@ -24,6 +24,11 @@ public static class ThinkLevels
     /// <summary>深度档要的上下文（模型服务的 --max-model-len）。不够时深度按标准答。</summary>
     public const int DeepMinContext = 32768;
 
+    /// <summary>「回答最长」没填时，一轮（想的加答的）最多给多少。上下文不大时轮不到它（按上下文里剩下的给）；
+    /// 上下文开到几十万、上百万以后要有这个顶：不然模型万一写起来停不下，会一直写到把上下文填满，一轮就是几十分钟。
+    /// 32768 个 token 约四万字，一张大图、一整份文档的参数也够；真要更长，后台「回答最长」里填数。</summary>
+    public const int RoundCap = 32768;
+
     public static readonly string[] Efforts = ["off", "low", "medium", "xhigh"];
 
     public static string Code(ThinkLevel l) => l switch { ThinkLevel.Fast => "fast", ThinkLevel.Deep => "deep", _ => "standard" };

@@ -175,6 +175,17 @@ public class ThinkLevelTests
         }), CancellationToken.None);
         Assert.Equal(10000, c.Levels[ThinkLevel.Standard].MaxTokens);
         Assert.Equal(32768, c.Levels[ThinkLevel.Deep].MaxTokens);
+
+        // 上下文开得很大（Muse Glimmer 最多一百万）：没填「回答最长」时一轮最多 32768，免得写起来停不下；后台填了数的照填的
+        c = await LevelConfig.LoadAsync(new MapConfig(new()
+        {
+            [ConfigKeys.ChatContextTokens] = "1048576",
+            [ConfigKeys.LevelDeepMaxTokens] = "100000",
+        }), CancellationToken.None);
+        Assert.Equal(1048576, c.ContextTokens);
+        Assert.True(c.DeepAvailable);
+        Assert.Equal(ThinkLevels.RoundCap, c.Levels[ThinkLevel.Standard].MaxTokens);
+        Assert.Equal(100000, c.Levels[ThinkLevel.Deep].MaxTokens);
     }
 
     private sealed class MapConfig(Dictionary<string, string> values) : IRuntimeConfig

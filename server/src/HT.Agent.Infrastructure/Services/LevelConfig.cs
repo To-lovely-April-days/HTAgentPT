@@ -26,12 +26,12 @@ public record LevelConfig(string Default, bool UserChoice, int ContextTokens, IR
         {
             var d = ThinkLevels.Default(level);
             var e = (await config.GetStringAsync(effort, d.Effort, ct)).Trim().ToLowerInvariant();
-            // 回答最长：0（默认）= 不另设上限，按上下文给；每轮实际给多少还会按剩下的空间再收
+            // 回答最长：0（默认）= 不另设上限，按上下文给（上下文很大时一轮最多 ThinkLevels.RoundCap）；每轮实际给多少还会按剩下的空间再收
             var max = await config.GetIntAsync(tokens, d.MaxTokens, ct);
             levels[level] = new LevelSettings(
                 ThinkLevels.Efforts.Contains(e) ? e : d.Effort,
                 Math.Clamp(await config.GetIntAsync(rounds, d.MaxRounds, ct), 1, 16),
-                max <= 0 ? context : Math.Clamp(max, 512, context),
+                max <= 0 ? Math.Min(context, ThinkLevels.RoundCap) : Math.Clamp(max, 512, context),
                 Math.Clamp(await config.GetDoubleAsync(temp, d.Temperature, ct), 0, 2));
         }
         var def = (await config.GetStringAsync(ConfigKeys.AssistantLevelDefault, "deep", ct)).Trim().ToLowerInvariant();

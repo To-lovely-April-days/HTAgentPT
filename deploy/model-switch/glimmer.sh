@@ -6,7 +6,9 @@
 #   sudo bash deploy/model-switch/glimmer.sh start    切过去：停掉现在的模型，起新的。起不来会自己换回去
 #   sudo bash deploy/model-switch/glimmer.sh back     换回 Qwen3.8-27B
 #   sudo bash deploy/model-switch/glimmer.sh status   现在跑的是哪个
-#   sudo bash deploy/model-switch/glimmer.sh ctx 65536   把新模型的上下文改成 65536（要重启新模型，几分钟内助手用不了；起不来会改回原来的数）
+#   sudo bash deploy/model-switch/glimmer.sh ctx max     把新模型的上下文开到最大：模型自己支持一百万，实际能开多大看显存放得下多少，
+#                                                        由模型服务自己算（要重启新模型，几分钟内助手用不了；起不来会改回原来的数）
+#   sudo bash deploy/model-switch/glimmer.sh ctx 65536   或者写明一个数
 #
 # 怎么做的：现在的模型（systemd 服务 htagent-chat，vLLM 0.30）原样留着不动。新模型要新版的 vLLM，
 # 用 vLLM 官方给它出的容器镜像另起一个容器（htagent-chat-glimmer），占同一个地址 172.17.0.1:8000。
@@ -39,6 +41,7 @@ say() { printf '%s\n' "$*"; }
 die() { printf '出错：%s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "要用 sudo 运行"
 
+served_ctx() { curl -sf -m 5 "http://$ADDR:$PORT/v1/models" 2>/dev/null | grep -o '"max_model_len":[0-9]*' | head -1 | cut -d: -f2; }
 healthy() { curl -sf -m 5 "http://$ADDR:$PORT/v1/models" >/dev/null 2>&1; }
 served() { curl -sf -m 5 "http://$ADDR:$PORT/v1/models" 2>/dev/null | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4; }
 
@@ -69,7 +72,7 @@ status() {
   local st; st="$(docker inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null | grep . || true)"
   say "老模型的服务（$OLD）：$(systemctl is-active "$OLD" 2>/dev/null || true)"
   say "新模型的容器（$NAME）：${st:-没有}"
-  if [ -n "$st" ]; then say "新模型的上下文：$(current_arg --max-model-len)"; room; fi
+  if [ -n "$st" ]; then say "新模型的上下文：$(served_ctx)（启动时写的是 $(current_arg --max-model-len)）"; room; fi
   if healthy; then say "现在答话的模型：$(served)"; else say "现在 $ADDR:$PORT 上没有模型在答话"; fi
   nvidia-smi --query-gpu=name,driver_version,memory.used,memory.total --format=csv,noheader 2>/dev/null | sed 's/^/显卡：/' || true
 }
@@ -164,18 +167,20 @@ start() {
 
 resize() {   # 只改新模型的上下文：照原来的参数重起一遍，起不来就改回原来的数（不会换回 Qwen）
   local new="${1:-}" old parser
-  [[ "$new" =~ ^[0-9]+$ ]] && [ "$new" -ge 8192 ] || die "要写上下文的大小，比如：sudo bash $0 ctx 65536"
+  # max：交给模型服务自己定（vLLM 的 --max-model-len auto：取「模型支持的最大」和「显存放得下的最大」里小的那个）
+  [ "$new" = max ] && new=auto
+  [ "$new" = auto ] || { [[ "$new" =~ ^[0-9]+$ ]] && [ "$new" -ge 8192 ]; } || die "要写上下文的大小：sudo bash $0 ctx max（开到最大），或者 sudo bash $0 ctx 65536"
   [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ] || die "新模型没在跑。先跑：sudo bash $0 start"
   old="$(current_arg --max-model-len || true)"; parser="$(current_arg --tool-call-parser || true)"
   [ -n "$old" ] && [ -n "$parser" ] || die "没读出现在的启动参数，没动。"
   [ -n "$UTIL_GIVEN" ] || UTIL="$(current_arg --gpu-memory-utilization || true)"
   [ -n "$UTIL" ] || UTIL=0.45
-  [ "$old" != "$new" ] || [ -n "$UTIL_GIVEN" ] || { say "上下文已经是 $new 了，没动。"; room; return 0; }
-  say "== 上下文从 $old 改成 $new（显存用量 $UTIL）。新模型要重启，加载要几分钟，这期间助手用不了"
+  [ "$old" != "$new" ] || [ -n "$UTIL_GIVEN" ] || { say "上下文已经是 $(served_ctx) 了（启动时写的是 $new），没动。"; room; return 0; }
+  say "== 上下文从 $old 改成 $([ "$new" = auto ] && echo 最大 || echo "$new")（显存用量 $UTIL）。新模型要重启，加载要几分钟，这期间助手用不了"
   CTX="$new"; run_new "$parser"
   if wait_up 720 container; then
     keep_up
-    say "改好了，现在答话的是：$(served)，上下文 $(current_arg --max-model-len)"
+    say "改好了，现在答话的是：$(served)，上下文 $(served_ctx)"
     room
     say "后台不用改：系统会自己读到新的上下文（最多等 5 分钟）。"
     return 0
@@ -184,7 +189,7 @@ resize() {   # 只改新模型的上下文：照原来的参数重起一遍，�
   docker logs --tail 25 "$NAME" 2>&1 | sed 's/^/    /' || true
   say "== 改回原来的 $old"
   CTX="$old"; run_new "$parser"
-  if wait_up 720 container; then keep_up; say "已经改回 $old，助手可以照常用。把上面的日志发回来看是什么原因。"; exit 1; fi
+  if wait_up 720 container; then keep_up; say "已经改回原来的（现在上下文 $(served_ctx)），助手可以照常用。把上面的日志发回来看是什么原因。"; exit 1; fi
   die "改回去也没起来。先换回 Qwen：sudo bash $0 back（换回后到后台选回 Qwen）"
 }
 
@@ -195,5 +200,5 @@ case "${1:-}" in
   back) back ;;
   status) status ;;
   ctx) resize "${2:-}" ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
