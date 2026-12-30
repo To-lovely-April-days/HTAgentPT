@@ -119,6 +119,12 @@ public class ThinkLevelTests
         Assert.Equal([ThinkLevel.Fast, ThinkLevel.Standard, ThinkLevel.Deep], q.Shown);
         Assert.Equal(["off", "low", "xhigh"], q.Shown.Select(l => q.Levels[l].Effort));
         Assert.Equal("deep", q.Default);
+
+        // 后台什么都没存过：默认是最高的那一档——带四档的模型是极深，别的模型是深度
+        var g0 = await LevelConfig.LoadAsync(new MapConfig(new() { [ConfigKeys.ChatModelName] = "meta-models/Muse-Glimmer-1.5-30B-NVFP4" }), CancellationToken.None);
+        Assert.Equal("max", g0.Default);
+        var q0 = await LevelConfig.LoadAsync(new MapConfig(new() { [ConfigKeys.ChatModelName] = "Qwen/Qwen3.8-27B" }), CancellationToken.None);
+        Assert.Equal("deep", q0.Default);
     }
 
     [Fact]

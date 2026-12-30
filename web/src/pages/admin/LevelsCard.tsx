@@ -12,7 +12,7 @@ const LEVELS: { code: Code; name: string }[] = [
 const MODEL_EFFORT: Record<string, string> = { low: '低 low', medium: '中 medium', high: '高 high', xhigh: '最高 xhigh' };
 const EFFORTS: [string, string][] = [['off', '不思考'], ['low', '低 low'], ['medium', '中 medium'], ['xhigh', '最高 xhigh']];
 const DEFAULTS: Record<string, string> = {
-  'assistant.level.default': 'deep', 'assistant.level.user_choice': 'true', 'model.chat.context_tokens': '0',
+  'assistant.level.default': 'max', 'assistant.level.user_choice': 'true', 'model.chat.context_tokens': '0',
   'assistant.level.fast.effort': 'off', 'assistant.level.fast.rounds': '3', 'assistant.level.fast.max_tokens': '0', 'assistant.level.fast.temperature': '0.7',
   'assistant.level.standard.effort': 'medium', 'assistant.level.standard.rounds': '6', 'assistant.level.standard.max_tokens': '0', 'assistant.level.standard.temperature': '1.0',
   'assistant.level.deep.effort': 'xhigh', 'assistant.level.deep.rounds': '10', 'assistant.level.deep.max_tokens': '0', 'assistant.level.deep.temperature': '1.0',
@@ -67,7 +67,9 @@ export function LevelsCard({ values, onChange }: { values: Record<string, string
       </table>
       <div className="lv-row">
         <label>默认档位
-          <select className="lv-in" value={v('assistant.level.default')} onChange={(e) => onChange('assistant.level.default', e.target.value)}>
+          {/* 存的是「极深」而现在的模型没有这一档：系统实际按深度答，这里也显示深度 */}
+          <select className="lv-in" value={v('assistant.level.default') === 'max' && !rows.some((l) => l.code === 'max') ? 'deep' : v('assistant.level.default')}
+            onChange={(e) => onChange('assistant.level.default', e.target.value)}>
             <option value="auto">自动</option>
             {rows.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>

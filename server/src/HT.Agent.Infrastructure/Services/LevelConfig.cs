@@ -47,7 +47,7 @@ public record LevelConfig(string Default, bool UserChoice, int ContextTokens, IR
                 max <= 0 ? Math.Min(context, ThinkLevels.RoundCap) : Math.Clamp(max, 512, context),
                 Math.Clamp(await config.GetDoubleAsync(temp, d.Temperature, ct), 0, 2));
         }
-        var def = (await config.GetStringAsync(ConfigKeys.AssistantLevelDefault, "deep", ct)).Trim().ToLowerInvariant();
+        var def = (await config.GetStringAsync(ConfigKeys.AssistantLevelDefault, "max", ct)).Trim().ToLowerInvariant();
         var choice = !(await config.GetStringAsync(ConfigKeys.AssistantLevelUserChoice, "true", ct)).Trim().Equals("false", StringComparison.OrdinalIgnoreCase);
         // 默认档位存的是「极深」、换回了没有这一档的模型：按深度
         if (def == "max" && !glimmer) def = "deep";

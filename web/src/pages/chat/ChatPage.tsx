@@ -265,7 +265,7 @@ export default function ChatPage() {
   const [projectDlg, setProjectDlg] = useState<ProjectEdit | 'new' | 'here' | null>(null);
   const projects = useQuery({ queryKey: ['chat-projects'], queryFn: () => get<ProjectRow[]>('/api/chat-projects') });
   // 思考档位：自动，加上现在这个模型有的几档（服务器报上来的：Muse Glimmer 四档，Qwen 三档）。
-  // 没动过就是后台定的默认档位（现在默认是深度）；选了只管这一个对话，开新对话回到默认档位
+  // 没动过就是后台定的默认档位（现在默认是极深，没有这一档的模型上是深度）；选了只管这一个对话，开新对话回到默认档位
   const [levelPick, setLevel] = useState<Level | null>(null);
   const levels = useQuery({ queryKey: ['chat-levels'], staleTime: 60_000, queryFn: () => get<LevelsInfo>('/api/chat/levels') });
   const canPickLevel = levels.data?.userChoice ?? false;

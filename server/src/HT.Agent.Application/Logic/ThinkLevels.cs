@@ -64,7 +64,7 @@ public static class ThinkLevels
 
     public static Sampling SamplingFor(bool think) => think ? new(0.95, 20, 0) : new(0.8, 20, 1.5);
 
-    /// <summary>定这次用哪一档。requested：输入框里选的。空着 = 没选，按后台的默认档位（现在默认是深度）；
+    /// <summary>定这次用哪一档。requested：输入框里选的。空着 = 没选，按后台的默认档位（现在默认是极深，没有这一档的模型上是深度）；
     /// 写明 auto = 员工自己选了「自动」，就按问题自动定，不再套默认档位（不然默认是深度时选「自动」也还是深度）。
     /// 员工不能自己选时只看后台的默认档位。maxAvailable：这个模型有没有「极深」这一档，没有就按深度答。</summary>
     public static LevelChoice Resolve(string? requested, string? defaultLevel, bool userChoice, bool deepAvailable, string question, bool hasAttachments, bool maxAvailable = false)
