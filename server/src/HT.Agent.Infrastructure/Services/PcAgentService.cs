@@ -7,7 +7,8 @@ namespace HT.Agent.Infrastructure.Services;
 
 /// <summary>「电脑助手」：用户在桌面端的小窗口里说一件事，这里一步一步替他在那台电脑上做。
 /// 每一步：让桌面端截屏 → 模型看着截图决定下一步（PcRules）→ 桌面端照做 → 再截屏。
-/// 发送、删除、提交这类先问用户；密码不代填；用户自己动了鼠标就停；步数有上限；同一步原地打转会停。
+/// 发送、删除、提交这类先问用户；密码不代填；用户自己动了鼠标就停。
+/// 什么时候停：事情没做完就接着做，不数步数；卡住了才停——同一步原地打转、连着几步都没做成。步数上限只是兜底（默认 200）。
 /// 截屏只在这一步里用，不存。这条线和问答的助手是分开的：不查资料、不记进对话，只管操作。
 /// 等桌面端回话分两段（PcBridge）：一声「收到了」都没有是那台电脑联系不上了，收到了迟迟没结果是那一步做得慢，两种情况说两句不同的话。
 /// 一长段字切成小段交给桌面端打（PcRules.TypeChunks），不让一步拖过等的时间。</summary>
@@ -17,6 +18,8 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
     public TimeSpan SeenWithin { get; init; } = TimeSpan.FromSeconds(PcRules.SeenSeconds);
     public TimeSpan ShotWithin { get; init; } = TimeSpan.FromSeconds(PcRules.ShotSeconds);
     public TimeSpan ActWithin { get; init; } = TimeSpan.FromSeconds(PcRules.ActSeconds);
+    /// <summary>步和步之间歇一下（等界面反应过来）。测试里换成不歇。</summary>
+    public Func<int, CancellationToken, Task> Pause { get; init; } = (ms, ct) => Task.Delay(ms, ct);
 
     /// <summary>后台有没有开（pc.enabled，默认开）。</summary>
     public async Task<bool> EnabledAsync(CancellationToken ct)
@@ -28,7 +31,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
     /// acks：页面会不会对每个 need 先回一声「收到了」（新页面会；服务器刚更新、页面还是旧的那一会儿不会，那时分不清慢和掉线，照旧只等一段）。</summary>
     public async Task RunAsync(string task, bool acks, Func<QaEvent, Task> emit, CancellationToken ct)
     {
-        var maxSteps = Math.Clamp(await config.GetIntAsync(ConfigKeys.PcMaxSteps, PcRules.DefaultMaxSteps, ct), 5, 60);
+        var maxSteps = Math.Clamp(await config.GetIntAsync(ConfigKeys.PcMaxSteps, PcRules.DefaultMaxSteps, ct), 5, 1000);
         var history = new List<string>();
         var done = 0;
         var outcome = "断开了";
@@ -61,12 +64,20 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
             string? lastSig = null;
             var same = 0;
             var bad = 0;
+            var failed = 0;     // 连着几步没做成
+            // 这一步没做成：记一笔；连着太多步都这样就是卡住了，停下（返回 true）
+            async Task<bool> StuckAsync()
+            {
+                if (++failed < PcRules.MaxFailedInARow) return false;
+                await EndAsync(false, "stalled", $"连着 {failed} 步都没做成，我先停下。你看一下屏幕上是什么情况。");
+                return true;
+            }
             for (var n = 1; ; n++)
             {
                 loops = n;
                 if (n > maxSteps)
                 {
-                    await EndAsync(false, "max_steps", $"已经做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就再说一遍。");
+                    await EndAsync(false, "max_steps", $"已经连着做了 {maxSteps} 步还没做完，我先停下。你看一下屏幕上做到哪了，要接着做就再说一遍。");
                     return;
                 }
                 // 1. 截屏。那边回了「没截成」先再截两次，偶尔一次截不到不让整件事停
@@ -87,7 +98,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                         await EndAsync(false, "shot_failed", "截不到这台电脑的屏幕" + (got.Reply.Error is { Length: > 0 } err ? "：" + PcRules.Clip(err, 100) : "") + "。");
                         return;
                     }
-                    await Task.Delay(1000, ct);
+                    await Pause(1000, ct);
                 }
                 // 2. 模型看着截图决定下一步
                 string reply;
@@ -151,11 +162,12 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                         history.Add($"问用户：{step.Text} → 用户回答：{PcRules.Clip((answer.Text ?? "").Trim(), 300)}");
                         await StepAsync(n, step.Say, "done");
                         done++;
+                        failed = 0;
                         continue;
                     }
                     case "wait":
                         await StepAsync(n, step.Say, "doing");
-                        await Task.Delay(1500, ct);
+                        await Pause(1500, ct);
                         history.Add(step.Say);
                         await StepAsync(n, step.Say, "done");
                         done++;
@@ -167,6 +179,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                 {
                     history.Add($"{step.Say} → 没有做：密码、验证码这类不替用户填，用 ask 请用户自己填");
                     await StepAsync(n, step.Say, "skipped");
+                    if (await StuckAsync()) return;
                     continue;
                 }
                 var confirmed = false;
@@ -185,6 +198,7 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                     {
                         history.Add($"{step.Say} → 用户没同意，没有做");
                         await StepAsync(n, step.Say, "skipped");
+                        if (await StuckAsync()) return;
                         continue;
                     }
                     confirmed = true;
@@ -226,13 +240,15 @@ public sealed class PcAgentService(IVisionClient vision, PcBridge bridge, ICurre
                 {
                     history.Add($"{step.Say} → {(typed > 0 ? $"只打出了前 {typed} 个字，后面的" : "")}没做成：{PcRules.Clip(acted.Error ?? "桌面端没做成", 100)}");
                     await StepAsync(n, step.Say, "failed");
+                    if (await StuckAsync()) return;
                     continue;
                 }
                 history.Add(step.Say + (confirmed ? "（用户同意了）" : ""));
                 await StepAsync(n, step.Say, "done");
                 done++;
+                failed = 0;
                 // 等界面反应过来再截下一张
-                await Task.Delay(step.Kind is "type" ? 300 : 800, ct);
+                await Pause(step.Kind is "type" ? 300 : 800, ct);
             }
         }
         finally

@@ -63,7 +63,7 @@ public static class ConfigKeys
     public const string VisionMaxImages = "vision.max_images";
     /// <summary>电脑助手（桌面端里替用户操作这台电脑）开不开：on / off，默认 on。要对话模型（或单独配的看图模型）能看图。</summary>
     public const string PcEnabled = "pc.enabled";
-    /// <summary>电脑助手一件事最多做几步（默认 30，5–60）。到了就停下说明情况。</summary>
+    /// <summary>电脑助手一件事最多转几圈（默认 200，5–1000）。只是兜底：平时是卡住了才停，不靠数步数。</summary>
     public const string PcMaxSteps = "pc.max_steps";
     /// <summary>商机线索（每天用联网搜索找招标、采购、环评公告）开不开：on / off，默认 on。</summary>
     public const string LeadsEnabled = "leads.enabled";

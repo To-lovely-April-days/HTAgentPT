@@ -10,10 +10,13 @@ namespace HT.Agent.Application.Logic;
 /// 坐标一律用 0–1000 的比例：这个模型习惯这样报，要它报像素它会一会儿这样写一会儿那样写（2026-12-29 实测）。</summary>
 public static class PcRules
 {
-    /// <summary>一件事最多做几步（后台可调）。到了就停下说明情况，不会没完没了地点。</summary>
-    public const int DefaultMaxSteps = 30;
+    /// <summary>一件事最多转几圈（后台可调）。只是兜底，防止没完没了：平时不靠它停——事情没做完就接着做，
+    /// 卡住了（同一步原地打转、连着几步都没做成）才停。原来是 30，写一段代码都不够用（2026-12-30 用户定「卡住了才停」）。</summary>
+    public const int DefaultMaxSteps = 200;
     /// <summary>同一步连着做几次就停（点了没反应还一直点）。</summary>
     public const int MaxSameInARow = 3;
+    /// <summary>连着几步都没做成就停（桌面端回「没成」、不该代填的、用户没同意的）。中间做成一步就重新数。</summary>
+    public const int MaxFailedInARow = 5;
     /// <summary>回话连着几次读不懂就停。</summary>
     public const int MaxBadInARow = 2;
     /// <summary>模型一步的回话最长多少（够写二十来行字；再长的让它分几步打）。</summary>

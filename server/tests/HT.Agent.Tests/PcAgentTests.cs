@@ -161,24 +161,80 @@ public class PcAgentTests
         Assert.True(end.Ok);
     }
 
-    private sealed record End(bool Ok, string Text);
+    // ---- 什么时候停：没做完就接着做，卡住了才停，步数只是兜底 ----
+
+    /// <summary>一串各不相同的点击（挨着的两步不在同一处，不算原地打转）。</summary>
+    private static IEnumerable<string> Clicks(int count)
+        => Enumerable.Range(1, count).Select(i => JsonSerializer.Serialize(new { say = $"点第 {i} 处", action = "click", x = i * 137 % 1000, y = i * 61 % 1000 }));
+
+    [Fact]
+    public async Task 过了三十步没做完_接着做到做完()
+    {
+        var page = new FakePage();
+        var end = await RunAsync(page, [.. Clicks(80), Done]);
+        Assert.True(end.Ok);
+        Assert.Equal(80, end.Steps);
+        Assert.Equal(200, PcRules.DefaultMaxSteps);
+    }
+
+    [Fact]
+    public async Task 连着五步都没做成_停下()
+    {
+        var page = new FakePage { FailWhen = _ => true };
+        var end = await RunAsync(page, [.. Clicks(80), Done]);
+        Assert.False(end.Ok);
+        Assert.Contains("连着 5 步都没做成", end.Text);
+        Assert.Equal(5, page.Acts);
+        Assert.Equal("stalled", page.Audit!.Value.Why);
+    }
+
+    [Fact]
+    public async Task 中间做成一步_没做成的重新数()
+    {
+        var page = new FakePage { FailWhen = n => n % 5 != 0 };     // 每五步里前四步没成、第五步成了
+        var end = await RunAsync(page, [.. Clicks(20), Done]);
+        Assert.True(end.Ok);
+        Assert.Equal(4, end.Steps);
+    }
+
+    [Fact]
+    public async Task 同一步原地打转_照旧三次就停()
+    {
+        var same = JsonSerializer.Serialize(new { say = "点「保存」按钮", action = "click", x = 500, y = 500 });
+        var end = await RunAsync(new FakePage(), [same, same, same, same, Done]);
+        Assert.False(end.Ok);
+        Assert.Contains("连着做了 3 次", end.Text);
+    }
+
+    [Fact]
+    public async Task 一直做不完_到兜底的步数停下()
+    {
+        var page = new FakePage();
+        var end = await RunAsync(page, new ScriptedVision([.. Clicks(80)]), maxSteps: 12);
+        Assert.False(end.Ok);
+        Assert.Contains("已经连着做了 12 步还没做完", end.Text);
+        Assert.Equal("max_steps", page.Audit!.Value.Why);
+    }
+
+    private sealed record End(bool Ok, string Text, int Steps);
 
     private static Task<End> RunAsync(FakePage page, string[] replies) => RunAsync(page, new ScriptedVision(replies));
 
-    private static async Task<End> RunAsync(FakePage page, ScriptedVision vision)
+    private static async Task<End> RunAsync(FakePage page, ScriptedVision vision, int? maxSteps = null)
     {
         var bridge = new PcBridge();
         page.Bridge = bridge;
-        var agent = new PcAgentService(vision, bridge, new FakeUser(), page, new NoConfig(), NullLogger<PcAgentService>.Instance)
+        var agent = new PcAgentService(vision, bridge, new FakeUser(), page, new NoConfig(maxSteps), NullLogger<PcAgentService>.Instance)
         {
             SeenWithin = TimeSpan.FromMilliseconds(300), ShotWithin = TimeSpan.FromMilliseconds(300), ActWithin = TimeSpan.FromMilliseconds(300),
+            Pause = (_, _) => Task.CompletedTask,
         };
         End? end = null;
         await agent.RunAsync("写一段代码", page.Acks, ev =>
         {
             var p = JsonSerializer.SerializeToElement(ev.Payload);
             if (ev.Kind == "need") page.OnNeed(p);
-            if (ev.Kind == "end") end = new End(p.GetProperty("ok").GetBoolean(), p.GetProperty("text").GetString() ?? "");
+            if (ev.Kind == "end") end = new End(p.GetProperty("ok").GetBoolean(), p.GetProperty("text").GetString() ?? "", p.GetProperty("steps").GetInt32());
             return Task.CompletedTask;
         }, default);
         Assert.NotNull(end);
@@ -194,6 +250,7 @@ public class PcAgentTests
         public int SilentFromAct;                // 第几次动手起：收到了，但不回结果
         public int DeadFromAct;                  // 第几次动手起：连「收到了」都不回
         public int FailAct;                      // 第几次动手回「没做成」
+        public Func<int, bool>? FailWhen;        // 第 n 次动手回不回「没做成」
         public int Shots, Acts;
         public readonly List<(string Text, bool Enter)> Typed = [];
         public (string Why, string Outcome)? Audit;
@@ -212,7 +269,7 @@ public class PcAgentTests
             if (DeadFromAct > 0 && n >= DeadFromAct) return;
             if (Acks) Bridge.MarkSeen(User, id);
             if (SilentFromAct > 0 && n >= SilentFromAct) return;
-            if (n == FailAct) { Bridge.Answer(User, id, new PcBridge.Reply(false, "窗口不让输入")); return; }
+            if (n == FailAct || FailWhen?.Invoke(n) == true) { Bridge.Answer(User, id, new PcBridge.Reply(false, "窗口不让输入")); return; }
             Typed.Add((p.GetProperty("text").GetString() ?? "", p.GetProperty("enter").GetBoolean()));
             Bridge.Answer(User, id, new PcBridge.Reply(true));
         }
@@ -250,10 +307,11 @@ public class PcAgentTests
         public bool IsAuthenticated => true;
     }
 
-    private sealed class NoConfig : IRuntimeConfig
+    private sealed class NoConfig(int? maxSteps = null) : IRuntimeConfig
     {
         public Task<string?> GetAsync(string key, CancellationToken ct = default) => Task.FromResult<string?>(null);
-        public Task<int> GetIntAsync(string key, int fallback, CancellationToken ct = default) => Task.FromResult(fallback);
+        public Task<int> GetIntAsync(string key, int fallback, CancellationToken ct = default)
+            => Task.FromResult(key == ConfigKeys.PcMaxSteps && maxSteps is { } m ? m : fallback);
         public Task<double> GetDoubleAsync(string key, double fallback, CancellationToken ct = default) => Task.FromResult(fallback);
         public Task<string> GetStringAsync(string key, string fallback, CancellationToken ct = default) => Task.FromResult(fallback);
         public Task SetAsync(string key, string value, Guid? updatedBy, CancellationToken ct = default) => Task.CompletedTask;
