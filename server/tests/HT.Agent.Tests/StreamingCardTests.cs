@@ -93,6 +93,9 @@ public class StreamingCardTests
         var none = new OpenAiToolChatClient.StreamAccumulator();
         none.Feed("{\"choices\":[{\"delta\":{\"content\":\"答\"}}],\"usage\":null}");
         Assert.Equal(0, none.Result().CompletionTokens);
+        // 用量里的数不是数字（有的服务先给 null）：当没报，正文照收，不能把整轮带断
+        Assert.Equal("好", none.Feed("{\"choices\":[{\"delta\":{\"content\":\"好\"}}],\"usage\":{\"prompt_tokens\":null,\"completion_tokens\":\"3\"}}"));
+        Assert.Equal(0, none.Result().CompletionTokens);
     }
 
     [Fact]

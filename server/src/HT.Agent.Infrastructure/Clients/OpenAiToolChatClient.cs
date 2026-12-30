@@ -278,8 +278,9 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
                 // 用量：边写边报时每一片都带；只在最后报的，是末尾那一片（choices 是空的，所以要在下面那行之前读）
                 if (doc.RootElement.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
                 {
-                    if (usage.TryGetProperty("prompt_tokens", out var pt) && pt.TryGetInt32(out var p) && p > 0) _prompt = p;
-                    if (usage.TryGetProperty("completion_tokens", out var ctk) && ctk.TryGetInt32(out var cn) && cn > _completion) _completion = cn;
+                    // 先看是不是数字：不是数字（null、字符串）时 TryGetInt32 不是返回 false 而是直接抛错，整轮回答会跟着断
+                    if (usage.TryGetProperty("prompt_tokens", out var pt) && pt.ValueKind == JsonValueKind.Number && pt.TryGetInt32(out var p) && p > 0) _prompt = p;
+                    if (usage.TryGetProperty("completion_tokens", out var ctk) && ctk.ValueKind == JsonValueKind.Number && ctk.TryGetInt32(out var cn) && cn > _completion) _completion = cn;
                 }
                 if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) return null;
                 var choice = choices[0];
