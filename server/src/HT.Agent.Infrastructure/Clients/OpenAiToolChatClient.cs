@@ -140,8 +140,7 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
         => provider.Contains("qwen", StringComparison.OrdinalIgnoreCase) || model.Contains("qwen", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>本地的 Muse Glimmer（Meta，2026-12 换上的对话模型）：思考强度、采样的说法和 Qwen 不一样，见 BuildBody。</summary>
-    internal static bool IsGlimmer(string provider, string model)
-        => provider.Contains("glimmer", StringComparison.OrdinalIgnoreCase) || model.Contains("glimmer", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsGlimmer(string provider, string model) => HT.Agent.Application.Logic.ThinkLevels.IsGlimmer(provider, model);
 
     /// <summary>系统里的思考强度（off / low / medium / xhigh）换成 Muse Glimmer 认的：它没有「不思考」，最低是 low。
     /// maxTokens 是这一轮最多能写多少（想的加答的）。它想的也算在里面，地方不够还按高档去想，正文就写不完

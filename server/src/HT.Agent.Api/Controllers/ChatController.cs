@@ -102,13 +102,21 @@ public class ChatController(IQaService qa, ICurrentUser me, IAuditWriter audit, 
         return File(await storage.OpenAsync(key, ct), "image/jpeg");
     }
 
-    /// <summary>输入框里的「思考」：默认档位、能不能自己选、深度档开没开（模型服务上下文到 32K 才开）。</summary>
+    /// <summary>输入框里的「思考」：默认档位、能不能自己选、深度档开没开（模型服务上下文到 32K 才开），
+    /// 以及现在的模型有哪几档（options，从低到高）：每档的名字、用的思考强度、最多查几轮、这一档现在能不能选。
+    /// modelLevels = 档位跟着模型自带的四档走（强度由模型定，后台不能改）。</summary>
     [HttpGet("levels")]
     public async Task<IActionResult> Levels(CancellationToken ct)
     {
         var c = await HT.Agent.Infrastructure.Services.LevelConfig.LoadAsync(config, ct,
             HttpContext.RequestServices.GetService(typeof(HT.Agent.Infrastructure.Services.ModelContextProbe)) as HT.Agent.Infrastructure.Services.ModelContextProbe);
-        return Ok(new { @default = c.Default, userChoice = c.UserChoice, deepAvailable = c.DeepAvailable, contextTokens = c.ContextTokens });
+        var options = c.Shown.Select(l => new
+        {
+            code = HT.Agent.Application.Logic.ThinkLevels.Code(l), label = HT.Agent.Application.Logic.ThinkLevels.Label(l),
+            effort = c.Levels[l].Effort, rounds = c.Levels[l].MaxRounds,
+            available = l is not (HT.Agent.Application.Logic.ThinkLevel.Deep or HT.Agent.Application.Logic.ThinkLevel.Max) || c.DeepAvailable,
+        });
+        return Ok(new { @default = c.Default, userChoice = c.UserChoice, deepAvailable = c.DeepAvailable, contextTokens = c.ContextTokens, modelLevels = c.ModelLevels, options });
     }
 
     // SSE 手写响应不走 MVC 序列化管道，枚举转字符串要在这里单独配，否则密级/交付状态吐出来是数字

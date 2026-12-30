@@ -2,7 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace HT.Agent.Application.Logic;
 
-public enum ThinkLevel { Fast, Standard, Deep }
+/// <summary>Max（极深）只有自带四档思考强度的模型才有（现在是 Muse Glimmer）；别的模型最高到 Deep。</summary>
+public enum ThinkLevel { Fast, Standard, Deep, Max }
 
 /// <summary>一档的参数。Effort：off=不思考；low / medium / xhigh 是 Qwen3.8 自带的思考强度（档位的本体）。
 /// MaxTokens：每轮回答（含思考）最多写多少；0=不另设上限，按上下文里剩下的给（模型官方建议的输出长度远大于上下文，压小了只会写到一半停）。</summary>
@@ -17,8 +18,10 @@ public record LevelChoice(ThinkLevel Level, bool Auto, string? Reason);
 /// <summary>采样参数：按「思考 / 不思考」照 Qwen 官方推荐带，温度另由每档自己定。</summary>
 public record Sampling(double TopP, int TopK, double PresencePenalty);
 
-/// <summary>思考档位：输入框里选「自动 / 快速 / 标准 / 深度」。
-/// 不换模型，只是每次提问带的参数不同（思考开关和强度、最多查几轮、回答最长、温度）。</summary>
+/// <summary>思考档位：输入框里选「自动 / 快速 / 标准 / 深度」，模型自带四档思考强度的再多一个「极深」。
+/// 不换模型，只是每次提问带的参数不同（思考开关和强度、最多查几轮、回答最长、温度）。
+/// 档位跟着模型走（2026-12-30 用户定「做成和模型匹配的档位」）：Muse Glimmer 的四档和它的 low / medium / high / xhigh 一一对应，
+/// 强度由模型定、后台不能改；Qwen 这类还是三档，每档用哪个强度在后台定。</summary>
 public static class ThinkLevels
 {
     /// <summary>深度档要的上下文（模型服务的 --max-model-len）。不够时深度按标准答。</summary>
@@ -31,14 +34,22 @@ public static class ThinkLevels
 
     public static readonly string[] Efforts = ["off", "low", "medium", "xhigh"];
 
-    public static string Code(ThinkLevel l) => l switch { ThinkLevel.Fast => "fast", ThinkLevel.Deep => "deep", _ => "standard" };
-    public static string Label(ThinkLevel l) => l switch { ThinkLevel.Fast => "快速", ThinkLevel.Deep => "深度", _ => "标准" };
+    public static string Code(ThinkLevel l) => l switch { ThinkLevel.Fast => "fast", ThinkLevel.Deep => "deep", ThinkLevel.Max => "max", _ => "standard" };
+    public static string Label(ThinkLevel l) => l switch { ThinkLevel.Fast => "快速", ThinkLevel.Deep => "深度", ThinkLevel.Max => "极深", _ => "标准" };
+
+    /// <summary>本地的 Muse Glimmer（按后台选的模型或模型名认）。</summary>
+    public static bool IsGlimmer(string? provider, string? model)
+        => (provider ?? "").Contains("glimmer", StringComparison.OrdinalIgnoreCase) || (model ?? "").Contains("glimmer", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Muse Glimmer 每一档用的思考强度：就是它自己的四档，从低到高。它没有「不思考」，最低是 low。</summary>
+    public static string GlimmerEffort(ThinkLevel l) => l switch { ThinkLevel.Fast => "low", ThinkLevel.Deep => "high", ThinkLevel.Max => "xhigh", _ => "medium" };
 
     public static ThinkLevel? Parse(string? s) => (s ?? "").Trim().ToLowerInvariant() switch
     {
         "fast" => ThinkLevel.Fast,
         "standard" => ThinkLevel.Standard,
         "deep" => ThinkLevel.Deep,
+        "max" => ThinkLevel.Max,
         _ => null
     };
 
@@ -47,6 +58,7 @@ public static class ThinkLevels
     {
         ThinkLevel.Fast => new("off", 3, 0, 0.7),
         ThinkLevel.Deep => new("xhigh", 10, 0, 1.0),
+        ThinkLevel.Max => new("xhigh", 12, 0, 1.0),
         _ => new("medium", 6, 0, 1.0)
     };
 
@@ -54,8 +66,8 @@ public static class ThinkLevels
 
     /// <summary>定这次用哪一档。requested：输入框里选的。空着 = 没选，按后台的默认档位（现在默认是深度）；
     /// 写明 auto = 员工自己选了「自动」，就按问题自动定，不再套默认档位（不然默认是深度时选「自动」也还是深度）。
-    /// 员工不能自己选时只看后台的默认档位。</summary>
-    public static LevelChoice Resolve(string? requested, string? defaultLevel, bool userChoice, bool deepAvailable, string question, bool hasAttachments)
+    /// 员工不能自己选时只看后台的默认档位。maxAvailable：这个模型有没有「极深」这一档，没有就按深度答。</summary>
+    public static LevelChoice Resolve(string? requested, string? defaultLevel, bool userChoice, bool deepAvailable, string question, bool hasAttachments, bool maxAvailable = false)
     {
         var askedAuto = userChoice && (requested ?? "").Trim().Equals("auto", StringComparison.OrdinalIgnoreCase);
         var pick = askedAuto ? null : (userChoice ? Parse(requested) : null) ?? Parse(defaultLevel);
@@ -66,8 +78,10 @@ public static class ThinkLevels
             c = new LevelChoice(level, true, reason);
         }
         else c = new LevelChoice(pick.Value, false, null);
-        if (c.Level == ThinkLevel.Deep && !deepAvailable)
+        if (c.Level is ThinkLevel.Deep or ThinkLevel.Max && !deepAvailable)
             c = new LevelChoice(ThinkLevel.Standard, c.Auto, "深度档要 32K 上下文，这次按标准答");
+        else if (c.Level == ThinkLevel.Max && !maxAvailable)
+            c = new LevelChoice(ThinkLevel.Deep, c.Auto, "现在的模型没有「极深」这一档，这次按深度答");
         return c;
     }
 

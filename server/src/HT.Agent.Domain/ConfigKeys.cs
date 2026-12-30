@@ -87,7 +87,7 @@ public static class ConfigKeys
     public const string QaEngine = "assistant.engine";
     // 思考档位（输入框里选「自动 / 快速 / 标准 / 深度」）：每档一组参数——
     // 思考强度（off / low / medium / xhigh）、最多查几轮、每轮回答最长（token，含思考）、温度
-    /// <summary>默认档位：auto / fast / standard / deep。</summary>
+    /// <summary>默认档位：auto / fast / standard / deep / max（max 只有带四档的模型才有，没有时按 deep）。</summary>
     public const string AssistantLevelDefault = "assistant.level.default";
     /// <summary>员工能不能在输入框里自己选档位：true/false。</summary>
     public const string AssistantLevelUserChoice = "assistant.level.user_choice";
@@ -103,6 +103,10 @@ public static class ConfigKeys
     public const string LevelDeepRounds = "assistant.level.deep.rounds";
     public const string LevelDeepMaxTokens = "assistant.level.deep.max_tokens";
     public const string LevelDeepTemperature = "assistant.level.deep.temperature";
+    // 极深：只有自带四档思考强度的模型（Muse Glimmer）才有，强度固定是模型的最高档，这里没有「思考强度」这一项
+    public const string LevelMaxRounds = "assistant.level.max.rounds";
+    public const string LevelMaxMaxTokens = "assistant.level.max.max_tokens";
+    public const string LevelMaxTemperature = "assistant.level.max.temperature";
     /// <summary>放进模型的对话+资料总字数上限；超出时最早的资料换成摘要。按上下文 32K 估。</summary>
     public const string AssistantContextChars = "assistant.context_chars";
     /// <summary>每次搜索最多返回几段资料给模型。</summary>

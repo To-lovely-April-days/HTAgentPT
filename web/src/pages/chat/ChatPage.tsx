@@ -50,7 +50,7 @@ import { LivePreview } from './LivePreview';
 import { Home } from './home/Home';
 import { ThinkingStage } from '../../components/pet/ThinkingStage';
 import { MsgActions } from './MsgActions';
-import { ThinkPicker } from './ThinkPicker';
+import { ThinkPicker, fallbackOptions } from './ThinkPicker';
 import type { Level, LevelsInfo } from './ThinkPicker';
 import { PreviewPanel } from './preview/PreviewPanel';
 import { PidEditor } from './blocks/pid/PidEditor';
@@ -264,16 +264,19 @@ export default function ChatPage() {
   // 'new' = 侧栏点的新建（建好进项目首页）；'here' = 「＋」菜单里点的新建（建好把这条对话放进去）
   const [projectDlg, setProjectDlg] = useState<ProjectEdit | 'new' | 'here' | null>(null);
   const projects = useQuery({ queryKey: ['chat-projects'], queryFn: () => get<ProjectRow[]>('/api/chat-projects') });
-  // 思考档位：自动 / 快速 / 标准 / 深度。没动过就是后台定的默认档位（现在默认是深度）；选了只管这一个对话，开新对话回到默认档位
+  // 思考档位：自动，加上现在这个模型有的几档（服务器报上来的：Muse Glimmer 四档，Qwen 三档）。
+  // 没动过就是后台定的默认档位（现在默认是深度）；选了只管这一个对话，开新对话回到默认档位
   const [levelPick, setLevel] = useState<Level | null>(null);
   const levels = useQuery({ queryKey: ['chat-levels'], staleTime: 60_000, queryFn: () => get<LevelsInfo>('/api/chat/levels') });
   const canPickLevel = levels.data?.userChoice ?? false;
   const deepOk = canPickLevel && (levels.data?.deepAvailable ?? false);
-  // 后台的默认档位。默认是深度、但模型服务的上下文还不够开深度时，退到自动
+  const levelOptions = levels.data?.options ?? fallbackOptions(deepOk);
+  // 后台的默认档位。默认是深度或极深、但模型服务的上下文还不够开时，退到自动；默认是极深而现在的模型没有这一档，按深度
   const defaultLevel: Level = (() => {
     const d = levels.data?.default;
     if (d === 'fast' || d === 'standard') return d;
-    return d === 'deep' && deepOk ? 'deep' : 'auto';
+    if ((d === 'deep' || d === 'max') && deepOk) return d === 'max' && !levelOptions.some((o) => o.code === 'max') ? 'deep' : d;
+    return 'auto';
   })();
   const level: Level = levelPick ?? defaultLevel;
   // 输入框里传文件：附件按内部资料处理，要内部问答权限；填文档时不收（那条路不读附件）
@@ -760,7 +763,8 @@ export default function ChatPage() {
     queryKey: ['lit-tasks', 'session', qaSessionId], enabled: !!qaSessionId, refetchInterval: 15_000,
     queryFn: () => get<LitTaskRow[]>(`/api/lit-tasks?sessionId=${qaSessionId}`),
   });
-  const thinkPicker = canPickLevel ? <ThinkPicker value={level} onChange={setLevel} deepOk={deepOk} def={defaultLevel} /> : null;
+  const thinkPicker = canPickLevel
+    ? <ThinkPicker value={level} onChange={setLevel} def={defaultLevel} options={levelOptions} modelLevels={levels.data?.modelLevels ?? false} /> : null;
 
   // 放进项目 / 移出项目：对话已经有了就马上改；还没开始就记着，第一问建对话时带上
   const moveProject = useCallback(async (pid: string | null) => {
@@ -1226,15 +1230,15 @@ function AssistantMessage() {
         )}
         {m.truncated && !m.streaming && (
           <Notice icon="warn" title="回答写到长度上限停了"
-            detail={deepOk && m.level !== 'deep' ? '可以用深度档再答一遍，或把问题拆小一点' : '可以把问题拆小一点，分几次问'}
-            action={deepOk && m.level !== 'deep' ? '用深度再答一遍' : null} actionIcon="refresh" disabled={busy}
+            detail={deepOk && m.level !== 'deep' && m.level !== 'max' ? '可以用深度档再答一遍，或把问题拆小一点' : '可以把问题拆小一点，分几次问'}
+            action={deepOk && m.level !== 'deep' && m.level !== 'max' ? '用深度再答一遍' : null} actionIcon="refresh" disabled={busy}
             onAction={() => deepAgain(lastQuestion(byId, id))} />
         )}
         {!m.streaming && (m.text || (m.messageId && m.noResult)) && (
           <MsgActions key={m.messageId ?? id} id={id} text={m.text} title={(lastQuestion(byId, id) || '助手回答').slice(0, 30)}
             sources={m.evidence?.used ?? []} messageId={m.messageId} helpful={m.helpful} reason={m.feedbackReason} at={m.at} keep={isLast}
             onRetry={active && lastQuestion(byId, id) ? () => sendText(lastQuestion(byId, id)) : undefined}
-            onDeep={!busy && deepOk && m.steps && m.level !== 'deep' && !m.truncated && lastQuestion(byId, id) ? () => deepAgain(lastQuestion(byId, id)) : undefined} />
+            onDeep={!busy && deepOk && m.steps && m.level !== 'deep' && m.level !== 'max' && !m.truncated && lastQuestion(byId, id) ? () => deepAgain(lastQuestion(byId, id)) : undefined} />
         )}
         {m.error && <ErrorBox message={m.error} />}
 

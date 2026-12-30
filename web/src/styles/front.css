@@ -163,10 +163,12 @@ button.hrc-card { padding: 0; border: 0; background: none; font: inherit; text-a
 .shell.front .composer-send:hover:not(:disabled) { background: linear-gradient(180deg, #2C0BDA 0%, #5414D8 100%); }
 .shell.front .composer-send:disabled { background: linear-gradient(180deg, #340FF7 0%, #6119F2 100%); opacity: .45; box-shadow: none; }
 /* 模型：151×32 灰块 #F0F0F0，字 14 #575757，右边一个浅灰的小 ⌄ */
-.shell.front .think-btn { height: 32px; padding: 0 11px 0 13px; gap: 0; border-radius: 4px; background: #F0F0F0; font-size: 14px; font-weight: 400; color: #575757; margin-right: 12px; box-shadow: none; }
+.shell.front .think-btn { height: 32px; padding: 0 11px 0 11px; gap: 0; border-radius: 4px; background: #F0F0F0; font-size: 14px; font-weight: 400; color: #575757; margin-right: 12px; box-shadow: none; }
 .shell.front .think-btn:hover, .shell.front .think-btn.on { background: #E8E8E8; color: #2B2B2B; }
 .shell.front .think-btn .think-chev { color: #B4B4B4; margin-left: 9px; }
 .shell.front .think-cap { display: inline; }
+.shell.front .think-btn .think-bars, .shell.front .think-btn .think-btn-ic { margin-right: 7px; }
+.shell.front .think-btn .think-bars { color: #340FF7; }
 
 /* ── 「你最近在做什么？」（设计稿「推荐弹窗」：497×683，圆角 19，浅紫到浅蓝） ── */
 .ip-mask { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; }

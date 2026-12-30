@@ -67,6 +67,61 @@ public class ThinkLevelTests
     }
 
     [Fact]
+    public void 极深_模型没有这一档就按深度_上下文不够按标准()
+    {
+        var c = ThinkLevels.Resolve("max", "auto", true, true, "选型", false, maxAvailable: true);
+        Assert.Equal(ThinkLevel.Max, c.Level);
+        Assert.Null(c.Reason);
+
+        c = ThinkLevels.Resolve("max", "auto", true, true, "选型", false);
+        Assert.Equal(ThinkLevel.Deep, c.Level);
+        Assert.Contains("极深", c.Reason);
+
+        c = ThinkLevels.Resolve("max", "auto", true, false, "选型", false, maxAvailable: false);
+        Assert.Equal(ThinkLevel.Standard, c.Level);
+        Assert.Contains("32K", c.Reason);
+
+        Assert.Equal("max", ThinkLevels.Code(ThinkLevel.Max));
+        Assert.Equal("极深", ThinkLevels.Label(ThinkLevel.Max));
+        Assert.Equal(ThinkLevel.Max, ThinkLevels.Parse(" MAX "));
+    }
+
+    [Fact]
+    public async Task 档位跟着模型走_Muse_Glimmer四档对它自带的四档强度_别的模型还是三档()
+    {
+        // Muse Glimmer：low / medium / high / xhigh 一一对应；后台以前给深度档存的 xhigh 不管用（深度是 high，xhigh 归极深）
+        var g = await LevelConfig.LoadAsync(new MapConfig(new()
+        {
+            [ConfigKeys.ChatContextTokens] = "65536",
+            [ConfigKeys.ChatModelName] = "meta-models/Muse-Glimmer-1.5-30B-NVFP4",
+            [ConfigKeys.LevelDeepEffort] = "xhigh",
+            [ConfigKeys.LevelFastEffort] = "off",
+            [ConfigKeys.AssistantLevelDefault] = "max",
+        }), CancellationToken.None);
+        Assert.True(g.ModelLevels);
+        Assert.True(g.MaxAvailable);
+        Assert.Equal([ThinkLevel.Fast, ThinkLevel.Standard, ThinkLevel.Deep, ThinkLevel.Max], g.Shown);
+        Assert.Equal(["low", "medium", "high", "xhigh"], g.Shown.Select(l => g.Levels[l].Effort));
+        Assert.True(g.Levels[ThinkLevel.Fast].Think);   // 它没有「不思考」，最低档也想一点
+        Assert.Equal(12, g.Levels[ThinkLevel.Max].MaxRounds);
+        Assert.Equal("max", g.Default);
+
+        // Qwen：三档，每档的强度照后台填的；默认档位存的是「极深」时按深度
+        var q = await LevelConfig.LoadAsync(new MapConfig(new()
+        {
+            [ConfigKeys.ChatContextTokens] = "32768",
+            [ConfigKeys.ChatModelName] = "Qwen/Qwen3.8-27B",
+            [ConfigKeys.LevelStandardEffort] = "low",
+            [ConfigKeys.AssistantLevelDefault] = "max",
+        }), CancellationToken.None);
+        Assert.False(q.ModelLevels);
+        Assert.False(q.MaxAvailable);
+        Assert.Equal([ThinkLevel.Fast, ThinkLevel.Standard, ThinkLevel.Deep], q.Shown);
+        Assert.Equal(["off", "low", "xhigh"], q.Shown.Select(l => q.Levels[l].Effort));
+        Assert.Equal("deep", q.Default);
+    }
+
+    [Fact]
     public void Staff_choice_ignored_when_turned_off()
     {
         var c = ThinkLevels.Resolve("deep", "standard", false, true, "电话多少", false);

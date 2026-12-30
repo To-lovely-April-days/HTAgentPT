@@ -49,6 +49,7 @@ public class ConfigController(IRuntimeConfig config, ICurrentUser me, IAuditWrit
         ConfigKeys.AssistantContextChars, ConfigKeys.AssistantSearchTopK, ConfigKeys.ChatContextTokens, ConfigKeys.FileKeepDays,
         ConfigKeys.DelegateMaxTasks, ConfigKeys.DelegateParallel, ConfigKeys.DelegateRounds,
         ConfigKeys.LevelFastRounds, ConfigKeys.LevelFastMaxTokens, ConfigKeys.LevelFastTemperature, ConfigKeys.LevelStandardRounds, ConfigKeys.LevelStandardMaxTokens, ConfigKeys.LevelStandardTemperature, ConfigKeys.LevelDeepRounds, ConfigKeys.LevelDeepMaxTokens, ConfigKeys.LevelDeepTemperature,
+        ConfigKeys.LevelMaxRounds, ConfigKeys.LevelMaxMaxTokens, ConfigKeys.LevelMaxTemperature,
         ConfigKeys.SandboxTimeout, ConfigKeys.SandboxAutoFix, ConfigKeys.MemoryMax, ConfigKeys.PriceStaleMonths, ConfigKeys.ToolPreloadScore
     };
 
@@ -57,7 +58,7 @@ public class ConfigController(IRuntimeConfig config, ICurrentUser me, IAuditWrit
         [ConfigKeys.LevelFastEffort] = HT.Agent.Application.Logic.ThinkLevels.Efforts,
         [ConfigKeys.LevelStandardEffort] = HT.Agent.Application.Logic.ThinkLevels.Efforts,
         [ConfigKeys.LevelDeepEffort] = HT.Agent.Application.Logic.ThinkLevels.Efforts,
-        [ConfigKeys.AssistantLevelDefault] = ["auto", "fast", "standard", "deep"],
+        [ConfigKeys.AssistantLevelDefault] = ["auto", "fast", "standard", "deep", "max"],
         [ConfigKeys.ToolLoading] = ["on_demand", "all"],
         [ConfigKeys.AssistantLevelUserChoice] = ["true", "false"],
         [ConfigKeys.Delegate] = ["on", "off"],
