@@ -11,7 +11,7 @@ import { SiteIcon, hostOf } from '../../components/SiteIcon';
 import { FileTile, fileKind } from '../../components/FileTypeIcon';
 
 // ── ① 过程 ───────────────────────────────────────────
-export function StepsCard({ steps, streaming, seconds }: { steps: AssistantStep[]; streaming?: boolean; seconds?: number | null }) {
+export function StepsCard({ steps, streaming, seconds, tokens }: { steps: AssistantStep[]; streaming?: boolean; seconds?: number | null; tokens?: number | null }) {
   const [open, setOpen] = useState<boolean | null>(null);
   const [thought, setThought] = useState(false);
   const expanded = open ?? !!streaming;
@@ -27,7 +27,8 @@ export function StepsCard({ steps, streaming, seconds }: { steps: AssistantStep[
           ? <span className="comet sm" aria-hidden="true" />
           : <Icon name="check" size={15} className="as-ok" />}
         <b>{running ? '正在查' : used > 0 ? `查了 ${used} 步` : '直接回答'}</b>
-        {!running && seconds != null && <span className="as-muted">用时 <span className="m">{Math.round(seconds)} s</span></span>}
+        {!running && seconds != null && <span className="as-muted">用时 <span className="m">{Math.round(seconds)} s</span>{!!tokens && <> · <span className="m">{tokens.toLocaleString()}</span> 个 token</>}</span>}
+        {!running && seconds == null && !!tokens && <span className="as-muted"><span className="m">{tokens.toLocaleString()}</span> 个 token</span>}
         {running && <span className="as-muted">{steps[steps.length - 1].label}…</span>}
         <span className="as-tog">{expanded ? '收起' : '展开'}<Icon name={expanded ? 'chevUp' : 'down'} size={12} /></span>
       </button>

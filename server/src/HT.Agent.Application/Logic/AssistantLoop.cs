@@ -20,10 +20,11 @@ public record LoopResult(string Answer, int Rounds, IReadOnlyList<StepRecord> St
     bool Truncated = false, string Reasoning = "", double ThinkSeconds = 0);
 
 /// <summary>ContextTokens：模型服务的上下文长度（0=不知道）。知道时每轮按已用的估一下，回答上限不超出剩下的，免得模型服务直接拒掉。
-/// OnToolDraft：工具参数写到一半时报出去（调用编号、工具名、半截参数），回答卡片边写边显示；不要的留空。</summary>
+/// OnToolDraft：工具参数写到一半时报出去（调用编号、工具名、半截参数），回答卡片边写边显示；不要的留空。
+/// OnTokens：模型又写了多少个 token（想的加答的，报的是新增的数，调用方往上加），界面上的 token 数靠它跟着跳；不要的留空。</summary>
 public record AssistantLoopOptions(int MaxRounds = 6, bool Think = true, int MaxTokens = 6000, double Temperature = 0.2, int ContextChars = 40000,
     string? Effort = null, double? TopP = null, int? TopK = null, double? PresencePenalty = null, int ContextTokens = 0,
-    double CharsPerToken = 1.3, Func<string, string, string, Task>? OnToolDraft = null);
+    double CharsPerToken = 1.3, Func<string, string, string, Task>? OnToolDraft = null, Func<int, Task>? OnTokens = null);
 
 /// <summary>通用助手的回合循环：把问题和工具交给模型 → 模型要查什么就执行什么、把结果交回去 → 直到它直接回答。
 /// 这里不判断问题类型、不规定先查什么后查什么——全由模型决定。系统只负责：执行工具、限制回合数、
@@ -169,6 +170,12 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
                 Squeeze(messages, AnswerRoomChars(messages, sentTools, options, options.ContextTokens / 8));
             }
             var streamed = false;
+            // 这一轮写了多少个 token：模型服务报的是「这一轮到现在一共多少」，往外报的是比上次多出来的那些，
+            // 调用方只管往上加（一问里要跑好几轮、作废重来的也算，都是模型真写了的）
+            var roundTold = 0;
+            Func<int, Task>? tokenHook = options.OnTokens is { } onTokens
+                ? async n => { if (n > roundTold) { var more = n - roundTold; roundTold = n; await onTokens(more); } }
+                : null;
             var roundOptions = widen ? options with { MaxTokens = options.MaxTokens * 2 } : options;
             widen = false;
             ToolRoundResult result;
@@ -182,7 +189,7 @@ public sealed class AssistantLoop(IToolChatClient client, AssistantLoopOptions o
             {
                 result = await client.RunRoundAsync(messages, tools,
                     new ToolRoundOptions(allowTools, think, asked, options.Temperature,
-                        options.Effort, options.TopP, options.TopK, options.PresencePenalty, draftHook),
+                        options.Effort, options.TopP, options.TopK, options.PresencePenalty, draftHook, tokenHook),
                     async text => { streamed = true; await emit(new QaEvent("delta", new { text })); }, ct);
             }
             catch (ContextOverflowException ox) when (overflows < 2 && !streamed)

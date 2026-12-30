@@ -111,6 +111,8 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
         var acc = new StreamAccumulator();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var finished = false;
+        var toldTokens = 0;
+        var toldAt = 0.0;
         for (;;)
         {
             ct.ThrowIfCancellationRequested();
@@ -124,12 +126,19 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             var payload = line["data:".Length..].Trim();
             if (payload == "[DONE]") { finished = true; break; }
             var text = acc.Feed(payload, clock.Elapsed.TotalSeconds);
+            // token 数：有变化才报，最快 0.4 秒一次（每一片都报的话一秒上百次，界面用不着）
+            if (options.OnTokens is { } tk && acc.CompletionTokens > toldTokens && clock.Elapsed.TotalSeconds - toldAt >= 0.4)
+            {
+                toldTokens = acc.CompletionTokens; toldAt = clock.Elapsed.TotalSeconds;
+                await tk(toldTokens);
+            }
             if (!string.IsNullOrEmpty(text) && onText is not null) await onText(text);
             // 工具参数写到一半也报出去：回答卡片边写边显示（调用方自己节流）
             if (options.OnToolDraft is { } draft)
                 foreach (var (id, name, args) in acc.TakeTouched()) await draft(id, name, args);
         }
         var result = acc.Result();
+        if (options.OnTokens is { } tkEnd && result.CompletionTokens > toldTokens) await tkEnd(result.CompletionTokens);
         // 流中途断了（模型服务重启、连接被掐）：没收到结束标记也没有结束原因，写出来的是半截，不能当成答完了
         if (!finished && result.FinishReason is null) throw new IOException("模型服务的输出中途断了");
         return result;
@@ -191,6 +200,10 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             if (o.TopK is { } k) body["top_k"] = k;
             if (o.PresencePenalty is { } pp) body["presence_penalty"] = pp;
         }
+        // 本地模型服务（vLLM）：让它把用量报出来，而且边写边报（continuous_usage_stats），界面上的 token 数才能跟着跳。
+        // 在线接口不带：各家认不认这两个参数不一样，带了可能整个请求被拒
+        if (qwen || glimmer)
+            body["stream_options"] = new JsonObject { ["include_usage"] = true, ["continuous_usage_stats"] = true };
         if (glimmer)
         {
             // Muse Glimmer 1.5：思考强度是请求里的 reasoning_effort（low / medium / high / xhigh），不带的话它按最高的 xhigh 想；
@@ -235,6 +248,10 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
         private readonly StringBuilder _reasoning = new();
         private double _thinkEnd;
         private readonly HashSet<int> _touched = [];
+        private int _prompt, _completion;
+
+        /// <summary>到现在写了多少个 token（想的加答的）。模型服务没报用量时是 0。</summary>
+        public int CompletionTokens => _completion;
 
         /// <summary>上次取过之后参数有新内容的调用：编号、工具名、到目前为止的参数（半截的）。
         /// 模型服务没给编号的，这里先补一个——之后就一直用它，边写边显示的卡片和最后执行时对得上。</summary>
@@ -258,6 +275,12 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             try
             {
                 using var doc = JsonDocument.Parse(json);
+                // 用量：边写边报时每一片都带；只在最后报的，是末尾那一片（choices 是空的，所以要在下面那行之前读）
+                if (doc.RootElement.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+                {
+                    if (usage.TryGetProperty("prompt_tokens", out var pt) && pt.TryGetInt32(out var p) && p > 0) _prompt = p;
+                    if (usage.TryGetProperty("completion_tokens", out var ctk) && ctk.TryGetInt32(out var cn) && cn > _completion) _completion = cn;
+                }
                 if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) return null;
                 var choice = choices[0];
                 if (choice.TryGetProperty("finish_reason", out var fr) && fr.ValueKind == JsonValueKind.String)
@@ -306,6 +329,6 @@ public class OpenAiToolChatClient(IHttpClientFactory httpFactory, IRuntimeConfig
             _calls.Values.Where(v => v.Name.Length > 0)
                 .Select((v, i) => new ToolCall(v.Id ?? $"call_{i}", v.Name.ToString(), v.Args.Length == 0 ? "{}" : v.Args.ToString()))
                 .ToList(),
-            _finish, _reasoning.Length > 0 ? _reasoning.ToString() : null, _thinkEnd);
+            _finish, _reasoning.Length > 0 ? _reasoning.ToString() : null, _thinkEnd, _prompt, _completion);
     }
 }

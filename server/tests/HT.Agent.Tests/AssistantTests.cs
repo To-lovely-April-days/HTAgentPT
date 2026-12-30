@@ -162,6 +162,36 @@ public class AssistantLoopTests
         Assert.False(model.Seen[1].Think);
     }
 
+    private sealed class CountingModel(params (int[] Running, ToolRoundResult Result)[] rounds) : IToolChatClient
+    {
+        private int _i;
+        public async Task<ToolRoundResult> RunRoundAsync(IReadOnlyList<AgentMessage> messages, IReadOnlyList<ToolSpec> tools,
+            ToolRoundOptions options, Func<string, Task>? onText, CancellationToken ct = default)
+        {
+            var (running, result) = rounds[Math.Min(_i++, rounds.Length - 1)];
+            foreach (var n in running) if (options.OnTokens is { } t) await t(n);
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task 写了多少个token_一轮轮往上加_报的是新增的数()
+    {
+        // 第一轮去查资料（写到 40、120 个 token），第二轮写回答（写到 30、300 个）：一共 420
+        var model = new CountingModel(
+            ([40, 120], new ToolRoundResult("", [new ToolCall("c1", "search_documents", "{}")], "tool_calls", CompletionTokens: 120)),
+            ([30, 300, 300], new ToolRoundResult("答案。", [], "stop", CompletionTokens: 300)));
+        var told = new List<int>();
+        var r = await new AssistantLoop(model, new AssistantLoopOptions(OnTokens: n => { told.Add(n); return Task.CompletedTask; })).RunAsync(
+            new List<AgentMessage> { new("user", "q") }, Tools,
+            (_, _) => Task.FromResult(new ToolOutcome("x", "x", "搜索资料", "", null)),
+            _ => Task.CompletedTask, CancellationToken.None);
+
+        Assert.Equal("答案。", r.Answer);
+        Assert.Equal([40, 80, 30, 270], told);   // 每次报的是比上一次多出来的；同一个数再报一遍不算
+        Assert.Equal(420, told.Sum());
+    }
+
     [Fact]
     public async Task 思考把额度用光_正文一个字没写_关掉思考重来()
     {

@@ -182,6 +182,10 @@ public class ThinkLevelTests
         var ds = OpenAiToolChatClient.BuildBody("deepseek-chat", [new AgentMessage("user", "hi")], [], o, qwen: false);
         Assert.Null(ds["top_k"]);
         Assert.Null(ds["chat_template_kwargs"]!["reasoning_effort"]);
+        // 用量：本地模型服务让它边写边报，在线服务不带这个参数
+        Assert.Null(ds["stream_options"]);
+        Assert.True(OpenAiToolChatClient.BuildBody("Qwen/Qwen3.8-27B", [new AgentMessage("user", "hi")], [], o, qwen: true)["stream_options"]!["continuous_usage_stats"]!.GetValue<bool>());
+        Assert.True(OpenAiToolChatClient.BuildBody("meta-models/Muse-Glimmer-1.5-30B-NVFP4", [new AgentMessage("user", "hi")], [], o, qwen: false, glimmer: true)["stream_options"]!["include_usage"]!.GetValue<bool>());
         Assert.True(OpenAiToolChatClient.IsQwen("qwen-local", "x"));
 
         // Muse Glimmer：思考强度写在请求里，没有「不思考」（最低 low），不带 Qwen 的那些参数

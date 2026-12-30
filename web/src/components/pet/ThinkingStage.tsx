@@ -9,10 +9,12 @@ import { Icon } from '../Icons';
 
 const SIZE = 50;
 
-export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasText: boolean }) {
+/** tokens：这一问模型到现在写了多少个 token（想的加答的，服务器边写边报）；模型服务不报用量时没有，只显示用时。 */
+export function ThinkingStage({ steps, hasText, tokens }: { steps: AssistantStep[]; hasText: boolean; tokens?: number | null }) {
   const live = useRef<Live>({ steps, hasText, startedAt: 0, firstTextAt: null, quietSince: 0 });
   const [shown, setShown] = useState<{ act: Act; say: string; sub: string }>({ act: 'scratch', say: ACTS.scratch.say, sub: '' });
   const since = useRef(0);
+  const [secs, setSecs] = useState(0);
 
   // 记下最新的步骤和出字情况；步骤数变了或最后一步结束了，就从这时起重新计「多久没动静」
   useEffect(() => {
@@ -30,6 +32,7 @@ export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasT
   useEffect(() => {
     const t = setInterval(() => {
       const now = Date.now();
+      if (live.current.startedAt) setSecs(Math.floor((now - live.current.startedAt) / 1000));
       const next = pickAct(live.current, now);
       setShown((cur) => {
         if (cur.act === next.act && cur.say === next.say && cur.sub === next.sub) return cur;
@@ -55,6 +58,8 @@ export function ThinkingStage({ steps, hasText }: { steps: AssistantStep[]; hasT
             <b>{idiom}</b>{plain && <span className="ts-say-p">{plain}</span>}
           </span>
           {shown.sub && <span className="ts-say-s">{shown.sub}</span>}
+          {/* 用了多久、写了多少：一直在跳，看得出它没卡住 */}
+          <span className="ts-meter">{secs} 秒{tokens ? <> · {tokens.toLocaleString()} 个 token</> : null}</span>
         </div>
       </div>
       {steps.length > 0 && (

@@ -12,10 +12,12 @@ public interface IToolChatClient
 
 /// <summary>一轮的参数。Effort：思考强度（low / medium / xhigh，空=模型默认）；TopP/TopK/PresencePenalty 空=不传、用模型服务的默认。
 /// OnToolDraft：工具调用的参数还在一段段写来时，每来一段就报一次（调用编号、工具名、到目前为止的参数原文，可能是半截 JSON）——
-/// 回答卡片据此边写边显示。不需要的传空。</summary>
+/// 回答卡片据此边写边显示。不需要的传空。
+/// OnTokens：这一轮到现在写了多少个 token（想的加答的，模型服务报的数），写的过程中隔一会儿报一次、写完再报一次。
+/// 模型服务不报用量的（在线接口）不会调。不需要的传空。</summary>
 public record ToolRoundOptions(bool AllowTools = true, bool Think = false, int MaxTokens = 4096, double Temperature = 0.2,
     string? Effort = null, double? TopP = null, int? TopK = null, double? PresencePenalty = null,
-    Func<string, string, string, Task>? OnToolDraft = null);
+    Func<string, string, string, Task>? OnToolDraft = null, Func<int, Task>? OnTokens = null);
 
 /// <summary>一个工具的说明：名字、给模型看的用途说明、参数的 JSON Schema。</summary>
 public record ToolSpec(string Name, string Description, object Parameters);
@@ -30,8 +32,10 @@ public record ToolCall(string Id, string Name, string ArgumentsJson)
 /// <summary>对话里的一条：system / user / assistant（可带工具调用）/ tool（某次调用的结果）。</summary>
 public record AgentMessage(string Role, string? Content, IReadOnlyList<ToolCall>? ToolCalls = null, string? ToolCallId = null);
 
-/// <summary>FinishReason=length：写到上限停了。Reasoning：模型的思考过程（推理解析器分出来的那部分）；ThinkSeconds：从发出到想完用了多久。</summary>
-public record ToolRoundResult(string Content, IReadOnlyList<ToolCall> ToolCalls, string? FinishReason, string? Reasoning = null, double ThinkSeconds = 0);
+/// <summary>FinishReason=length：写到上限停了。Reasoning：模型的思考过程（推理解析器分出来的那部分）；ThinkSeconds：从发出到想完用了多久。
+/// PromptTokens / CompletionTokens：这一轮读进去、写出来各多少个 token（模型服务报的；不报用量的是 0）。写出来的含它想的。</summary>
+public record ToolRoundResult(string Content, IReadOnlyList<ToolCall> ToolCalls, string? FinishReason, string? Reasoning = null, double ThinkSeconds = 0,
+    int PromptTokens = 0, int CompletionTokens = 0);
 
 /// <summary>按模型自己的分词器准确算一次输入有多少 token（vLLM 的 /tokenize）。
 /// 粗估在表格、代码、英文多的时候会偏少，快满时按准确数算，免得发过去被拒。算不了（在线接口、老版本）返回 null。</summary>

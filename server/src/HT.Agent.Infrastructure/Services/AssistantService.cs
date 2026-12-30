@@ -177,6 +177,8 @@ public sealed class AssistantService(
         public readonly TaskPlan Plan = new();
         /// <summary>分头查：子代理照主助手的参数跑（轮数另算）；能不能查资料、查项目和主助手一样。</summary>
         public AssistantLoopOptions LoopOptions = new();
+        /// <summary>这一问模型一共写了多少个 token（想的加答的；主助手和分头查的子代理都算，作废重来的也算）。模型服务不报用量时是 0。</summary>
+        public int Tokens;
         public bool CanDocs, CanProjects;
         /// <summary>分头查的卡片（每次分头查一张），随消息存。</summary>
         public readonly List<AgentsCard> Agents = [];
@@ -422,7 +424,9 @@ public sealed class AssistantService(
             MaxRounds: lv.MaxRounds, Think: lv.Think, MaxTokens: lv.MaxTokens, Temperature: lv.Temperature,
             ContextChars: Math.Clamp(await config.GetIntAsync(ConfigKeys.AssistantContextChars, 36000, ct), 6000, 200000),
             Effort: lv.Think ? lv.Effort : null, TopP: sampling.TopP, TopK: sampling.TopK, PresencePenalty: sampling.PresencePenalty,
-            ContextTokens: levels.ContextTokens, OnToolDraft: DraftAsync);
+            ContextTokens: levels.ContextTokens, OnToolDraft: DraftAsync,
+            // token 数：模型每多写一些就往上加，报给界面（回答时「几秒 · 多少个 token」跟着跳）
+            OnTokens: async more => await emit(new QaEvent("usage", new { output = Interlocked.Add(ref run.Tokens, more) })));
         browserActivity.Resume(session.Id.ToString("N"));   // 新的一问：上次按的「停下」作废
         run.LoopOptions = options;
         run.CanDocs = canDocs;
@@ -752,6 +756,7 @@ public sealed class AssistantService(
             message.Payload = JsonSerializer.Serialize(new
             {
                 kind = "assistant", rounds = result.Rounds, seconds = Math.Round((DateTimeOffset.UtcNow - started).TotalSeconds, 1),
+                tokens = run.Tokens > 0 ? run.Tokens : (int?)null,
                 steps = stepRows, toolsLoaded = run.Loaded.ToArray(), evidence = new { used, other }, verify, artifacts = run.Artifacts, searches = run.SearchLog,
                 level = levelCode, truncated = result.Truncated, agents = run.Agents, plan = run.Plan.Items.Count > 0 ? run.Plan.State() : null,
                 unfinished = unfinished.Count > 0 ? unfinished : null, wrap
@@ -2790,7 +2795,9 @@ public sealed class AssistantService(
         var profile = (await config.GetStringAsync(ConfigKeys.AssistantProfile, "", ct)).Trim();
         var subEnabled = enabled.Where(t => !Delegation.SubAgentDrops.Contains(t)).ToHashSet();
         var subTools = BuildTools(run.CanDocs, run.CanProjects, attachments.Count > 0, subEnabled, new HashSet<string>());
-        var subOptions = run.LoopOptions with { MaxRounds = rounds, MaxTokens = Math.Min(run.LoopOptions.MaxTokens, 4000), OnToolDraft = null };
+        var subOptions = run.LoopOptions with { MaxRounds = rounds, MaxTokens = Math.Min(run.LoopOptions.MaxTokens, 4000), OnToolDraft = null,
+            // 子代理写的也算进这一问的总数，但不单独往界面报（几个子代理同时在跑；主助手下一次报的时候就带上了）
+            OnTokens = more => { Interlocked.Add(ref run.Tokens, more); return Task.CompletedTask; } };
         var skillsPrompt = SkillsPrompt(run.Skills.Where(k => MadeFiles.SkillKind(k.Code) is null).ToList(), null);
 
         var card = new AgentsCard { Id = $"g{run.Agents.Count + 1}", Items = tasks.Select(t => new AgentItem { N = t.N, Title = t.Title, Deliver = t.Deliver }).ToList() };

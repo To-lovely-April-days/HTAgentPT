@@ -97,6 +97,8 @@ interface Msg {
   evidence?: { used: EvidenceRef[]; other: EvidenceRef[] };
   verify?: VerifyReport;
   seconds?: number | null;
+  /** 这一问模型一共写了多少个 token（想的加答的）。回答时服务器边写边报，答完随回答存着；模型服务不报用量时没有。 */
+  tokens?: number | null;
   notice?: string;
   ask?: AskSpec;                 // 助手停下来请你确认
   artifacts?: ToolArtifact[];    // 计算结果、化学品数据等卡片
@@ -391,6 +393,9 @@ export default function ChatPage() {
               break;
             case 'level':
               patch(id, { level: p.level as string });
+              break;
+            case 'usage':
+              if (typeof p.output === 'number') patch(id, { tokens: p.output });
               break;
             case 'truncated':
               patch(id, { truncated: true, level: p.level as string });
@@ -1179,10 +1184,10 @@ function AssistantMessage() {
         {m.notice && <div className="hint" style={{ marginBottom: 7 }}>{m.notice}</div>}
         {m.agentSteps && <AgentProgressCard steps={m.agentSteps} streaming={m.streaming} />}
         {m.plan && hasPlan
-          ? <PlanCard plan={m.plan} steps={m.steps ?? []} streaming={!!m.streaming} seconds={m.seconds} />
+          ? <PlanCard plan={m.plan} steps={m.steps ?? []} streaming={!!m.streaming} seconds={m.seconds} tokens={m.tokens} />
           : <>
-            {staging && <ThinkingStage steps={plainSteps} hasText={!!m.text} />}
-            {m.steps && !staging && <StepsCard steps={plainSteps} streaming={m.streaming} seconds={m.seconds} />}
+            {staging && <ThinkingStage steps={plainSteps} hasText={!!m.text} tokens={m.tokens} />}
+            {m.steps && !staging && <StepsCard steps={plainSteps} streaming={m.streaming} seconds={m.seconds} tokens={m.tokens} />}
           </>}
         {m.agents?.map((c) => <AgentsCard key={c.id} card={c} live={!!m.streaming} />)}
         {/* 条件（conds）只在右侧「这次用到的」里列，回答里不单独出卡片 */}
@@ -1345,8 +1350,9 @@ function joinResumed(a: Msg, b: Msg): Msg {
   }
   const artifacts = [...(a.artifacts ?? []), ...(b.artifacts ?? [])];
   const seconds = (a.seconds ?? 0) + (b.seconds ?? 0);
+  const tokens = (a.tokens ?? 0) + (b.tokens ?? 0);
   return { ...merged, id: a.id, steps, artifacts: artifacts.length > 0 ? artifacts : undefined,
-    seconds: seconds > 0 ? seconds : null, interrupted: b.interrupted, error: b.error };
+    seconds: seconds > 0 ? seconds : null, tokens: tokens > 0 ? tokens : null, interrupted: b.interrupted, error: b.error };
 }
 
 /** 临时排查「打开历史对话先空白几秒」：之后 4 秒每 0.25 秒记一次对话区的样子（滚动位置、字体、正中间是什么、透明度），一起打到控制台。 */
@@ -1397,11 +1403,11 @@ function restore(raw: string | null | undefined): Partial<Msg> {
         };
       }
       case 'assistant': {
-        const a = parsed as unknown as { steps?: AssistantStep[]; evidence?: Msg['evidence']; verify?: VerifyReport; seconds?: number;
+        const a = parsed as unknown as { steps?: AssistantStep[]; evidence?: Msg['evidence']; verify?: VerifyReport; seconds?: number; tokens?: number | null;
           ask?: AskSpec; answered?: string; artifacts?: ToolArtifact[]; level?: string; truncated?: boolean; agents?: AgentsCardData[]; plan?: PlanState | null;
           unfinished?: string[] | null; wrap?: WrapData | null; interrupted?: boolean; resumed?: string };
         return {
-          steps: a.steps ?? [], evidence: a.evidence, verify: a.verify, seconds: a.seconds ?? null, artifacts: a.artifacts,
+          steps: a.steps ?? [], evidence: a.evidence, verify: a.verify, seconds: a.seconds ?? null, tokens: a.tokens ?? null, artifacts: a.artifacts,
           level: a.level, truncated: a.truncated, agents: a.agents, plan: a.plan, unfinished: a.unfinished ?? undefined, wrap: a.wrap ?? undefined,
           interrupted: !!a.interrupted && !a.resumed,
           ...(a.ask ? { ask: { ...a.ask, answered: a.answered ?? null }, text: '' } : {}),

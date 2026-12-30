@@ -37,7 +37,7 @@ function Mark({ s, n }: { s: Status; n: number }) {
   return <span className={'pl-mk ' + s} role="img" aria-label={label}>{n}</span>;
 }
 
-export function PlanCard({ plan, steps, streaming, seconds }: { plan: PlanState; steps: AssistantStep[]; streaming: boolean; seconds?: number | null }) {
+export function PlanCard({ plan, steps, streaming, seconds, tokens }: { plan: PlanState; steps: AssistantStep[]; streaming: boolean; seconds?: number | null; tokens?: number | null }) {
   const [open, setOpen] = useState<boolean | null>(null);
   const [peek, setPeek] = useState<Record<number, boolean>>({});
   const [assumeOpen, setAssumeOpen] = useState(true);
@@ -73,7 +73,7 @@ export function PlanCard({ plan, steps, streaming, seconds }: { plan: PlanState;
         <b>执行计划</b>
         <span className="hint tn">{summary}</span>
         {!allDone && <Tag kind="warn">{skipped.length > 0 ? '有步骤暂缓' : '没做完'}</Tag>}
-        <span className="m pl-clock">{clock(total)}</span>
+        <span className="m pl-clock">{clock(total)}{tokens ? ` · ${tokens.toLocaleString()} 个 token` : ''}</span>
         <span className="pl-r">展开<Icon name="down" size={12} /></span>
       </button>
     );
@@ -90,7 +90,7 @@ export function PlanCard({ plan, steps, streaming, seconds }: { plan: PlanState;
             : summary}
         </span>
         {!live && !allDone && <span className="pl-state"><Tag kind="warn">{skipped.length > 0 ? '有步骤暂缓' : '没做完'}</Tag></span>}
-        <span className="m pl-clock">{clock(total)}</span>
+        <span className="m pl-clock">{clock(total)}{tokens ? ` · ${tokens.toLocaleString()} 个 token` : ''}</span>
         {!live && <Btn kind="text" iconRight="chevUp" onClick={() => setOpen(false)}>收起</Btn>}
       </div>
       {live && <div className="pl-track" aria-hidden="true"><i style={{ width: `${(done / Math.max(1, plan.items.length)) * 100}%` }} /></div>}

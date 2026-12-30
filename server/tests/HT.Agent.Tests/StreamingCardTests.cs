@@ -75,6 +75,27 @@ public class StreamingCardTests
     }
 
     [Fact]
+    public void 流里带用量_边写边报的和只在最后报的都读得到()
+    {
+        // 边写边报：每一片都带 usage，写出来的数一路往上涨
+        var acc = new OpenAiToolChatClient.StreamAccumulator();
+        acc.Feed("{\"choices\":[{\"delta\":{\"reasoning\":\"想\"}}],\"usage\":{\"prompt_tokens\":900,\"completion_tokens\":12,\"total_tokens\":912}}");
+        Assert.Equal(12, acc.CompletionTokens);
+        acc.Feed("{\"choices\":[{\"delta\":{\"content\":\"答\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":900,\"completion_tokens\":57,\"total_tokens\":957}}");
+        // 末尾那一片 choices 是空的，只有用量
+        acc.Feed("{\"choices\":[],\"usage\":{\"prompt_tokens\":900,\"completion_tokens\":58,\"total_tokens\":958}}");
+        var r = acc.Result();
+        Assert.Equal("答", r.Content);
+        Assert.Equal(900, r.PromptTokens);
+        Assert.Equal(58, r.CompletionTokens);
+
+        // 不报用量的模型服务：是 0，不出错
+        var none = new OpenAiToolChatClient.StreamAccumulator();
+        none.Feed("{\"choices\":[{\"delta\":{\"content\":\"答\"}}],\"usage\":null}");
+        Assert.Equal(0, none.Result().CompletionTokens);
+    }
+
+    [Fact]
     public void 流里的工具参数一段段报出来_编号认第一次给的()
     {
         var acc = new OpenAiToolChatClient.StreamAccumulator();
