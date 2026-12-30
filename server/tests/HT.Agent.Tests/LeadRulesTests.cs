@@ -142,6 +142,20 @@ public class LeadRulesTests
         Assert.Equal("", LeadRules.PageDate("", "反应釜采购公告\n开标时间：2026-12-25\n截止日期：2026-12-20", Today));
         // 正文里的日期全都太早：就是旧网页，取最新的那个
         Assert.Equal("2016-04-01", LeadRules.PageDate("", "公示期为2016年3月21日至2016年4月1日。联系人：林工", Today));
+        // 给搜索引擎看的那段说明里的发布时间，比正文里含糊的「日期：」可信。
+        // pxlihua.com 一条 2013 年的招标公告真是这样：「日期：」后面填的是打开网页的那一刻
+        var ld = "<script type=\"application/ld+json\">{\"@type\":\"NewsArticle\",\n  \"datePublished\": \"2013-08-28T14:28:40+08:00\",\n  \"dateModified\": \"2013-08-28T14:28:40+08:00\"}</script>";
+        var old = "石脑油加氢装置用催化剂等采购招标公告\n日期：2026-12-30 11:34\n发售时间：2013年8月28日-2013年9月6日9:30-17:00时\n投标文件递交截止时间：2013年9月18日9:00时整";
+        Assert.Equal("2013-08-28", LeadRules.PageDate(ld, old, Today));
+        // 没有那段说明也拦得住：网页说的日期是近的，正文里别的日期却全都早了一年以上，按正文里最新的算
+        Assert.Equal("2013-09-18", LeadRules.PageDate("", old, Today));
+        // 多年以后才转载的：网页标的是转载那天，正文里全是当年的日期
+        Assert.Equal("2013-09-18", LeadRules.PageDate("<meta name=\"PubDate\" content=\"2026-12-20\">", "发售时间：2013年8月28日-2013年9月6日\n投标文件递交截止时间：2013年9月18日9:00时整", Today));
+        // 真的新公告不受影响：正文里有近的或者以后的日期（哪怕还提到几年前的）
+        Assert.Equal("2026-12-30", LeadRules.PageDate("", "反应釜采购公告\n日期：2026-12-30 11:34\n近三年（2023年1月1日以来）业绩\n报名时间：2027年1月4日至2027年1月8日", Today));
+        Assert.Equal("2026-12-20", LeadRules.PageDate("", "环评受理公示\n发布时间：2026-12-20\n依据2021年1月1日起施行的名录\n公示期：2026年12月20日至2026年12月26日", Today));
+        // 「发布时间」和「日期」都有，先认说得明白的那个
+        Assert.Equal("2026-12-08", LeadRules.PageDate("", "日期：2026-12-30\n发布时间：2026-12-08\n开标时间：2027-01-05", Today));
         // 什么日期都没有（要登录的页面、脚本画出来的页面）
         Assert.Equal("", LeadRules.PageDate("<html><body>请登录</body></html>", "请登录", Today));
     }

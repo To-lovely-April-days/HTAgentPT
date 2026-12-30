@@ -32,7 +32,13 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         /// <summary>判过的网页（不管是不是线索）：下次搜到不再判。</summary>
         public List<string>? Seen { get; set; }
         public RunStatus? Status { get; set; }
+        /// <summary>存的这些线索是按第几版认日期的规则核的。比 DateRulesNow 小，就把靠原文、靠摘要认的和没认出来的重新核一遍。</summary>
+        public int DateRules { get; set; }
     }
+
+    /// <summary>认日期的规则现在是第几版。改了 LeadRules.PageDate 这类规则、想让已存的线索重新核一遍，就加一。
+    /// 2：原文里「日期：」后面写的可能是打开网页的那一刻，要拿正文里别的日期对一下（2026-12-30）。</summary>
+    private const int DateRulesNow = 2;
 
     private const string Key = "leads/leads.json";
     private const int Keep = 600;
@@ -75,7 +81,7 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         var st = cur.Status;
         if (st?.LastTry is { } tried && DateTimeOffset.UtcNow - tried < (st.Error is null ? Every : RetryAfter))
         {
-            if ((cur.Leads ?? []).Any(l => string.IsNullOrEmpty(l.DateBy))) await RunOnceAsync(search: false, ct);
+            if (cur.DateRules < DateRulesNow || (cur.Leads ?? []).Any(l => string.IsNullOrEmpty(l.DateBy))) await RunOnceAsync(search: false, ct);
             return false;
         }
         return await RunOnceAsync(search: true, ct);
@@ -141,6 +147,9 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
             if (g.By is "url" or "title") { byUrl++; list.Add(l with { Date = g.Date, DateBy = g.By }); continue; }
             if (done > 1) await Task.Delay(300, ct);
             var page = await PageDateAsync(l.Url, today, ct);
+            // 原文说的发布日期比我们找到它的那天还晚：公告不可能是找到以后才发的，那是网页现填的时间或者后来改动的时间，不算数
+            var foundDay = DateOnly.FromDateTime(l.FoundAt.UtcDateTime.AddHours(8));
+            if (page.Length > 0 && DateOnly.ParseExact(page, "yyyy-MM-dd") > foundDay) page = "";
             if (page.Length > 0) { byPage++; list.Add(l with { Date = page, DateBy = "page" }); continue; }
             // 原来记的日期在今天以后（多半是把截止日期当成了公告日期）：不算数
             var had = DateOnly.TryParseExact(l.Date, "yyyy-MM-dd", out var old) && old <= today.AddDays(1) ? l.Date : "";
@@ -156,6 +165,14 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
     {
         var cur = await LoadAsync(ct);
         var stored = cur.Leads ?? [];
+        // 认日期的规则改过：靠原文认的日期作废重认，靠摘要认的和没认出来的也再打开原文核一遍；网址、标题里认的不用动
+        if (cur.DateRules < DateRulesNow)
+            stored = stored.Select(l => l.DateBy switch
+            {
+                "page" => l with { Date = "", DateBy = null },
+                "text" or "none" => l with { DateBy = null },
+                _ => l,
+            }).ToList();
         var seen = new HashSet<string>(cur.Seen ?? []);
         foreach (var l in stored) seen.Add(l.Id);          // 清掉的也留在「判过的」里，下次搜到不再收
         var titles = stored.Select(l => LeadRules.TitleKey(l.Title)).ToHashSet();
@@ -171,7 +188,7 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         {
             var kept = Sorted(leads, today);
             var cleared = leads.Count - kept.Count;
-            var after = new State { Leads = kept, Seen = seen.Take(KeepSeen).ToList(), Status = (prev ?? new RunStatus(null, null, null, 0, [])) with { Dropped = cleared } };
+            var after = new State { DateRules = DateRulesNow, Leads = kept, Seen = seen.Take(KeepSeen).ToList(), Status = (prev ?? new RunStatus(null, null, null, 0, [])) with { Dropped = cleared } };
             await SaveAsync(after, ct);
             logger.LogInformation("商机线索：这一回只核日期，清掉公告日期太早的 {Dropped} 条，现在共 {Total} 条", cleared, kept.Count);
             return;
@@ -276,6 +293,7 @@ public sealed class LeadService(SearxClient searx, WebFetcher fetcher, IChatMode
         var dropped = tooOld + (leads.Count + added.Count - all.Count);
         var next = new State
         {
+            DateRules = DateRulesNow,
             Leads = all,
             Seen = seen.Take(KeepSeen).ToList(),
             Status = new RunStatus(error is null ? now : prev?.LastOk, now, error, added.Count, down.OrderBy(x => x).ToList(), dropped),

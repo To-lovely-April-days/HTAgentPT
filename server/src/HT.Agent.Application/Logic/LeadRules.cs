@@ -219,26 +219,51 @@ public static class LeadRules
         "pubdate", "publishdate", "publish_date", "publish-date", "publishtime", "publish_time", "publishedtime", "firstpublishedtime", "datepublished",
         "article:published_time", "og:published_time", "og:release_date", "weibo:article:create_at", "dc.date", "dcterms.date", "dcterms.issued",
     ];
+    // 网页里给搜索引擎看的那段说明（schema.org）写的发布时间
+    private static readonly Regex JsonDate = new(@"""(?:datePublished|dateCreated|uploadDate)""\s*:\s*""\s*(?=(?:19|20)\d{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Labeled = new(
-        @"(?:发布时间|发布日期|发文日期|发稿时间|发稿日期|成文日期|公示时间|公示日期|公告时间|公告日期|信息时间|信息日期|更新时间|更新日期|(?<![\u4e00-\u9fff])(?:时间|日期))\s*[:：]?\s*(?=(?:19|20)\d{2})",
+        @"(?:发布时间|发布日期|发文日期|发稿时间|发稿日期|成文日期|公示时间|公示日期|公告时间|公告日期|信息时间|信息日期)\s*[:：]?\s*(?=(?:19|20)\d{2})",
+        RegexOptions.Compiled);
+    // 说得含糊的：光写「日期：」「时间：」「更新时间：」。有的网站这后面填的是打开网页的那一刻，所以排在最后认
+    private static readonly Regex LabeledWeak = new(
+        @"(?:更新时间|更新日期|(?<![\u4e00-\u9fff])(?:时间|日期))\s*[:：]?\s*(?=(?:19|20)\d{2})",
         RegexOptions.Compiled);
 
-    /// <summary>从原文里读公告日期。html 是网页原样，text 是去掉标签后的正文（WebText.Extract）。认的先后：
-    /// 网页自己标的发布时间（meta 里的 PubDate 这类）→ 正文里「发布时间：」「发布日期：」这类后面的日期 →
-    /// 都没有、但正文里写着的日期全都太早（一个近的都没有），那它就是旧网页，取其中最新的一个。
-    /// 正文里有近的日期又说不清哪个是发布日期的（旁边常挂着别的新闻的日期），返回空，不乱猜。晚于今天的日期都不认。</summary>
+    /// <summary>网页自己说的发布日期，没说返回 null。认的先后：meta 里的 PubDate 这类 → 给搜索引擎看的 datePublished →
+    /// 正文里「发布时间：」「发布日期：」后面的 → 正文里光写「日期：」「时间：」「更新时间：」后面的。晚于 latest 的不认。</summary>
+    private static DateOnly? Claimed(string html, string body, DateOnly latest)
+    {
+        foreach (Match tag in MetaTag.Matches(html))
+        {
+            if (MetaName.Match(tag.Value) is not { Success: true } n || !MetaDateNames.Contains(n.Groups[1].Value.ToLowerInvariant())) continue;
+            if (MetaContent.Match(tag.Value) is { Success: true } c && DateAt(c.Groups[1].Value.TrimStart(), 0) is { } d && d <= latest) return d;
+        }
+        foreach (Match m in JsonDate.Matches(html))
+            if (DateAt(html, m.Index + m.Length) is { } d && d <= latest) return d;
+        foreach (var label in new[] { Labeled, LabeledWeak })
+            foreach (Match m in label.Matches(body))
+                if (DateAt(body, m.Index + m.Length) is { } d && d <= latest) return d;
+        return null;
+    }
+
+    /// <summary>从原文里读公告日期。html 是网页原样，text 是去掉标签后的正文（WebText.Extract）。
+    /// 先看网页自己说的发布日期（见 Claimed）。说的是近的、正文里别的日期却全都比它早一年以上，就不信它，按正文里最新的那个算：
+    /// 有的网站「日期：」后面填的是打开网页的那一刻（pxlihua.com 一条 2013 年的招标公告就这样被当成了当天的，用户 2026-12-30 发来截图），
+    /// 也有多年以后才转载的。真的新公告，正文里总有报名、开标、公示这些近的或者以后的日期。
+    /// 网页没说发布日期的：正文里的日期全都太早（一个近的都没有），那它就是旧网页，取其中最新的一个；
+    /// 有近的日期又说不清哪个是发布日期的（旁边常挂着别的新闻的日期），返回空，不乱猜。晚于今天的日期不当发布日期。</summary>
     public static string PageDate(string? html, string? text, DateOnly today)
     {
         var latest = today.AddDays(1);
-        foreach (Match tag in MetaTag.Matches(html ?? ""))
-        {
-            if (MetaName.Match(tag.Value) is not { Success: true } n || !MetaDateNames.Contains(n.Groups[1].Value.ToLowerInvariant())) continue;
-            if (MetaContent.Match(tag.Value) is { Success: true } c && DateAt(c.Groups[1].Value.TrimStart(), 0) is { } d && d <= latest) return Iso(d);
-        }
         var body = text ?? "";
-        foreach (Match m in Labeled.Matches(body))
-            if (DateAt(body, m.Index + m.Length) is { } d && d <= latest) return Iso(d);
-        var past = Dates(body).Where(d => d <= latest).ToList();
+        var all = Dates(body).ToList();
+        if (Claimed(html ?? "", body, latest) is { } said)
+        {
+            var others = all.Where(d => d != said).ToList();
+            if (!TooOld(Iso(said), today) && others.Count > 0 && others.Max() < said.AddYears(-1)) return Iso(others.Max());
+            return Iso(said);
+        }
+        var past = all.Where(d => d <= latest).ToList();
         return past.Count > 0 && TooOld(Iso(past.Max()), today) ? Iso(past.Max()) : "";
     }
 
