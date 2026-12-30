@@ -270,16 +270,11 @@ public class LitTaskWorker(
                 if ((int)resp.StatusCode is 401 or 403) return (null, "出版社要订阅");
                 if (!resp.IsSuccessStatusCode) return (null, $"网站回了 {(int)resp.StatusCode}");
                 if (resp.Content.Headers.ContentLength is > MaxPdfBytes) return (null, "PDF 超过 25MB");
+                // 读正文也限时（90 秒）：客户端那个 90 秒只管到收到响应头，正文传到一半对方不发了，不限时整个文献任务就卡在这一篇上。
+                // 等够了没传完、传到一半断了，都按下不到全文处理（下面接着），这一篇只读摘要
                 await using var st = await resp.Content.ReadAsStreamAsync(ct);
-                using var ms = new MemoryStream();
-                var buf = new byte[81920];
-                int n;
-                while ((n = await st.ReadAsync(buf, ct)) > 0)
-                {
-                    ms.Write(buf, 0, n);
-                    if (ms.Length > MaxPdfBytes) return (null, "PDF 超过 25MB");
-                }
-                var bytes = ms.ToArray();
+                var bytes = await Clients.WebFetcher.ReadCappedAsync(st, MaxPdfBytes + 1, ct, seconds: 90);
+                if (bytes.Length > MaxPdfBytes) return (null, "PDF 超过 25MB");
                 // 开放全文有时是出版社的网页（不是 PDF），这种只读摘要
                 return bytes.Length > 4 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F'
                     ? (bytes, null) : (null, "只有网页版，没有 PDF");
