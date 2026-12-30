@@ -30,11 +30,13 @@ DIR=Muse-Glimmer-1.5-30B-NVFP4
 ADDR="${ADDR:-172.17.0.1}"
 PORT=8000
 UTIL_GIVEN="${UTIL:+1}"       # 命令前面有没有写明 UTIL（ctx 用：没写明就沿用正在跑的那个数）
-UTIL="${UTIL:-0.45}"          # 给它用多少显存：0.45 × 72 GB ≈ 32 GB（权重 17 GB + 加速用的小模型 2 GB，剩下的放上下文）
-# 上下文长度：start 时用的数，和原来的 Qwen 一样。2026-12-30 在服务器上量过，这个模型最高档一次能想掉六七千个 token
-# （想的也算在回答长度里），32768 下查过几轮资料就不够写了——起来以后用 ctx 改大（它自己最多支持一百万，开多大看显存放得下多少）。
-# 这里先不改：更大的数还没在服务器上起成过，start 起不来会换回 Qwen。ctx 试成了再把这里改成试成的数
-CTX="${CTX:-32768}"
+# 给它用多少显存。0.65 × 72 GB ≈ 47 GB：权重 17 GB + 加速用的小模型 2 GB，剩下的放上下文。
+# 2026-12-30 在服务器上试成的数（Qwen 原来用 0.68，文档解析、向量这些那时都放得下）；第一次切过去时用的是 0.45
+UTIL="${UTIL:-0.65}"
+# 上下文长度。auto = 交给模型服务自己定：取「模型支持的最大」和「显存放得下的最大」里小的那个。
+# 2026-12-30 在服务器上 0.65 的显存下开到了模型的最大值 1048576，显存里一共放得下 1657970 个 token。
+# 第一次切过去时照 Qwen 开的 32768：这个模型最高档一次能想掉六七千个 token（想的也算在回答长度里），查过几轮资料就不够写了
+CTX="${CTX:-auto}"
 SEQS="${SEQS:-8}"             # 同时回答几个人，和原来一样
 
 say() { printf '%s\n' "$*"; }
@@ -153,7 +155,7 @@ start() {
     exit 1
   fi
   keep_up
-  say "起来了，现在答话的是：$(served)，上下文 $CTX"
+  say "起来了，现在答话的是：$(served)，上下文 $(served_ctx)"
   room
   say "== 问它一句中文试试"
   curl -s -m 120 "http://$ADDR:$PORT/v1/chat/completions" -H 'Content-Type: application/json' \
@@ -174,7 +176,7 @@ resize() {   # 只改新模型的上下文：照原来的参数重起一遍，�
   old="$(current_arg --max-model-len || true)"; parser="$(current_arg --tool-call-parser || true)"
   [ -n "$old" ] && [ -n "$parser" ] || die "没读出现在的启动参数，没动。"
   [ -n "$UTIL_GIVEN" ] || UTIL="$(current_arg --gpu-memory-utilization || true)"
-  [ -n "$UTIL" ] || UTIL=0.45
+  [ -n "$UTIL" ] || UTIL=0.65
   [ "$old" != "$new" ] || [ -n "$UTIL_GIVEN" ] || { say "上下文已经是 $(served_ctx) 了（启动时写的是 $new），没动。"; room; return 0; }
   say "== 上下文从 $old 改成 $([ "$new" = auto ] && echo 最大 || echo "$new")（显存用量 $UTIL）。新模型要重启，加载要几分钟，这期间助手用不了"
   CTX="$new"; run_new "$parser"
